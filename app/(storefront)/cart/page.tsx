@@ -20,6 +20,7 @@ import {
   Users,
 } from "lucide-react";
 
+import { CheckoutSteps } from "@/components/shop/checkout-steps";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { sizeLabel } from "@/lib/api/products";
@@ -35,38 +36,12 @@ import {
 import { designStyle, imageCount, styleLabel } from "@/lib/jersey-design";
 import { useCartStore } from "@/lib/store/cart-store";
 import type { CartItem } from "@/lib/types/cart";
-import { cn } from "@/lib/utils";
 
 const money = (value: number) => new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(value);
 
 // The cart lives in this browser's storage: render it only on the client.
 const subscribeNothing = () => () => {};
 const useIsClient = () => useSyncExternalStore(subscribeNothing, () => true, () => false);
-
-const STEPS = ["Cart", "Checkout", "Payment"];
-
-function Steps() {
-  return (
-    <ol className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider sm:gap-3">
-      {STEPS.map((step, index) => (
-        <li key={step} className="flex items-center gap-2 sm:gap-3">
-          {index > 0 && <span className="h-px w-5 bg-white/25 sm:w-10" />}
-          <span className={cn("flex items-center gap-2", index === 0 ? "text-brand" : "text-ink-muted")}>
-            <span
-              className={cn(
-                "flex size-6 items-center justify-center rounded-full text-[11px]",
-                index === 0 ? "bg-brand text-brand-foreground" : "border border-white/25"
-              )}
-            >
-              {index + 1}
-            </span>
-            <span className="hidden sm:inline">{step}</span>
-          </span>
-        </li>
-      ))}
-    </ol>
-  );
-}
 
 function itemKey(item: CartItem) {
   return item.type === "CUSTOM_JERSEY" ? item.cartItemId : `${item.productId}-${item.size}`;
@@ -109,7 +84,7 @@ export default function CartPage() {
               {!isClient ? "Loading your cart…" : pieces ? `${pieces} item${pieces === 1 ? "" : "s"} ready to check out` : "Nothing here yet"}
             </p>
           </div>
-          <Steps />
+          <CheckoutSteps current={0} />
         </div>
       </section>
 

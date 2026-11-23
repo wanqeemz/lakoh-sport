@@ -1,425 +1,389 @@
 "use client";
 
-import { useCartStore } from "@/lib/store/cart-store";
-import { assetUrl, cartLine, cartSubtotal, summarizeSizes } from "@/lib/custom-jersey";
-import { designForRequest, designStyle, imageCount, styleLabel } from "@/lib/jersey-design";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { createOrder, OrderApiError } from "@/lib/api/orders";
-import { useRouter } from "next/navigation";
-import { toast } from "@/components/ui/toast"
+import { ArrowLeft, CreditCard, ImageOff, Landmark, Loader2, Lock, LogIn, MapPin, Pencil, ShieldCheck, ShoppingBag, UserRound } from "lucide-react";
 
+import { CheckoutSteps } from "@/components/shop/checkout-steps";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { toast } from "@/components/ui/toast";
 import { sizeLabel } from "@/lib/api/products";
-import {
-  checkoutSchema,
-  type CheckoutFormData,
-} from "@/lib/validations/checkout.schema";
+import { createOrder, OrderApiError } from "@/lib/api/orders";
+import { assetUrl, cartLine, cartSubtotal, summarizeSizes } from "@/lib/custom-jersey";
+import { designForRequest, designStyle, imageCount, styleLabel } from "@/lib/jersey-design";
+import { useCartStore } from "@/lib/store/cart-store";
+import { checkoutSchema, type CheckoutFormData } from "@/lib/validations/checkout.schema";
+import { cn } from "@/lib/utils";
+
+const money = (value: number) => new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(value);
+
+const MALAYSIAN_STATES = [
+  "Johor",
+  "Kedah",
+  "Kelantan",
+  "Melaka",
+  "Negeri Sembilan",
+  "Pahang",
+  "Perak",
+  "Perlis",
+  "Pulau Pinang",
+  "Sabah",
+  "Sarawak",
+  "Selangor",
+  "Terengganu",
+  "W.P. Kuala Lumpur",
+  "W.P. Labuan",
+  "W.P. Putrajaya",
+];
+
+type StoredCustomer = { name: string; email: string; phone: string | null };
+
+// Cart and login live in this browser's storage: read them on the client only.
+const subscribeNothing = () => () => {};
+const useIsClient = () => useSyncExternalStore(subscribeNothing, () => true, () => false);
+function readStored(): string {
+  try {
+    return `${localStorage.getItem("customerToken") ? "1" : "0"}|${localStorage.getItem("customer") ?? ""}`;
+  } catch {
+    return "0|";
+  }
+}
+
+function Section({ step, icon: Icon, title, description, action, children }: { step: number; icon: typeof UserRound; title: string; description: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="rounded-2xl border bg-card shadow-sm">
+      <div className="flex items-start gap-4 border-b px-5 py-4 sm:px-6">
+        <span className="relative flex size-10 shrink-0 items-center justify-center rounded-xl bg-ink text-brand">
+          <Icon className="size-5" />
+          <span className="absolute -right-1.5 -top-1.5 flex size-5 items-center justify-center rounded-full bg-brand text-[11px] font-bold text-brand-foreground ring-2 ring-card">
+            {step}
+          </span>
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="font-heading text-2xl font-bold uppercase leading-tight">{title}</h2>
+          <p className="text-sm text-muted-foreground">{description}</p>
+        </div>
+        {action}
+      </div>
+      <div className="p-5 sm:p-6">{children}</div>
+    </section>
+  );
+}
+
+function FieldError({ message }: { message?: string }) {
+  return message ? <p className="text-sm text-destructive">{message}</p> : null;
+}
 
 export default function CheckoutPage() {
-
-//   const onSubmit = (data: CheckoutFormData) => {
-//     console.log("Checkout data:", data);
-//   }; 
-  
   const router = useRouter();
+  const isClient = useIsClient();
+  const stored = useSyncExternalStore(subscribeNothing, readStored, () => "0|");
+  const items = useCartStore((state) => state.items);
   const clearCart = useCartStore((state) => state.clearCart);
   const [submitError, setSubmitError] = useState("");
 
-  const onSubmit = async (data: CheckoutFormData) => {
-
-    
-    const token = localStorage.getItem("customerToken");
-
-    if (!token) {
-      router.push("/login");
-      return;
+  const loggedIn = stored.startsWith("1");
+  let customer: StoredCustomer | null = null;
+  try {
+    const raw = stored.slice(2);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      customer = { name: parsed.name ?? "", email: parsed.email ?? "", phone: parsed.phone ?? null };
     }
-
-
-    setSubmitError("");
-    try {
-        
-        
-        const orderItems = items.map((item) => {
-          if (item.type === "CUSTOM_JERSEY") {
-            return {
-              type: "CUSTOM_JERSEY" as const,
-              design: designForRequest(item.design),
-              previewUploadId: item.previewUploadId,
-              players: item.players,
-            };
-          }
-
-          return {
-            productId: item.productId,
-            quantity: item.quantity,
-            size: item.size,
-          };
-        });
-
-        const order = await createOrder(token, orderItems, {
-  address: data.address,
-  postcode: data.postcode,
-  city: data.city,
-  state: data.state,
-});
-
-
-        if (!Number.isSafeInteger(order?.data?.id) || order.data.id <= 0) {
-          throw new Error("The server returned an invalid order. Please check your order history before trying again.");
-        }
-        clearCart();
-
-        // router.push("/dashboard");
-        
-        toast.add({
-            title: "Order has been placed",
-            description: "Success",
-            type: "success",
-        });
-        router.push(`/payment/${order.data.id}`);
-
-    } catch (error) {
-        const message = error instanceof Error ? error.message : "Unable to place your order. Please try again.";
-        setSubmitError(message);
-        toast.add({ title: "Unable to place order", description: message, type: "error" });
-        if (error instanceof OrderApiError && error.status === 401) {
-          localStorage.removeItem("customerToken");
-          router.push("/login");
-        }
-    }
-  };
+  } catch {}
 
   const {
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
-    } = useForm<CheckoutFormData>({
+  } = useForm<CheckoutFormData>({
     resolver: zodResolver(checkoutSchema),
-    defaultValues: {
-        address: "",
-        postcode: "",
-        city: "",
-        state: "",
-    },
+    defaultValues: { address: "", postcode: "", city: "", state: "" },
   });
 
-  const items = useCartStore((state) => state.items);
+  const cartItems = isClient ? items : [];
+  const total = cartSubtotal(cartItems);
+  const pieces = cartItems.reduce((sum, item) => sum + cartLine(item, cartItems).quantity, 0);
 
-  const total = cartSubtotal(items);
-
-  const [customer, setCustomer] = useState<{
-    name: string;
-    email: string;
-    phone: string | null;
-  } | null>(null);
-
-  useEffect(() => {
-    const storedCustomer = localStorage.getItem("customer");
-
-    if (!storedCustomer) {
-        return;
+  const onSubmit = async (data: CheckoutFormData) => {
+    const token = localStorage.getItem("customerToken");
+    if (!token) {
+      router.push("/login?redirect=/checkout");
+      return;
     }
 
+    setSubmitError("");
     try {
-        const parsedCustomer = JSON.parse(storedCustomer);
+      const orderItems = items.map((item) => {
+        if (item.type === "CUSTOM_JERSEY") {
+          return {
+            type: "CUSTOM_JERSEY" as const,
+            design: designForRequest(item.design),
+            previewUploadId: item.previewUploadId,
+            players: item.players,
+          };
+        }
+        return { productId: item.productId, quantity: item.quantity, size: item.size };
+      });
 
-        setCustomer({
-            name: parsedCustomer.name ?? "",
-            email: parsedCustomer.email ?? "",
-            phone: parsedCustomer.phone ?? "",
-        });
-    } catch {
-        console.error("Failed to load customer information");
+      const order = await createOrder(token, orderItems, {
+        address: data.address,
+        postcode: data.postcode,
+        city: data.city,
+        state: data.state,
+      });
+
+      if (!Number.isSafeInteger(order?.data?.id) || order.data.id <= 0) {
+        throw new Error("The server returned an invalid order. Please check your order history before trying again.");
+      }
+      clearCart();
+      toast.add({ title: "Order placed", description: "Continue to payment to confirm it.", type: "success" });
+      router.push(`/payment/${order.data.id}`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unable to place your order. Please try again.";
+      setSubmitError(message);
+      toast.add({ title: "Unable to place order", description: message, type: "error" });
+      if (error instanceof OrderApiError && error.status === 401) {
+        localStorage.removeItem("customerToken");
+        router.push("/login?redirect=/checkout");
+      }
     }
-    }, []);
+  };
+
+  const fieldClass = "h-11";
 
   return (
-    <main className="min-h-screen bg-muted/30">
-      <div className="mx-auto max-w-7xl px-4 py-10 lg:px-8">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold tracking-tight">
-            Checkout
-          </h1>
-
-          <p className="mt-2 text-muted-foreground">
-            Complete your information and review your order.
-          </p>
+    <main className="w-full">
+      {/* Header */}
+      <section className="bg-stadium">
+        <div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-8 sm:px-6 sm:py-10 md:flex-row md:items-end md:justify-between">
+          <div>
+            <Link href="/cart" className="mb-4 inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-ink-foreground">
+              <ArrowLeft className="size-4" /> Back to cart
+            </Link>
+            <h1 className="text-display text-5xl font-extrabold sm:text-6xl">
+              Check<span className="text-brand">out</span>
+            </h1>
+            <p className="mt-2 text-ink-muted">Almost there. Tell us where to send your order.</p>
+          </div>
+          <CheckoutSteps current={1} />
         </div>
+      </section>
 
-        {items.length === 0 ? (
-          <div className="rounded-xl border bg-background p-10 text-center">
-            <p className="text-muted-foreground">
-              Your cart is empty.
-            </p>
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:py-10">
+        {!isClient ? (
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
+            <div className="space-y-5">
+              {[0, 1, 2].map((key) => (
+                <div key={key} className="h-44 animate-pulse rounded-2xl border bg-card" />
+              ))}
+            </div>
+            <div className="h-96 animate-pulse rounded-2xl border bg-card" />
+          </div>
+        ) : cartItems.length === 0 ? (
+          <div className="mx-auto max-w-lg rounded-3xl border bg-card px-6 py-14 text-center shadow-sm">
+            <span className="mx-auto flex size-20 items-center justify-center rounded-full bg-brand/20">
+              <ShoppingBag className="size-9 text-ink" strokeWidth={1.6} />
+            </span>
+            <h2 className="mt-6 font-heading text-3xl font-bold uppercase">Nothing to check out</h2>
+            <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">Your cart is empty. Add something from the shop first.</p>
+            <Button className="mt-7 h-11 px-6" variant="brand" size="lg" nativeButton={false} render={<Link href="/products" />}>
+              Go to Shop
+            </Button>
           </div>
         ) : (
-          <form onSubmit={handleSubmit(onSubmit)} className="grid gap-8 lg:grid-cols-[1fr_420px]">
-            {/* Left - Customer Information */}
-            <div className="space-y-6">
-              {/* Contact Information */}
-              <section className="rounded-xl border bg-background p-6 shadow-sm">
-                <div className="mb-6">
-                  <h2 className="text-lg font-semibold">
-                    Contact Information
-                  </h2>
-
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Enter your contact details for order updates.
+          <form onSubmit={handleSubmit(onSubmit)} className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
+            <div className="space-y-5">
+              {!loggedIn && (
+                <div className="flex flex-col gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm">
+                    <span className="font-semibold">Log in to place your order.</span> Your cart stays here while you sign in.
                   </p>
+                  <Button type="button" size="lg" nativeButton={false} render={<Link href="/login?redirect=/checkout" />}>
+                    <LogIn className="size-4" /> Log in
+                  </Button>
                 </div>
+              )}
 
-                <div className="space-y-5">
+              {/* 1. Contact */}
+              <Section
+                step={1}
+                icon={UserRound}
+                title="Contact"
+                description="We send order updates to this account."
+                action={
+                  loggedIn && (
+                    <Link href="/profile" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+                      <Pencil className="size-3.5" /> Edit
+                    </Link>
+                  )
+                }
+              >
+                {loggedIn && customer ? (
+                  <div className="flex items-center gap-4">
+                    <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-brand font-heading text-lg font-extrabold text-brand-foreground">
+                      {(customer.name || "?").trim().charAt(0).toUpperCase()}
+                    </span>
+                    <div className="min-w-0 text-sm">
+                      <p className="truncate font-semibold">{customer.name}</p>
+                      <p className="truncate text-muted-foreground">{customer.email}</p>
+                      {customer.phone && <p className="text-muted-foreground">{customer.phone}</p>}
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">Log in and your name and email appear here.</p>
+                )}
+              </Section>
+
+              {/* 2. Delivery */}
+              <Section step={2} icon={MapPin} title="Delivery address" description="Where should we deliver your order?">
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <div className="space-y-2 sm:col-span-2">
+                    <Label htmlFor="address">Address</Label>
+                    <Input id="address" className={fieldClass} placeholder="House number, street, area" autoComplete="street-address" {...register("address")} />
+                    <FieldError message={errors.address?.message} />
+                  </div>
                   <div className="space-y-2">
-                    <Label htmlFor="name">
-                      Full Name
-                    </Label>
-
-                    <Input
-                      id="name"
-                      placeholder="Enter your full name"
-                      value={customer?.name ?? ""}
-                      disabled
-                    />
+                    <Label htmlFor="postcode">Postcode</Label>
+                    <Input id="postcode" className={fieldClass} placeholder="71000" inputMode="numeric" maxLength={5} autoComplete="postal-code" {...register("postcode")} />
+                    <FieldError message={errors.postcode?.message} />
                   </div>
-
-                  <div className="grid gap-5 sm:grid-cols-2">
-                    <div className="space-y-2">
-                      <Label htmlFor="email">
-                        Email
-                      </Label>
-
-                      <Input
-                        id="email"
-                        type="email"
-                        placeholder="you@example.com"
-                        value={customer?.email ?? ""}
-                        disabled
-                      />
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label htmlFor="phone">
-                        Phone Number
-                      </Label>
-
-                      <Input
-                        id="phone"
-                        placeholder="012-3456789"
-                        value={customer?.phone ?? ""}
-                        disabled
-                      />
-                    </div>
-                  </div>
-                </div>
-              </section>
-
-              {/* Delivery Address */}
-              <section className="rounded-xl border bg-background p-6 shadow-sm">
-                <div className="mb-6">
-                  <h2 className="text-lg font-semibold">
-                    Delivery Address
-                  </h2>
-
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Where should we deliver your order?
-                  </p>
-                </div>
-
-                <div className="space-y-5">
                   <div className="space-y-2">
-                    <Label htmlFor="address">
-                      Address
-                    </Label>
-
-                    <Input
-                    id="address"
-                    placeholder="House number, street name"
-                    {...register("address")}
-                    />
-
-                    {errors.address && (
-                    <p className="text-sm text-destructive">
-                        {errors.address.message}
-                    </p>
-                    )}
+                    <Label htmlFor="city">City</Label>
+                    <Input id="city" className={fieldClass} placeholder="Port Dickson" autoComplete="address-level2" {...register("city")} />
+                    <FieldError message={errors.city?.message} />
                   </div>
-
-                  <div className="grid gap-5 sm:grid-cols-2">
-                    <div className="space-y-2">
-                      <Label htmlFor="postcode">
-                        Postcode
-                      </Label>
-
-                      <Input
-                        id="postcode"
-                        placeholder="71000"
-                        inputMode="numeric"
-                        {...register("postcode")}
-                        />
-
-                        {errors.postcode && (
-                        <p className="text-sm text-destructive">
-                            {errors.postcode.message}
-                        </p>
-                        )}
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label htmlFor="city">
-                        City
-                      </Label>
-
-                      <Input
-                        id="city"
-                        placeholder="Port Dickson"
-                        {...register("city")}
-                        />
-
-                        {errors.city && (
-                        <p className="text-sm text-destructive">
-                            {errors.city.message}
-                        </p>
-                        )}
-                    </div>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="state">
-                      State
-                    </Label>
-
-                    <Input
-                    id="state"
-                    placeholder="Negeri Sembilan"
-                    {...register("state")}
-                    />
-
-                    {errors.state && (
-                    <p className="text-sm text-destructive">
-                        {errors.state.message}
-                    </p>
-                    )}
+                  <div className="space-y-2 sm:col-span-2">
+                    <Label htmlFor="state">State</Label>
+                    <select
+                      id="state"
+                      autoComplete="address-level1"
+                      {...register("state")}
+                      className={cn("w-full rounded-lg border border-input bg-transparent px-2.5 text-sm", fieldClass)}
+                      defaultValue=""
+                    >
+                      <option value="" disabled>
+                        Choose your state
+                      </option>
+                      {MALAYSIAN_STATES.map((state) => (
+                        <option key={state} value={state}>
+                          {state}
+                        </option>
+                      ))}
+                    </select>
+                    <FieldError message={errors.state?.message} />
                   </div>
                 </div>
-              </section>
+              </Section>
+
+              {/* 3. Payment */}
+              <Section step={3} icon={CreditCard} title="Payment" description="You pay on the next page, after placing the order.">
+                <div className="flex items-start gap-4 rounded-xl border-2 border-ink bg-ink/[.03] p-4">
+                  <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2 border-ink">
+                    <span className="size-2.5 rounded-full bg-ink" />
+                  </span>
+                  <div className="flex-1 text-sm">
+                    <p className="font-semibold">Online payment with Billplz</p>
+                    <p className="mt-0.5 text-muted-foreground">Pay securely with online banking. You can also pay later from My Orders.</p>
+                  </div>
+                  <Landmark className="size-6 shrink-0 text-muted-foreground" />
+                </div>
+              </Section>
             </div>
 
-            {/* Right - Order Summary */}
-            <aside className="lg:sticky lg:top-24 lg:self-start">
-              <section className="rounded-xl border bg-background p-6 shadow-sm">
-                <h2 className="text-lg font-semibold">
-                  Order Summary
-                </h2>
+            {/* Summary */}
+            <aside className="space-y-4 lg:sticky lg:top-24">
+              <div className="overflow-hidden rounded-2xl border bg-card shadow-sm">
+                <div className="flex items-center justify-between bg-ink px-5 py-4 text-ink-foreground">
+                  <h2 className="font-heading text-2xl font-bold uppercase">Your order</h2>
+                  <Link href="/cart" className="text-xs text-ink-muted underline-offset-4 hover:text-ink-foreground hover:underline">
+                    Edit cart
+                  </Link>
+                </div>
 
-                <div className="mt-6 space-y-5">
-                  {items.map((item) => (
-                    <div
-                      key={
-                        item.type === "CUSTOM_JERSEY"
-                          ? item.cartItemId
-                          : `${item.productId}-${item.size}`
-                      }
-                      className="flex gap-4"
-                    >
-                      {item.image ? (
-                        <img
-                          src={assetUrl(item.image)!}
-                          alt={item.name}
-                          className="h-16 w-16 rounded-lg bg-muted object-contain"
-                        />
-                      ) : (
-                        <div className="h-16 w-16 rounded-lg bg-muted" />
-                      )}
-
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate font-medium">
-                          {item.name}
-                        </p>
-
-                        {item.type === "CUSTOM_JERSEY" ? (
-                          <div className="mt-1 space-y-0.5 text-xs text-muted-foreground">
-                            <p>{styleLabel(designStyle(item.design))} · {imageCount(item.design)} image{imageCount(item.design) === 1 ? "" : "s"}</p>
-                            <p>{summarizeSizes(item.players.map((player) => player.size))}</p>
-                            <p>
-                              {item.players
-                                .map((player) => [player.name, player.number && `#${player.number}`].filter(Boolean).join(" ") || "No name")
-                                .join(", ")}
-                            </p>
-                          </div>
-                        ) : (
-                          <p className="mt-1 text-sm text-muted-foreground">
-                            Size: {sizeLabel(item.size)}
+                <ul className="max-h-[360px] divide-y overflow-y-auto px-5">
+                  {cartItems.map((item) => {
+                    const line = cartLine(item, cartItems);
+                    const image = assetUrl(item.image);
+                    return (
+                      <li key={item.type === "CUSTOM_JERSEY" ? item.cartItemId : `${item.productId}-${item.size}`} className="flex gap-3.5 py-4">
+                        <span className="relative shrink-0">
+                          <span className="flex size-16 items-center justify-center overflow-hidden rounded-lg border bg-white">
+                            {image ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={image} alt={item.name} className="h-full w-full object-contain p-1" />
+                            ) : (
+                              <ImageOff className="size-6 text-muted-foreground" />
+                            )}
+                          </span>
+                          <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-ink px-1 text-[11px] font-bold text-brand">
+                            {line.quantity}
+                          </span>
+                        </span>
+                        <div className="min-w-0 flex-1 text-sm">
+                          <p className="truncate font-semibold">{item.name}</p>
+                          {item.type === "CUSTOM_JERSEY" ? (
+                            <div className="space-y-0.5 text-xs text-muted-foreground">
+                              <p>
+                                {styleLabel(designStyle(item.design))} · {imageCount(item.design)} image{imageCount(item.design) === 1 ? "" : "s"}
+                              </p>
+                              <p>{summarizeSizes(item.players.map((player) => player.size))}</p>
+                              <p className="line-clamp-2">
+                                {item.players
+                                  .map((player) => [player.name, player.number && `#${player.number}`].filter(Boolean).join(" ") || "No name")
+                                  .join(", ")}
+                              </p>
+                            </div>
+                          ) : (
+                            <p className="text-xs text-muted-foreground">Size: {sizeLabel(item.size)}</p>
+                          )}
+                          <p className="text-xs text-muted-foreground">
+                            {money(line.unitPrice)} × {line.quantity}
                           </p>
-                        )}
+                        </div>
+                        <p className="shrink-0 text-sm font-semibold">{money(line.total)}</p>
+                      </li>
+                    );
+                  })}
+                </ul>
 
-                        <p className="text-sm text-muted-foreground">
-                          Quantity: {cartLine(item, items).quantity} × RM {cartLine(item, items).unitPrice.toFixed(2)}
-                        </p>
-                      </div>
+                <dl className="space-y-2.5 border-t bg-muted/30 px-5 py-4 text-sm">
+                  <div className="flex justify-between">
+                    <dt className="text-muted-foreground">Subtotal ({pieces} item{pieces === 1 ? "" : "s"})</dt>
+                    <dd>{money(total)}</dd>
+                  </div>
+                  <div className="flex justify-between">
+                    <dt className="text-muted-foreground">Delivery</dt>
+                    <dd className="text-muted-foreground">Calculated later</dd>
+                  </div>
+                  <div className="flex items-end justify-between border-t pt-3">
+                    <dt className="font-semibold">Total</dt>
+                    <dd className="font-heading text-3xl font-extrabold leading-none">{money(total)}</dd>
+                  </div>
+                </dl>
 
-                      <p className="font-medium">
-                        RM{" "}
-                        {cartLine(item, items).total.toFixed(2)}
-                      </p>
-                    </div>
-                  ))}
+                <div className="space-y-3 p-5">
+                  {submitError && (
+                    <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive" role="alert">
+                      {submitError}
+                    </p>
+                  )}
+                  <Button type="submit" variant="brand" size="lg" className="h-12 w-full text-base" disabled={isSubmitting}>
+                    {isSubmitting ? <Loader2 className="size-5 animate-spin" /> : <Lock className="size-4" />}
+                    {isSubmitting ? "Placing order…" : `Place order · ${money(total)}`}
+                  </Button>
+                  <p className="text-center text-xs text-muted-foreground">By placing your order, you agree to our terms and conditions.</p>
                 </div>
+              </div>
 
-                <Separator className="my-6" />
-
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">
-                    Subtotal
-                  </span>
-
-                  <span>
-                    RM {total.toFixed(2)}
-                  </span>
-                </div>
-
-                <div className="mt-3 flex items-center justify-between">
-                  <span className="text-muted-foreground">
-                    Delivery
-                  </span>
-
-                  <span className="text-sm">
-                    Calculated later
-                  </span>
-                </div>
-
-                <Separator className="my-6" />
-
-                <div className="flex items-center justify-between text-lg font-bold">
-                  <span>Total</span>
-
-                  <span>
-                    RM {total.toFixed(2)}
-                  </span>
-                </div>
-
-                {submitError && <p className="mt-4 text-sm text-destructive" role="alert">{submitError}</p>}
-
-                <Button
-                disabled={isSubmitting}
-                type="submit"
-                variant="brand"
-                className="mt-6 w-full"
-                size="lg"
-                >
-                {isSubmitting ? "Placing Order..." : "Place Order"}
-                </Button>
-
-                <p className="mt-3 text-center text-xs text-muted-foreground">
-                  By placing your order, you agree to our
-                  terms and conditions.
-                </p>
-              </section>
+              <p className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
+                <ShieldCheck className="size-4 text-brand-strong" /> Your payment is handled securely by Billplz
+              </p>
             </aside>
           </form>
         )}
