@@ -491,15 +491,32 @@ router.patch(
         });
       }
 
-      const result = await prisma.$transaction((tx) =>
-        changeOrderStatus(tx, orderId, "CANCELLED", customerId)
-      );
+      const result = await prisma.$transaction(async (tx) => {
+        // Customers may only cancel orders that are not paid and not shipped yet;
+        // paid or shipped orders need the store (refund / return).
+        await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`;
+        const current = await tx.order.findFirst({
+          where: { id: orderId, customerId },
+          select: { paymentStatus: true, shippingStatus: true },
+        });
+        if (current && (current.paymentStatus === "PAID" || current.shippingStatus !== "NOT_SHIPPED")) {
+          return { error: "LOCKED" as const };
+        }
+        return changeOrderStatus(tx, orderId, "CANCELLED", customerId);
+      });
 
       if ("error" in result) {
         if (result.error === "NOT_FOUND") {
           return res.status(404).json({
             success: false,
             message: "Order not found",
+          });
+        }
+
+        if (result.error === "LOCKED") {
+          return res.status(400).json({
+            success: false,
+            message: "This order has already been paid or shipped. Please contact Lakoh Sport to cancel it.",
           });
         }
 
