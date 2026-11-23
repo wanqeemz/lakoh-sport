@@ -1,0 +1,156 @@
+
+"use client";
+
+import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { Loader2, ShieldAlert } from "lucide-react";
+
+import { API_URL } from "@/lib/config";
+
+interface AdminGuardProps {
+  children: React.ReactNode;
+}
+
+type AdminRole = "ADMIN" | "SALES_ADMIN";
+
+type AdminProfile = {
+  id: number;
+  name: string;
+  email: string;
+  role: AdminRole;
+};
+
+const salesAdminRoutes = [
+  "/office/dashboard",
+  "/office/products",
+];
+
+function canAccessRoute(
+  role: AdminRole,
+  pathname: string
+): boolean {
+  if (role === "ADMIN") {
+    return true;
+  }
+
+  return salesAdminRoutes.some(
+    (route) =>
+      pathname === route ||
+      pathname.startsWith(`${route}/`)
+  );
+}
+
+export function AdminGuard({ children }: AdminGuardProps) {
+  const router = useRouter();
+  const pathname = usePathname();
+
+  const [admin, setAdmin] = useState<AdminProfile | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function verifyAdmin() {
+      setLoading(true);
+      setAdmin(null);
+
+      const token = localStorage.getItem("adminToken");
+
+      if (!token) {
+        router.replace("/admin/login");
+        return;
+      }
+
+      try {
+        const response = await fetch(`${API_URL}/api/admin/me`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          cache: "no-store",
+          signal: controller.signal,
+        });
+
+        if (response.status === 401) {
+          localStorage.removeItem("adminToken");
+          localStorage.removeItem("admin");
+
+          router.replace("/admin/login");
+          return;
+        }
+
+        if (!response.ok) {
+          throw new Error("Unable to verify admin session");
+        }
+
+        const result = await response.json();
+        const profile = result.data as AdminProfile | undefined;
+
+        if (
+          !result.success ||
+          !profile ||
+          !Number.isInteger(profile.id) ||
+          !["ADMIN", "SALES_ADMIN"].includes(profile.role)
+        ) {
+          localStorage.removeItem("adminToken");
+          localStorage.removeItem("admin");
+
+          router.replace("/admin/login");
+          return;
+        }
+
+        if (controller.signal.aborted) return;
+
+        localStorage.setItem("admin", JSON.stringify(profile));
+        setAdmin(profile);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+
+        console.error("Admin verification failed:", error);
+        setAdmin(null);
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void verifyAdmin();
+
+    return () => controller.abort();
+  }, [router]);
+
+  if (loading || !admin) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center">
+        {loading ? (
+          <Loader2
+            className="h-6 w-6 animate-spin text-muted-foreground"
+            aria-label="Verifying admin session"
+          />
+        ) : (
+          <div role="alert" className="text-center text-sm text-destructive">
+            Unable to verify your session. Please sign in again.
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (!canAccessRoute(admin.role, pathname)) {
+    return (
+      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 p-6 text-center">
+        <ShieldAlert className="h-10 w-10 text-destructive" />
+
+        <h1 className="text-xl font-semibold">
+          Access Denied
+        </h1>
+
+        <p className="max-w-md text-sm text-muted-foreground">
+          Your account does not have permission to access this page.
+        </p>
+      </div>
+    );
+  }
+
+  return <>{children}</>;
+}

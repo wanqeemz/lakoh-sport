@@ -1,0 +1,156 @@
+import { ApiError } from "./api-error";
+import { API_URL } from "@/lib/config";
+
+import type {
+  ProductListResponse,
+  ProductResponse,
+  DeleteProductResponse,
+  UploadProductImageResponse,
+  ProductInput
+} from "@/lib/types/product";
+
+async function handleResponse<T>(response: Response): Promise<T> {
+
+  // const data = await response.json();
+  const data = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    throw new ApiError(
+      // data.message || "Something went wrong",
+      data?.message || "Something went wrong",
+      response.status,
+      data
+    );
+  }
+
+  return data as T;
+}
+
+type HealthResponse = {
+  message: string;
+};
+
+export async function getHealth(): Promise<HealthResponse> {
+  const response = await fetch(`${API_URL}/api/health`);
+  return handleResponse<HealthResponse>(response);
+}
+
+export async function getProducts({
+  search = "",
+  page = 1,
+  limit = 10,
+}: {
+  search?: string;
+  page?: number;
+  limit?: number;
+} = {}): Promise<ProductListResponse> {
+
+  const params = new URLSearchParams();
+
+  if (search.trim()) {
+    params.set("search", search.trim());
+  }
+
+  params.set("page", String(page));
+  params.set("limit", String(limit));
+
+  const response = await fetch(
+    `${API_URL}/api/products?${params.toString()}`
+  );
+
+  // return handleResponse(response);
+  return handleResponse<ProductListResponse>(response);
+}
+
+
+export async function createProduct(
+  data: ProductInput
+): Promise<ProductResponse> {
+  const token = localStorage.getItem("adminToken");
+
+  if (!token) {
+    throw new Error("Admin session not found. Please log in again.");
+  }
+
+  const response = await fetch(`${API_URL}/api/products`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(data),
+  });
+
+  return handleResponse<ProductResponse>(response);
+}
+
+
+export async function updateProduct(
+  id: number,
+  data: ProductInput
+): Promise<ProductResponse> {
+  const token = localStorage.getItem("adminToken");
+
+  if (!token) {
+    throw new Error("Admin session not found. Please log in again.");
+  }
+  const response = await fetch(`${API_URL}/api/products/${id}`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(data),
+  });
+
+  // return handleResponse(response);
+  return handleResponse<ProductResponse>(response);
+}
+
+// export async function deleteProduct(id: number) {
+export async function deleteProduct(id: number): Promise<DeleteProductResponse> {
+
+  const token = localStorage.getItem("adminToken");
+
+if (!token) {
+  throw new Error("Admin session not found. Please log in again.");
+}
+
+  const response = await fetch(`${API_URL}/api/products/${id}`, {
+    method: "DELETE",
+    headers: {
+    Authorization: `Bearer ${token}`,
+  },
+  });
+
+  // return handleResponse(response);
+  return handleResponse<DeleteProductResponse>(response);
+}
+
+// export async function uploadProductImage(file: File) {
+export async function uploadProductImage(file: File): Promise<UploadProductImageResponse> {
+
+  const formData = new FormData();
+
+  const token = localStorage.getItem("adminToken");
+
+if (!token) {
+  throw new Error("Admin session not found. Please log in again.");
+}
+
+  formData.append("image", file);
+
+  const response = await fetch(
+    `${API_URL}/api/products/upload-image`,
+    {
+      method: "POST",
+      body: formData,
+      headers: {
+  Authorization: `Bearer ${token}`,
+},
+    }
+  );
+
+  // return handleResponse(response);
+  return handleResponse<UploadProductImageResponse>(response);
+}

@@ -1,0 +1,294 @@
+
+"use client";
+
+import { useGLTF, useTexture, Text } from "@react-three/drei";
+import { useEffect, useMemo } from "react";
+import * as THREE from "three";
+
+type JerseyGLBModelProps = {
+  jerseyColor: string;
+  playerName: string;
+  playerNumber: string;
+  frontImageUrl: string | null;
+  backImageUrl: string | null;
+  textureUrl?: string | null;
+};
+
+const MODEL_PATH = "/models/jerseys/jersey-base-fixed.glb";
+
+const TEST_TEXTURE_PATH = "/textures/jerseys/jersey-test.png";
+
+const COLOR_MASK_PATH = "/textures/jerseys/jersey-color-mask.png";
+
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000";
+
+function getTextureUrl(textureUrl?: string | null) {
+  if (!textureUrl) {
+    return TEST_TEXTURE_PATH;
+  }
+
+  if (
+    textureUrl.startsWith("http://") ||
+    textureUrl.startsWith("https://")
+  ) {
+    return textureUrl;
+  }
+
+  return `${API_URL.replace(/\/$/, "")}/${textureUrl.replace(/^\//, "")}`;
+}
+
+export function JerseyGLBModel({
+  jerseyColor,
+  playerName,
+  playerNumber,
+  frontImageUrl: _frontImageUrl,
+  backImageUrl: _backImageUrl,
+  textureUrl,
+}: JerseyGLBModelProps) {
+  const { scene } = useGLTF(MODEL_PATH);
+
+  const resolvedTextureUrl = getTextureUrl(textureUrl);
+
+  const originalTexture = useTexture(resolvedTextureUrl);
+  const colorMask = useTexture(COLOR_MASK_PATH);
+
+  originalTexture.colorSpace = THREE.SRGBColorSpace;
+originalTexture.flipY = false;
+originalTexture.needsUpdate = true;
+
+  // Generate a new jersey texture whenever the selected color changes.
+  const customizedTexture = useMemo(() => {
+    const sourceImage = originalTexture.image as CanvasImageSource | undefined;
+const maskImage = colorMask.image as CanvasImageSource | undefined;
+
+if (jerseyColor === "default") {
+    return originalTexture;
+  }
+
+    if (!sourceImage || !maskImage) {
+      return originalTexture;
+    }
+
+    const canvas = document.createElement("canvas");
+
+    canvas.width = 2048;
+    canvas.height = 2048;
+
+    const context = canvas.getContext("2d", {
+      willReadFrequently: true,
+    });
+
+    if (!context) {
+      return originalTexture;
+    }
+
+    // Draw the original Sales Admin jersey artwork.
+    context.drawImage(
+      sourceImage,
+      0,
+      0,
+      canvas.width,
+      canvas.height
+    );
+
+    const originalData = context.getImageData(
+      0,
+      0,
+      canvas.width,
+      canvas.height
+    );
+
+    // Read the black-and-white UV mask.
+    const maskCanvas = document.createElement("canvas");
+
+    maskCanvas.width = 2048;
+    maskCanvas.height = 2048;
+
+    const maskContext = maskCanvas.getContext("2d");
+
+    if (!maskContext) {
+      return originalTexture;
+    }
+
+    maskContext.drawImage(
+      maskImage,
+      0,
+      0,
+      2048,
+      2048
+    );
+
+    const maskData = maskContext.getImageData(
+      0,
+      0,
+      2048,
+      2048
+    );
+
+    const selectedColor = new THREE.Color(jerseyColor);
+const hexColor = selectedColor.getHex();
+
+const red = (hexColor >> 16) & 255;
+const green = (hexColor >> 8) & 255;
+const blue = hexColor & 255;
+
+    
+
+    const pixels = originalData.data;
+    const maskPixels = maskData.data;
+
+    for (let i = 0; i < pixels.length; i += 4) {
+      // White mask = recolor; black mask = keep original.
+      const maskStrength = maskPixels[i] / 255;
+
+      // Blend the new fabric color with the original pixels.
+      pixels[i] =
+        pixels[i] * (1 - maskStrength) +
+        red * maskStrength;
+
+      pixels[i + 1] =
+        pixels[i + 1] * (1 - maskStrength) +
+        green * maskStrength;
+
+      pixels[i + 2] =
+        pixels[i + 2] * (1 - maskStrength) +
+        blue * maskStrength;
+
+      // Preserve original transparency.
+    }
+
+    context.putImageData(originalData, 0, 0);
+
+    const result = new THREE.CanvasTexture(canvas);
+
+    result.colorSpace = THREE.SRGBColorSpace;
+    result.flipY = false;
+    result.needsUpdate = true;
+
+    return result;
+  }, [originalTexture, colorMask, jerseyColor]);
+
+  const model = useMemo(() => {
+    const cloned = scene.clone(true);
+
+    const bounds = new THREE.Box3().setFromObject(cloned);
+    const group = new THREE.Group();
+
+    if (!bounds.isEmpty()) {
+      const center = bounds.getCenter(new THREE.Vector3());
+      const size = bounds.getSize(new THREE.Vector3());
+
+      const maxDimension = Math.max(
+        size.x,
+        size.y,
+        size.z
+      );
+
+      const scale =
+        maxDimension > 0 ? 2.5 / maxDimension : 1;
+
+      cloned.position.set(
+        -center.x,
+        -center.y,
+        -center.z
+      );
+
+      group.scale.setScalar(scale);
+    }
+
+    group.add(cloned);
+
+    cloned.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+
+      const materials = Array.isArray(child.material)
+        ? child.material
+        : [child.material];
+
+      const newMaterials = materials.map((material) => {
+        const copy = material.clone();
+
+        if (copy instanceof THREE.MeshStandardMaterial) {
+          copy.color.set("#FFFFFF");
+          copy.map = customizedTexture;
+          copy.needsUpdate = true;
+        }
+
+        return copy;
+      });
+
+      child.material = Array.isArray(child.material)
+        ? newMaterials
+        : newMaterials[0];
+
+      child.castShadow = true;
+      child.receiveShadow = true;
+    });
+
+    return group;
+  }, [scene, customizedTexture]);
+
+  useEffect(() => {
+    return () => {
+      model.traverse((child) => {
+        if (!(child instanceof THREE.Mesh)) return;
+
+        const materials = Array.isArray(child.material)
+          ? child.material
+          : [child.material];
+
+        materials.forEach((material) => material.dispose());
+      });
+    };
+  }, [model]);
+
+  useEffect(() => {
+    return () => {
+      if (customizedTexture !== originalTexture) {
+        customizedTexture.dispose();
+      }
+    };
+  }, [customizedTexture, originalTexture]);
+
+  return (
+  <group>
+    <primitive object={model} />
+
+    
+{/* Player Name */}
+<Text
+  position={[0, 0.65, -0.65]}
+  rotation={[0, Math.PI, 0]}
+  fontSize={0.17}
+  fontWeight="bold"
+  color="#FFFFFF"
+  anchorX="center"
+  anchorY="middle"
+  maxWidth={1.1}
+  material-depthTest={true}
+  renderOrder={0}
+>
+  {playerName || "PLAYER"}
+</Text>
+
+{/* Player Number */}
+<Text
+  position={[0, 0.15, -0.65]}
+  rotation={[0, Math.PI, 0]}
+  fontSize={0.55}
+  fontWeight="bold"
+  color="#FFFFFF"
+  anchorX="center"
+  anchorY="middle"
+  material-depthTest={true}
+  renderOrder={0}
+>
+  {playerNumber || "10"}
+</Text>
+
+  </group>
+);
+}
+
+useGLTF.preload(MODEL_PATH);

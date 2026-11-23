@@ -1,0 +1,156 @@
+import { API_URL } from "@/lib/config";
+import type { designForRequest } from "@/lib/jersey-design";
+
+export class OrderApiError extends Error {
+  constructor(message: string, public readonly status: number) {
+    super(message);
+    this.name = "OrderApiError";
+  }
+}
+
+async function readOrderResponse(response: Response) {
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const message = response.status === 401
+      ? "Your session has expired. Please sign in again."
+      : data?.message || `Order request failed (HTTP ${response.status}). Please try again.`;
+    throw new OrderApiError(message, response.status);
+  }
+  if (!data || data.success === false) {
+    throw new OrderApiError(data?.message || "The server returned an invalid order response.", response.status);
+  }
+  return data;
+}
+
+export type CreateOrderItem =
+  | {
+      type?: "PRODUCT";
+      productId: number;
+      quantity: number;
+      size: string;
+      playerName?: string;
+      playerNumber?: string;
+    }
+  | {
+      type: "CUSTOM_JERSEY";
+      design: ReturnType<typeof designForRequest>;
+      previewUploadId: number;
+      players: { name: string; number: string; size: string }[];
+    };
+
+
+export async function getMyOrders(
+  token: string,
+  page = 1,
+  pageSize = 10
+) {
+  const response = await fetch(
+    `${API_URL}/api/orders?page=${page}&pageSize=${pageSize}`,
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    }
+  );
+
+  return readOrderResponse(response);
+}
+
+export type CreateOrderShipping = {
+  address: string;
+  postcode: string;
+  city: string;
+  state: string;
+};
+
+export async function createOrder(
+  token: string,
+  items: CreateOrderItem[],
+  shipping: CreateOrderShipping
+) {
+  const response = await fetch(`${API_URL}/api/orders`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      items,
+      shipping,
+    }),
+  });
+
+  return readOrderResponse(response);
+}
+
+export async function getMyOrder(
+  token: string,
+  orderId: number
+) {
+  const response = await fetch(
+    `${API_URL}/api/orders/${orderId}`,
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    }
+  );
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(
+      data.message || "Failed to fetch order"
+    );
+  }
+
+  return data;
+}
+
+
+export async function cancelMyOrder(
+  token: string,
+  orderId: number
+) {
+  const response = await fetch(
+    `${API_URL}/api/orders/${orderId}/cancel`,
+    {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    }
+  );
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(
+      data.message || "Failed to cancel order"
+    );
+  }
+
+  return data;
+}
+
+
+export type CustomJerseyDesignUpdate = Omit<Extract<CreateOrderItem, { type: "CUSTOM_JERSEY" }>, "type">;
+
+/** Customer edits a custom jersey after ordering (allowed until the order is PROCESSING). */
+export async function updateCustomJerseyDesign(
+  token: string,
+  orderId: number,
+  itemId: number,
+  design: CustomJerseyDesignUpdate
+) {
+  const response = await fetch(`${API_URL}/api/orders/${orderId}/items/${itemId}/custom-design`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(design),
+  });
+
+  return readOrderResponse(response);
+}

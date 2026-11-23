@@ -1,0 +1,99 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { AlertCircle, CreditCard, Loader2, LockKeyhole, Mail, RefreshCw, Settings, User } from "lucide-react";
+import { changeOfficePassword, getOfficeSettings, updateOfficeProfile, type OfficeSettings } from "@/lib/api/admin-settings";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+
+function Feedback({ error, success }: { error: string; success: string }) {
+  return error ? <div role="alert" className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"><AlertCircle className="mt-0.5 size-4 shrink-0" />{error}</div> : success ? <p role="status" className="rounded-md border bg-muted p-3 text-sm">{success}</p> : null;
+}
+function Status({ label, ready }: { label: string; ready: boolean }) {
+  return <div className="flex items-center justify-between gap-3"><span className="text-sm">{label}</span><Badge variant={ready ? "default" : "secondary"}>{ready ? "Configured" : "Needs setup"}</Badge></div>;
+}
+
+export default function SettingsPage() {
+  const [settings, setSettings] = useState<OfficeSettings | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [refresh, setRefresh] = useState(0);
+  const [profile, setProfile] = useState({ name: "", email: "", currentPassword: "" });
+  const [password, setPassword] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [profileError, setProfileError] = useState("");
+  const [profileSuccess, setProfileSuccess] = useState("");
+  const [passwordError, setPasswordError] = useState("");
+  const [passwordSuccess, setPasswordSuccess] = useState("");
+  const dirty = !!settings && (profile.name !== settings.profile.name || profile.email !== settings.profile.email);
+  const emailChanged = !!settings && profile.email.trim().toLowerCase() !== settings.profile.email.toLowerCase();
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const result = await getOfficeSettings(controller.signal);
+        if (controller.signal.aborted) return;
+        setSettings(result.data); setProfile({ name: result.data.profile.name, email: result.data.profile.email, currentPassword: "" });
+      } catch (err) { if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Unable to load settings"); }
+      finally { if (!controller.signal.aborted) setLoading(false); }
+    }
+    void load(); return () => controller.abort();
+  }, [refresh]);
+  async function saveProfile(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if (savingProfile) return;
+    setSavingProfile(true); setProfileError(""); setProfileSuccess("");
+    try {
+      const result = await updateOfficeProfile(profile);
+      setSettings(current => current ? { ...current, profile: result.data } : current);
+      setProfile({ name: result.data.name, email: result.data.email, currentPassword: "" });
+      localStorage.setItem("admin", JSON.stringify(result.data));
+      window.dispatchEvent(new Event("admin-profile-updated"));
+      setProfileSuccess("Your profile has been updated.");
+    } catch (err) { setProfileError(err instanceof Error ? err.message : "Unable to update profile"); }
+    finally { setSavingProfile(false); }
+  }
+  async function savePassword(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if (savingPassword) return;
+    setPasswordError(""); setPasswordSuccess("");
+    if (password.newPassword !== password.confirmPassword) { setPasswordError("New passwords do not match."); return; }
+    if (new TextEncoder().encode(password.newPassword).length > 72) { setPasswordError("Password must not exceed 72 UTF-8 bytes."); return; }
+    setSavingPassword(true);
+    try {
+      await changeOfficePassword({ currentPassword: password.currentPassword, newPassword: password.newPassword });
+      setPassword({ currentPassword: "", newPassword: "", confirmPassword: "" });
+      setPasswordSuccess("Your password has been changed. Existing signed-in sessions remain active until they expire.");
+    } catch (err) { setPasswordError(err instanceof Error ? err.message : "Unable to change password"); }
+    finally { setSavingPassword(false); }
+  }
+  return <div className="space-y-6">
+    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"><div><h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight"><Settings className="size-6" />Settings</h1><p className="text-sm text-muted-foreground">Manage your account, security and service connections.</p></div><Button variant="outline" disabled={loading || savingProfile || savingPassword || dirty || !!password.currentPassword || !!password.newPassword || !!password.confirmPassword} onClick={() => { setLoading(true); setError(""); setRefresh(value => value + 1); }}>{loading ? <Loader2 className="mr-2 size-4 animate-spin" /> : <RefreshCw className="mr-2 size-4" />}Refresh</Button></div>
+    <Feedback error={error} success="" />
+    {loading ? <div role="status" className="py-16 text-center"><Loader2 className="mr-2 inline size-5 animate-spin" />Loading settings...</div> : !error && settings && <>
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <Card><CardHeader><CardTitle className="flex items-center gap-2"><User className="size-5" />Account Profile</CardTitle><p className="text-sm text-muted-foreground">Keep your name and sign-in email up to date.</p></CardHeader><CardContent>
+          <form onSubmit={saveProfile} className="space-y-4">
+            <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground"><Badge variant="outline">{settings.profile.role}</Badge><span>Joined {new Date(settings.profile.createdAt).toLocaleDateString("en-MY", { dateStyle: "medium" })}</span></div>
+            <div className="space-y-2"><Label htmlFor="admin-name">Full Name</Label><Input id="admin-name" autoComplete="name" required minLength={2} maxLength={100} disabled={savingProfile} value={profile.name} onChange={event => setProfile({ ...profile, name: event.target.value })} /></div>
+            <div className="space-y-2"><Label htmlFor="admin-email">Email</Label><Input id="admin-email" type="email" autoComplete="username" required maxLength={191} disabled={savingProfile} value={profile.email} onChange={event => setProfile({ ...profile, email: event.target.value })} /><p className="text-xs text-muted-foreground">This address is used to sign in to the office.</p></div>
+            {emailChanged && <div className="space-y-2"><Label htmlFor="profile-password">Current Password</Label><Input id="profile-password" type="password" autoComplete="current-password" required maxLength={1000} disabled={savingProfile} value={profile.currentPassword} onChange={event => setProfile({ ...profile, currentPassword: event.target.value })} /><p className="text-xs text-muted-foreground">Verify your password to change your sign-in email.</p></div>}
+            <Feedback error={profileError} success={profileSuccess} />
+            <div className="flex gap-2"><Button type="submit" disabled={savingProfile || !dirty}>{savingProfile && <Loader2 className="mr-2 size-4 animate-spin" />}{savingProfile ? "Saving..." : "Save Profile"}</Button><Button type="button" variant="outline" disabled={savingProfile || !dirty} onClick={() => { setProfile({ name: settings.profile.name, email: settings.profile.email, currentPassword: "" }); setProfileError(""); setProfileSuccess(""); }}>Cancel</Button></div>
+          </form>
+        </CardContent></Card>
+        <Card><CardHeader><CardTitle className="flex items-center gap-2"><LockKeyhole className="size-5" />Change Password</CardTitle><p className="text-sm text-muted-foreground">Use a unique password with at least 8 characters.</p></CardHeader><CardContent><form onSubmit={savePassword} className="space-y-4">
+          <div className="space-y-2"><Label htmlFor="current-password">Current Password</Label><Input id="current-password" type="password" autoComplete="current-password" required maxLength={1000} disabled={savingPassword} value={password.currentPassword} onChange={event => setPassword({ ...password, currentPassword: event.target.value })} /></div>
+          <div className="space-y-2"><Label htmlFor="new-password">New Password</Label><Input id="new-password" type="password" autoComplete="new-password" required minLength={8} maxLength={72} disabled={savingPassword} value={password.newPassword} onChange={event => setPassword({ ...password, newPassword: event.target.value })} /></div>
+          <div className="space-y-2"><Label htmlFor="confirm-password">Confirm New Password</Label><Input id="confirm-password" type="password" autoComplete="new-password" required minLength={8} maxLength={72} disabled={savingPassword} value={password.confirmPassword} onChange={event => setPassword({ ...password, confirmPassword: event.target.value })} /></div>
+          <Feedback error={passwordError} success={passwordSuccess} />
+          <Button type="submit" disabled={savingPassword}>{savingPassword && <Loader2 className="mr-2 size-4 animate-spin" />}{savingPassword ? "Updating..." : "Update Password"}</Button>
+        </form></CardContent></Card>
+        <Card><CardHeader><CardTitle className="flex items-center gap-2"><CreditCard className="size-5" />Billplz Sandbox</CardTitle><p className="text-sm text-muted-foreground">Payment configuration status for sandbox testing.</p></CardHeader><CardContent className="space-y-4"><Status label="API key" ready={settings.connections.billplz.apiKeyConfigured} /><Status label="Collection ID" ready={settings.connections.billplz.collectionConfigured} /><Status label="Signature key" ready={settings.connections.billplz.signatureConfigured} /><Status label="Public HTTPS callback URL" ready={settings.connections.billplz.callbackReady} /><p className="border-t pt-4 text-xs text-muted-foreground">Configure payment credentials and BACKEND_PUBLIC_URL in the backend environment file, then restart the backend. A public HTTPS callback URL is required. These indicators check configuration, not connectivity or credential validity.</p></CardContent></Card>
+        <Card><CardHeader><CardTitle className="flex items-center gap-2"><Mail className="size-5" />Email & System</CardTitle><p className="text-sm text-muted-foreground">Check the configuration used for store email.</p></CardHeader><CardContent className="space-y-4"><Status label="SMTP host" ready={settings.connections.email.hostConfigured} /><Status label="SMTP username" ready={settings.connections.email.userConfigured} /><Status label="SMTP password" ready={settings.connections.email.passwordConfigured} /><div className="flex items-center justify-between border-t pt-4 text-sm"><span>Office API</span><Badge>Connected</Badge></div><div className="flex items-center justify-between text-sm"><span>Store currency</span><span className="font-medium">MYR (RM)</span></div><p className="text-xs text-muted-foreground">Email credentials are managed in the backend environment file. Save changes there and restart the backend to apply them.</p></CardContent></Card>
+      </div>
+    </>}
+  </div>;
+}

@@ -1,0 +1,107 @@
+import type { TemplateDesign } from "@/lib/jersey-design";
+
+export type OrderStatus =
+  | "PENDING"
+  | "CONFIRMED"
+  | "PROCESSING"
+  | "COMPLETED"
+  | "CANCELLED";
+
+export type OrderItem = {
+  id: number;
+  orderId: number;
+  productId: number | null;
+  jerseyTemplateId: number | null;
+
+  quantity: number;
+  size: string;
+  price: string;
+
+  itemName: string | null;
+  jerseyColor: string | null;
+  playerName: string | null;
+  playerNumber: string | null;
+
+  product: {
+    id: number;
+    name: string;
+    image: string | null;
+  } | null;
+
+  // Old template-based custom jerseys (orders placed before customer uploads)
+  jerseyTemplate?: {
+    id: number;
+    name: string;
+    thumbnail: string | null;
+  } | null;
+
+  // Customer-designed jersey
+  previewImageUrl?: string | null;
+  customDesign?: CustomJerseyDesign | null;
+  players?: OrderItemPlayer[];
+  designVersion?: number;
+  designUpdatedAt?: string | null;
+};
+
+export type OrderItemPlayer = {
+  id: number;
+  name: string;
+  number: string;
+  size: string;
+};
+
+/** Saved custom jersey design: v2 = template designer, v1 = older fixed-zone designer. */
+export type CustomJerseyDesign = TemplateDesign | CustomJerseyDesignV1;
+
+export type CustomJerseyDesignV1 = {
+  version: 1;
+  baseColor: string;
+  textColor?: string | null;
+  placements: {
+    zone: string;
+    uploadId: number;
+    fileUrl: string;
+    originalName: string;
+    width: number;
+    height: number;
+    scale: number;
+    offsetX: number;
+    offsetY: number;
+  }[];
+};
+
+export type Order = {
+  id: number;
+  orderNumber: string;
+  customerId: number;
+  status: OrderStatus;
+  total: string;
+  createdAt: string;
+  updatedAt: string;
+  items: OrderItem[];
+  statusHistory: OrderStatusHistory[];
+
+  // Shipping information
+  shippingStatus:
+    | "NOT_SHIPPED"
+    | "READY_TO_SHIP"
+    | "SHIPPED"
+    | "DELIVERED";
+  courierName: string | null;
+  trackingNumber: string | null;
+  shippedAt: string | null;
+  deliveredAt: string | null;
+  paymentStatus: "UNPAID" | "PAID" | "FAILED" | "REFUNDED";
+};
+
+export type MyOrdersResponse = {
+  success: true;
+  data: Order[];
+};
+
+export type OrderStatusHistory = {
+  id: number;
+  orderId: number;
+  status: OrderStatus;
+  createdAt: string;
+};

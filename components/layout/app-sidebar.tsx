@@ -1,0 +1,223 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+
+import {
+  LayoutDashboard,
+  ShoppingCart,
+  Package,
+  Users,
+  Shirt,
+  Settings,
+  CreditCard,
+  CalendarDays,
+  Trophy
+} from "lucide-react";
+
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from "@/components/ui/sidebar";
+
+const menuItems = [
+  {
+    title: "Dashboard",
+    url: "/office/dashboard",
+    icon: LayoutDashboard,
+    roles: ["ADMIN", "SALES_ADMIN"],
+  },
+  {
+    title: "Payment",
+    url: "/office/payments",
+    icon: CreditCard,
+    roles: ["ADMIN"],
+  },
+  {
+    title: "Products",
+    url: "/office/products",
+    icon: Package,
+    roles: ["ADMIN","SALES_ADMIN"],
+  },
+  {
+    title: "Orders",
+    url: "/office/orders",
+    icon: ShoppingCart,
+    roles: ["ADMIN"],
+  },
+  {
+    title: "Customers",
+    url: "/office/customers",
+    icon: Users,
+    roles: ["ADMIN"],
+  },
+  { title: "Facilities", url: "/office/facilities", icon: Trophy, roles: ["ADMIN"] },
+  { title: "Facility Bookings", url: "/office/facility-bookings", icon: CalendarDays, roles: ["ADMIN"] },
+  {
+    title: "Settings",
+    url: "/office/settings",
+    icon: Settings,
+    roles: ["ADMIN"],
+  },
+] satisfies {
+  title: string;
+  url: string;
+  icon: typeof Shirt;
+  roles: AdminRole[];
+}[];
+
+type AdminRole = "ADMIN" | "SALES_ADMIN";
+
+export function AppSidebar() {
+    
+  const pathname = usePathname();
+
+  const router = useRouter();
+
+const [adminRole, setAdminRole] = useState<AdminRole | null>(null);
+const [loading, setLoading] = useState(true);
+
+
+useEffect(() => {
+  const controller = new AbortController();
+
+  async function loadAdminProfile() {
+    const token = localStorage.getItem("adminToken");
+
+    if (!token) {
+      router.replace("/admin/login");
+      return;
+    }
+
+    try {
+      const apiUrl =
+        process.env.NEXT_PUBLIC_API_URL ??
+        "http://localhost:5000";
+
+      const response = await fetch(`${apiUrl}/api/admin/me`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        signal: controller.signal,
+        cache: "no-store",
+      });
+
+      if (!response.ok) {
+        throw new Error("Unable to verify admin session");
+      }
+
+      const result = await response.json();
+
+      if (
+        !result.success ||
+        !["ADMIN", "SALES_ADMIN"].includes(result.data?.role)
+      ) {
+        throw new Error("Invalid admin session");
+      }
+
+      if (!controller.signal.aborted) {
+        setAdminRole(result.data.role as AdminRole);
+      }
+    } catch (error) {
+      if (controller.signal.aborted) return;
+
+      console.error("Admin profile verification failed:", error);
+
+      setAdminRole(null);
+    } finally {
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
+    }
+  }
+
+  void loadAdminProfile();
+
+  return () => controller.abort();
+}, [router]);
+
+
+  return (
+    <Sidebar>
+      {/* Logo / Brand */}
+      {/* <div className="flex h-16 items-center border-b px-6">
+        <div>
+          <h1 className="text-lg font-bold">Lakoh Sport</h1>
+          <p className="text-xs text-muted-foreground">
+            Management System
+          </p>
+        </div>
+      </div> */}
+
+      <div className="flex h-12 items-center gap-2 px-4">
+        {/* Logo */}
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+          <Shirt className="size-5" />
+        </div>
+
+        {/* Brand */}
+        <div className="min-w-0 group-data-[collapsible=icon]:hidden">
+          <h1 className="truncate text-sm font-semibold">
+            Lakoh Sport
+          </h1>
+
+          <p className="truncate text-xs text-muted-foreground">
+            Management System
+          </p>
+        </div>
+      </div>
+
+
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarGroupLabel className="px-3 py-3">
+            Menu
+          </SidebarGroupLabel>
+
+          <SidebarGroupContent>
+            
+            {/* to make an active clicked link */}
+            <SidebarMenu>
+              {!loading &&
+  menuItems
+    .filter(
+      (item) =>
+        adminRole !== null &&
+        item.roles.some((role) => role === adminRole)
+    )
+    .map((item) => {
+                const isActive = pathname === item.url;
+
+                return (
+                  <SidebarMenuItem key={item.title}>
+                    <SidebarMenuButton
+                      isActive={isActive}
+                      className="h-10 px-3"
+                    >
+                      <Link
+                        href={item.url}
+                        className="flex items-center gap-3"
+                      >
+                        <item.icon className="size-4" />
+
+                        <span>{item.title}</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                );
+              })}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </SidebarContent>
+    </Sidebar>
+  );
+}

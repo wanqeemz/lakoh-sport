@@ -1,0 +1,316 @@
+"use client";
+
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { ContactShadows, Environment, OrbitControls } from "@react-three/drei";
+import { Suspense, useEffect, useMemo, useRef, type MutableRefObject } from "react";
+import * as THREE from "three";
+
+import { pieceColor, type JerseyDesign, type JerseyPiece } from "@/lib/jersey-design";
+import type { JerseyTemplate } from "./template/jersey-template";
+import { renderTemplate, textureTransform, type Player } from "./template/render-template";
+
+/**
+ * 3D output of the jersey template. The template (2D pattern pieces) is drawn
+ * into the shirt's UV texture with the same renderer as the editor, then lit
+ * like fabric — so folds and shading fall over the print like a mockup.
+ */
+
+const MODEL_HEIGHT = 2.5; // world units on screen
+const MODEL_UNITS_HEIGHT = 38; // jersey models are normalised to 38 units tall
+const TEXTURE_SIZE = 2048;
+
+export type CaptureFn = () => Promise<Blob>;
+
+type CustomJersey3DProps = {
+  template: JerseyTemplate;
+  design: JerseyDesign;
+  images: Map<string, CanvasImageSource>;
+  /** Changes whenever images or fonts finish loading. */
+  assetsVersion: number;
+  player: Player;
+  /** Part to show; the camera turns to it whenever nonce changes. */
+  view: { piece: JerseyPiece; nonce: number };
+  captureRef?: MutableRefObject<CaptureFn | null>;
+};
+
+/** Fine polyester-knit bump pattern, tiled over the whole shirt. */
+function makeKnitBumpTexture(repeatU: number, repeatV: number) {
+  const size = 128;
+  const cells = 8;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = "#7a7a7a";
+    ctx.fillRect(0, 0, size, size);
+    const cell = size / cells;
+    for (let row = 0; row < cells; row++) {
+      for (let col = 0; col < cells; col++) {
+        // Offset every other row, like knitted loops.
+        const cx = (col + (row % 2 ? 0.5 : 0)) * cell + cell / 2;
+        const cy = row * cell + cell / 2;
+        for (const dx of [0, size]) {
+          const gradient = ctx.createRadialGradient(cx - dx, cy, 0, cx - dx, cy, cell * 0.55);
+          gradient.addColorStop(0, "#d0d0d0");
+          gradient.addColorStop(1, "rgba(122,122,122,0)");
+          ctx.fillStyle = gradient;
+          ctx.beginPath();
+          ctx.ellipse(cx - dx, cy, cell * 0.45, cell * 0.55, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(repeatU, repeatV); // about one knit cell per 2 cm
+  texture.colorSpace = THREE.NoColorSpace;
+  return texture;
+}
+
+/** Draw the template into the shirt texture. */
+function paintTexture(
+  canvas: HTMLCanvasElement,
+  texture: THREE.CanvasTexture,
+  props: Pick<CustomJersey3DProps, "template" | "design" | "images" | "player">
+) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = pieceColor(props.design, "FRONT");
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  renderTemplate(ctx, {
+    template: props.template,
+    design: props.design,
+    images: props.images,
+    player: props.player,
+    transform: textureTransform(props.template, canvas.width),
+    mode: "texture",
+  });
+  texture.needsUpdate = true;
+}
+
+function JerseyModel({ template, design, images, assetsVersion, player }: Omit<CustomJersey3DProps, "view" | "captureRef">) {
+  // --- Shirt texture drawn from the template -------------------------------
+  const canvas = useMemo(() => {
+    const element = document.createElement("canvas");
+    element.width = TEXTURE_SIZE;
+    element.height = TEXTURE_SIZE;
+    return element;
+  }, []);
+  const texture = useMemo(() => {
+    const map = new THREE.CanvasTexture(canvas);
+    map.flipY = false; // glTF UVs: v = 0 is the first row
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 8;
+    return map;
+  }, [canvas]);
+
+  // Repaint (at most once per frame) whenever the design or assets change.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => paintTexture(canvas, texture, { template, design, images, player }));
+    return () => cancelAnimationFrame(frame);
+  }, [canvas, texture, template, design, images, player, assetsVersion]);
+
+  // --- Lit fabric material --------------------------------------------------
+  const knit = useMemo(() => makeKnitBumpTexture(template.width, template.height), [template]);
+  const material = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        map: texture,
+        roughness: 0.82,
+        metalness: 0,
+        bumpMap: knit,
+        bumpScale: 0.6,
+        side: THREE.DoubleSide,
+      }),
+    [texture, knit]
+  );
+  useEffect(
+    () => () => {
+      material.dispose();
+      knit.dispose();
+    },
+    [material, knit]
+  );
+  useEffect(() => () => texture.dispose(), [texture]);
+
+  // Buttons and armhole binding: solid trim (collar) colour.
+  const trimColor = pieceColor(design, "COLLAR");
+
+  // Every model is 38 units tall, centred in x/z with its hem at y = 0.
+  const scale = MODEL_HEIGHT / MODEL_UNITS_HEIGHT;
+
+  return (
+    <group position={[0, -MODEL_HEIGHT / 2, 0]} scale={scale}>
+      {template.parts.map(({ piece, geometry }) => (
+        <mesh key={piece} geometry={geometry} material={material} castShadow receiveShadow />
+      ))}
+      {template.trims.map((geometry, index) => (
+        <mesh key={index} geometry={geometry} castShadow receiveShadow>
+          <meshStandardMaterial color={trimColor} roughness={0.6} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/**
+ * Where the camera looks for each part: angle around the shirt (0 = front,
+ * +90 = the wearer's left), height above it and the point it looks at
+ * (screen units; the shirt is 2.5 tall, centred on 0).
+ */
+const PART_VIEWS: Record<JerseyPiece, { azimuth: number; elevation: number; targetY: number; distance: number }> = {
+  FRONT: { azimuth: 0, elevation: 4, targetY: 0, distance: 5 },
+  BACK: { azimuth: 180, elevation: 4, targetY: 0, distance: 5 },
+  SLEEVE_LEFT: { azimuth: 75, elevation: 12, targetY: 0.45, distance: 3.9 },
+  SLEEVE_RIGHT: { azimuth: -75, elevation: 12, targetY: 0.45, distance: 3.9 },
+  SIDE_LEFT: { azimuth: 90, elevation: 0, targetY: -0.2, distance: 4.4 },
+  SIDE_RIGHT: { azimuth: -90, elevation: 0, targetY: -0.2, distance: 4.4 },
+  COLLAR: { azimuth: 0, elevation: 35, targetY: 0.9, distance: 3.4 },
+  PLACKET: { azimuth: 0, elevation: 15, targetY: 0.7, distance: 3.4 },
+  CUFF_LEFT: { azimuth: 80, elevation: 8, targetY: 0.25, distance: 3.6 },
+  CUFF_RIGHT: { azimuth: -80, elevation: 8, targetY: 0.25, distance: 3.6 },
+  WAIST: { azimuth: 0, elevation: -12, targetY: -1, distance: 3.8 },
+};
+
+/** Glide the camera to the part the page asks for. */
+function ViewController({ view }: { view: CustomJersey3DProps["view"] }) {
+  const camera = useThree((state) => state.camera);
+  const controls = useThree((state) => state.controls) as unknown as {
+    update?: () => void;
+    target?: THREE.Vector3;
+    addEventListener?: (type: string, listener: () => void) => void;
+    removeEventListener?: (type: string, listener: () => void) => void;
+  } | null;
+  const goal = useRef<{ position: THREE.Vector3; target: THREE.Vector3; frames: number } | null>(null);
+
+  useEffect(() => {
+    if (view.nonce === 0) return;
+    const { azimuth, elevation, targetY, distance } = PART_VIEWS[view.piece];
+    const [a, e] = [(azimuth * Math.PI) / 180, (elevation * Math.PI) / 180];
+    const target = new THREE.Vector3(0, targetY, 0);
+    const position = target.clone().add(new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).multiplyScalar(distance));
+    goal.current = { position, target, frames: 40 };
+  }, [view]);
+
+  // Dragging the view yourself stops the glide.
+  useEffect(() => {
+    if (!controls?.addEventListener) return;
+    const stop = () => (goal.current = null);
+    controls.addEventListener("start", stop);
+    return () => controls.removeEventListener?.("start", stop);
+  }, [controls]);
+
+  useFrame(() => {
+    const current = goal.current;
+    if (!current || !controls?.target) return;
+    // Ease out: close 15% of the remaining distance each frame, land exactly on the last one.
+    const alpha = current.frames <= 1 ? 1 : 0.15;
+    camera.position.lerp(current.position, alpha);
+    controls.target.lerp(current.target, alpha);
+    controls.update?.();
+    current.frames -= 1;
+    if (current.frames <= 0) goal.current = null;
+  });
+
+  return null;
+}
+
+/**
+ * Exposes capture(): renders the front and back with a fixed camera and
+ * returns one PNG with both views side by side (used as the order preview).
+ */
+function CaptureBridge({ captureRef }: { captureRef: MutableRefObject<CaptureFn | null> }) {
+  const { gl, scene, camera, controls } = useThree();
+
+  useEffect(() => {
+    captureRef.current = async () => {
+      const savedPosition = camera.position.clone();
+      const savedQuaternion = camera.quaternion.clone();
+      const shots: HTMLCanvasElement[] = [];
+
+      for (const z of [5.2, -5.2]) {
+        camera.position.set(0, 0.15, z);
+        camera.lookAt(0, 0, 0);
+        camera.updateMatrixWorld();
+        gl.render(scene, camera);
+        const shot = document.createElement("canvas");
+        shot.width = gl.domElement.width;
+        shot.height = gl.domElement.height;
+        shot.getContext("2d")?.drawImage(gl.domElement, 0, 0);
+        shots.push(shot);
+      }
+
+      camera.position.copy(savedPosition);
+      camera.quaternion.copy(savedQuaternion);
+      (controls as unknown as { update?: () => void } | null)?.update?.();
+
+      // Combine front + back on a light background, max 640px per view.
+      const ratio = Math.min(1, 640 / shots[0].width);
+      const w = Math.round(shots[0].width * ratio);
+      const h = Math.round(shots[0].height * ratio);
+      const out = document.createElement("canvas");
+      out.width = w * 2;
+      out.height = h;
+      const ctx = out.getContext("2d");
+      if (!ctx) throw new Error("Unable to create preview");
+      ctx.fillStyle = "#EEF1F5";
+      ctx.fillRect(0, 0, out.width, out.height);
+      shots.forEach((shot, index) => ctx.drawImage(shot, index * w, 0, w, h));
+
+      return new Promise<Blob>((resolve, reject) =>
+        out.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Unable to create preview"))), "image/png")
+      );
+    };
+
+    return () => {
+      captureRef.current = null;
+    };
+  }, [captureRef, gl, scene, camera, controls]);
+
+  return null;
+}
+
+export function CustomJersey3D({ captureRef, view, ...modelProps }: CustomJersey3DProps) {
+  return (
+    <Canvas
+      camera={{ position: [0, 0.2, 5], fov: 42 }}
+      shadows
+      gl={{ antialias: true, alpha: true, preserveDrawingBuffer: true }}
+    >
+      <Suspense fallback={null}>
+        {/* Soft studio lighting with a clear key light so folds shade the print. */}
+        <hemisphereLight args={["#ffffff", "#9aa3ad", 0.45]} />
+        <directionalLight
+          position={[2.5, 4, 5]}
+          intensity={2.2}
+          castShadow
+          shadow-mapSize={[2048, 2048]}
+          shadow-bias={-0.0004}
+          shadow-normalBias={0.02}
+        />
+        <directionalLight position={[-4, 2, -4]} intensity={0.9} />
+        <directionalLight position={[-3, 1, 4]} intensity={0.5} />
+
+        <JerseyModel {...modelProps} />
+
+        <ContactShadows position={[0, -1.35, 0]} opacity={0.3} scale={4} blur={2.5} />
+        <Environment preset="studio" environmentIntensity={0.55} />
+      </Suspense>
+
+      <OrbitControls
+        makeDefault
+        enablePan={false}
+        minDistance={3}
+        maxDistance={8}
+        minPolarAngle={Math.PI / 4}
+        maxPolarAngle={Math.PI / 1.6}
+      />
+      <ViewController view={view} />
+      {captureRef && <CaptureBridge captureRef={captureRef} />}
+    </Canvas>
+  );
+}

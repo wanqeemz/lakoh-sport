@@ -1,0 +1,49 @@
+import type { JerseyPlayer } from "@/lib/custom-jersey";
+import type { JerseyDesign } from "@/lib/jersey-design";
+
+export type JerseySize =
+  | "XS"
+  | "S"
+  | "M"
+  | "L"
+  | "XL"
+  | "XXL";
+
+// Existing normal product
+export type ProductCartItem = {
+  type?: "PRODUCT";
+
+  productId: number;
+  name: string;
+  image: string | null;
+  price: number;
+  size: JerseySize;
+  quantity: number;
+  stock: number;
+};
+
+// Customer-designed jersey (template design v2): one design shared by a list of players.
+// Quantity = players.length; price comes from the bulk tier (see lib/custom-jersey.ts).
+export type CustomJerseyCartItem = {
+  type: "CUSTOM_JERSEY";
+
+  // Unique ID for this specific cart entry
+  cartItemId: string;
+
+  name: string;
+  // Captured 3D preview (front + back), served by the API
+  image: string | null;
+  previewUploadId: number;
+
+  design: JerseyDesign;
+  players: JerseyPlayer[];
+};
+
+// Both item types share the same cart
+export type CartItem =
+  | ProductCartItem
+  | CustomJerseyCartItem;
+
+export type Cart = {
+  items: CartItem[];
+};

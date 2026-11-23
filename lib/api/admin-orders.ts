@@ -1,0 +1,227 @@
+import type { CustomJerseyDesign, OrderItemPlayer } from "@/lib/types/order";
+
+import { API_URL } from "@/lib/config";
+
+export type OrderStatus =
+  | "PENDING"
+  | "CONFIRMED"
+  | "PROCESSING"
+  | "COMPLETED"
+  | "CANCELLED";
+
+export type PaymentStatus =
+  | "UNPAID"
+  | "PAID"
+  | "FAILED"
+  | "REFUNDED";
+
+
+export type ShippingStatus =
+  | "NOT_SHIPPED"
+  | "READY_TO_SHIP"
+  | "SHIPPED"
+  | "DELIVERED";
+
+export interface OrderShippingUpdate {
+  shippingStatus: ShippingStatus;
+  courierName?: string;
+  trackingNumber?: string;
+}
+
+export interface AdminOrderItem {
+  id: number;
+  productId: number;
+  quantity: number;
+  size: string;
+  playerName: string | null;
+  playerNumber: string | null;
+  price: string | number;
+  product: {
+    id: number;
+    name: string;
+    image: string | null;
+    price: string | number;
+  };
+  jerseyTemplateId: number | null;
+
+itemName: string | null;
+jerseyColor: string | null;
+
+jerseyTemplate?: {
+  id: number;
+  name: string;
+  thumbnail: string | null;
+} | null;
+
+// Customer-designed jersey
+previewImageUrl?: string | null;
+customDesign?: CustomJerseyDesign | null;
+players?: OrderItemPlayer[];
+designVersion?: number;
+designUpdatedAt?: string | null;
+}
+
+export interface AdminOrder {
+  id: number;
+  orderNumber: string;
+  customerId: number;
+  status: OrderStatus;
+  paymentStatus: PaymentStatus;
+  total: string | number;
+  createdAt: string;
+  updatedAt: string;
+  customer: {
+    id: number;
+    name: string;
+    email: string;
+    phone: string | null;
+  };
+  items: AdminOrderItem[];
+  shippingStatus: ShippingStatus;
+  courierName: string | null;
+  trackingNumber: string | null;
+  shippedAt: string | null;
+  deliveredAt: string | null;
+  shippingAddress?: string | null;
+  shippingPostcode?: string | null;
+  shippingCity?: string | null;
+  shippingState?: string | null;
+}
+
+export interface AdminOrderListResponse {
+  success: boolean;
+  data: AdminOrder[];
+  pagination: {
+    page: number;
+    pageSize: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
+interface ApiResponse<T> {
+  success: boolean;
+  message?: string;
+  data: T;
+}
+
+async function handleResponse<T>(
+  response: Response
+): Promise<T> {
+  const data = await response.json().catch(() => null);
+
+  if (!response.ok || data?.success === false) {
+    throw new Error(
+      data?.message || "Order request failed"
+    );
+  }
+
+  return data as T;
+}
+
+/**
+ * Retrieve orders for the admin dashboard.
+ */
+export async function getAdminOrders(
+  token: string,
+  page = 1,
+  pageSize = 10,
+  status?: OrderStatus
+): Promise<AdminOrderListResponse> {
+  const params = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+  });
+
+  if (status) {
+    params.set("status", status);
+  }
+
+  const response = await fetch(
+    `${API_URL}/api/admin/orders?${params.toString()}`,
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      cache: "no-store",
+    }
+  );
+
+  return handleResponse<AdminOrderListResponse>(
+    response
+  );
+}
+
+/**
+ * Retrieve one order with customer and item details.
+ */
+export async function getAdminOrder(
+  token: string,
+  orderId: number
+): Promise<ApiResponse<AdminOrder>> {
+  const response = await fetch(
+    `${API_URL}/api/admin/orders/${orderId}`,
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      cache: "no-store",
+    }
+  );
+
+  return handleResponse<ApiResponse<AdminOrder>>(
+    response
+  );
+}
+
+/**
+ * Update order fulfilment status.
+ */
+export async function updateOrderStatus(
+  token: string,
+  orderId: number,
+  status: OrderStatus
+): Promise<ApiResponse<AdminOrder>> {
+  const response = await fetch(
+    `${API_URL}/api/admin/orders/${orderId}/status`,
+    {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ status }),
+    }
+  );
+
+  return handleResponse<ApiResponse<AdminOrder>>(
+    response
+  );
+}
+
+
+/**
+ * Update order shipping information.
+ */
+export async function updateOrderShipping(
+  token: string,
+  orderId: number,
+  shipping: OrderShippingUpdate
+): Promise<ApiResponse<AdminOrder>> {
+  const response = await fetch(
+    `${API_URL}/api/orders/${orderId}/shipping`,
+    {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(shipping),
+    }
+  );
+
+  return handleResponse<ApiResponse<AdminOrder>>(
+    response
+  );
+}
+

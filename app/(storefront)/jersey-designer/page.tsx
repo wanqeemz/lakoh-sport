@@ -1,0 +1,180 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { Loader2 } from "lucide-react";
+
+import { JerseyDesigner, type DesignerInitial, type DesignerMode } from "@/components/jersey/jersey-designer";
+import { getMyOrder } from "@/lib/api/orders";
+import { useCartStore } from "@/lib/store/cart-store";
+import type { JerseySizeOption } from "@/lib/custom-jersey";
+import { isTemplateDesign } from "@/lib/jersey-design";
+import type { Order } from "@/lib/types/order";
+
+/**
+ * /jersey-designer                     → design a new jersey
+ * /jersey-designer?edit=<cartItemId>   → edit a custom jersey in the cart
+ * /jersey-designer?order=<id>&item=<id> → edit a custom jersey in an order
+ */
+
+const noopSubscribe = () => () => {};
+
+function Message({ title, children }: { title: string; children?: React.ReactNode }) {
+  return (
+    <main className="mx-auto max-w-xl px-4 py-20 text-center">
+      <h1 className="text-xl font-semibold">{title}</h1>
+      {children && <div className="mt-3 text-sm text-muted-foreground">{children}</div>}
+    </main>
+  );
+}
+
+function Loading() {
+  return (
+    <main className="flex min-h-[60vh] items-center justify-center">
+      <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+    </main>
+  );
+}
+
+export default function JerseyDesignerPage() {
+  // The query string only exists in the browser; render a loader on the server.
+  const search = useSyncExternalStore(noopSubscribe, () => window.location.search, () => null);
+  if (search === null) return <Loading />;
+
+  const params = new URLSearchParams(search);
+  const cartItemId = params.get("edit");
+  const orderId = Number(params.get("order"));
+  const itemId = Number(params.get("item"));
+
+  if (cartItemId) return <EditCartJersey cartItemId={cartItemId} />;
+  if (orderId > 0 && itemId > 0) return <EditOrderJersey orderId={orderId} itemId={itemId} />;
+  return <JerseyDesigner mode={{ kind: "new" }} />;
+}
+
+function EditCartJersey({ cartItemId }: { cartItemId: string }) {
+  const item = useCartStore((state) =>
+    state.items.find((cartItem) => cartItem.type === "CUSTOM_JERSEY" && cartItem.cartItemId === cartItemId)
+  );
+
+  if (!item || item.type !== "CUSTOM_JERSEY") {
+    return (
+      <Message title="This jersey is no longer in your cart">
+        <Link href="/cart" className="underline">Back to cart</Link> or{" "}
+        <Link href="/jersey-designer" className="underline">design a new jersey</Link>.
+      </Message>
+    );
+  }
+
+  const initial: DesignerInitial = { design: item.design, players: item.players };
+
+  return <JerseyDesigner mode={{ kind: "cart", cartItemId }} initial={initial} />;
+}
+
+type OrderEditState =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "locked"; orderId: number; reason: string }
+  | { status: "ready"; mode: DesignerMode; initial: DesignerInitial };
+
+function EditOrderJersey({ orderId, itemId }: { orderId: number; itemId: number }) {
+  const [state, setState] = useState<OrderEditState>({ status: "loading" });
+
+  useEffect(() => {
+    let active = true;
+    let token: string | null = null;
+    try {
+      token = localStorage.getItem("customerToken");
+    } catch {}
+
+    if (!token) {
+      window.location.assign(`/login?redirect=${encodeURIComponent(`/jersey-designer?order=${orderId}&item=${itemId}`)}`);
+      return;
+    }
+
+    getMyOrder(token, orderId)
+      .then((result: { data: Order }) => {
+        if (!active) return;
+        const order = result.data;
+        const item = order.items.find((orderItem) => orderItem.id === itemId);
+
+        if (!item?.customDesign || !item.players?.length) {
+          setState({ status: "error", message: "This custom jersey could not be found in your order." });
+          return;
+        }
+
+        if (!isTemplateDesign(item.customDesign)) {
+          setState({
+            status: "locked",
+            orderId,
+            reason: "This jersey was designed with our oldest designer and can't be opened in the template editor.",
+          });
+          return;
+        }
+
+        const editable =
+          (order.status === "PENDING" || order.status === "CONFIRMED") && order.paymentStatus !== "REFUNDED";
+        if (!editable) {
+          setState({
+            status: "locked",
+            orderId,
+            reason:
+              order.status === "PROCESSING" || order.status === "COMPLETED"
+                ? "Your jerseys are already being produced, so the design can no longer be changed online."
+                : "This order can no longer be edited.",
+          });
+          return;
+        }
+
+        const otherCustomQuantity = order.items
+          .filter((orderItem) => orderItem.id !== itemId && orderItem.customDesign)
+          .reduce((sum, orderItem) => sum + orderItem.quantity, 0);
+
+        setState({
+          status: "ready",
+          mode: {
+            kind: "order",
+            orderId,
+            itemId,
+            orderNumber: order.orderNumber,
+            lockedQuantity: order.paymentStatus === "PAID" ? item.quantity : null,
+            otherCustomQuantity,
+          },
+          initial: {
+            design: item.customDesign,
+            players: item.players.map((player) => ({
+              name: player.name,
+              number: player.number,
+              size: player.size as JerseySizeOption,
+            })),
+          },
+        });
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setState({ status: "error", message: error instanceof Error ? error.message : "Unable to load your order." });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [orderId, itemId]);
+
+  if (state.status === "loading") return <Loading />;
+  if (state.status === "error") {
+    return (
+      <Message title="Unable to edit this jersey">
+        {state.message} <Link href="/orders" className="underline">Back to my orders</Link>
+      </Message>
+    );
+  }
+  if (state.status === "locked") {
+    return (
+      <Message title="This jersey can no longer be edited">
+        {state.reason} Please contact the store if you need a change.{" "}
+        <Link href={`/orders/${state.orderId}`} className="underline">Back to the order</Link>
+      </Message>
+    );
+  }
+  return <JerseyDesigner mode={state.mode} initial={state.initial} />;
+}

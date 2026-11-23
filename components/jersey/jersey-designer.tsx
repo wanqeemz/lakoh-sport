@@ -1,0 +1,1649 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  ClipboardList,
+  Copy,
+  Crosshair,
+  Grid3x3,
+  ImagePlus,
+  Link2,
+  Loader2,
+  Maximize2,
+  Minus,
+  Plus,
+  Redo2,
+  Trash2,
+  Undo2,
+  UserRound,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
+
+import { CustomJersey3D, type CaptureFn } from "@/components/jersey/custom-jersey-3d";
+import { clearDraft, readDraft, writeDraft } from "@/components/jersey/designer-draft";
+import { parsePlayerList } from "@/components/jersey/player-import";
+import { ColorField } from "@/components/jersey/color-field";
+import { useDesignAssets } from "@/components/jersey/template/design-images";
+import {
+  createDefaultDesign,
+  defaultNumberLayer,
+  fillPiece,
+  placeNewImage,
+} from "@/components/jersey/template/default-design";
+import {
+  loadJerseyTemplate,
+  templatePiece,
+  useJerseyTemplate,
+  type JerseyTemplate,
+} from "@/components/jersey/template/jersey-template";
+import { migrateDesign, switchTemplate } from "@/components/jersey/template/migrate-design";
+import { linkedCopy, linkedSiblings, matchingPiece, syncLinks } from "@/components/jersey/template/linked-layers";
+import { LETTERING_FONT_CSS } from "@/components/jersey/template/lettering-fonts";
+import { TemplateEditor, type EditorSelection } from "@/components/jersey/template/template-editor";
+import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
+import { uploadCustomJerseyImage, CustomJerseyUploadError } from "@/lib/api/custom-jersey";
+import { OrderApiError, updateCustomJerseyDesign } from "@/lib/api/orders";
+import { useCartStore } from "@/lib/store/cart-store";
+import {
+  CUSTOM_JERSEY_MAX_PLAYERS,
+  CUSTOM_JERSEY_PRICE_TIERS,
+  JERSEY_SIZES,
+  assetUrl,
+  customJerseyQuantity,
+  customJerseyUnitPrice,
+  nextPriceTier,
+  type JerseyPlayer,
+  type JerseySizeOption,
+} from "@/lib/custom-jersey";
+import {
+  COLLAR_LABELS,
+  COLLAR_STYLES,
+  LETTERING_FONTS,
+  LETTERING_FONT_LABELS,
+  MAX_DESIGN_LAYERS,
+  SLEEVE_LABELS,
+  SLEEVE_STYLES,
+  designForRequest,
+  designStyle,
+  pieceColor,
+  pieceLabel,
+  sleevelessAllowed,
+  newLayerId,
+  type DesignLayer,
+  type ImageLayer,
+  type JerseyDesign,
+  type JerseyPiece,
+  type JerseyStyle,
+  type LetteringStyle,
+  type TemplateDesign,
+} from "@/lib/jersey-design";
+
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const NAME_PATTERN = /^[A-Za-z .'-]*$/;
+const MAIN_PIECES: JerseyPiece[] = ["FRONT", "BACK", "SLEEVE_LEFT", "SLEEVE_RIGHT", "SIDE_LEFT", "SIDE_RIGHT", "PLACKET"];
+const TRIM_PIECES: JerseyPiece[] = ["COLLAR", "CUFF_LEFT", "CUFF_RIGHT", "WAIST"];
+const COLLAR_HINTS: Record<JerseyStyle["collar"], string> = {
+  ROUND: "Crew neck, raglan sleeves, side panels",
+  RETRO: "V-neck with fold-down collar and cuffs",
+  BUTTON: "Polo collar, placket & 3 buttons",
+};
+const SLEEVE_HINTS: Record<JerseyStyle["sleeves"], string> = {
+  SHORT: "Sleeves with cuffs",
+  SLEEVELESS: "Round neck only · bound armholes",
+};
+const LETTERING_COLORS = [
+  { name: "White", value: "#FFFFFF" },
+  { name: "Black", value: "#111111" },
+  { name: "Gold", value: "#D4A72C" },
+  { name: "Red", value: "#C62828" },
+  { name: "Navy", value: "#173B72" },
+  { name: "Royal Blue", value: "#2457C5" },
+] as const;
+
+type PlayerRow = JerseyPlayer & { id: string };
+
+const newPlayer = (size: JerseySizeOption = "M", number = ""): PlayerRow => ({
+  id: crypto.randomUUID(),
+  name: "",
+  number,
+  size,
+});
+
+const money = (value: number) => `RM ${value.toFixed(2)}`;
+
+// Customer login token from localStorage. undefined = not known yet (server render).
+const TOKEN_EVENT = "customer-token-change";
+function subscribeToken(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(TOKEN_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(TOKEN_EVENT, onChange);
+  };
+}
+function readToken(): string | null {
+  try {
+    return localStorage.getItem("customerToken");
+  } catch {
+    return null;
+  }
+}
+function clearToken() {
+  try {
+    localStorage.removeItem("customerToken");
+  } catch {}
+  window.dispatchEvent(new Event(TOKEN_EVENT));
+}
+
+/** What the designer is doing: a new jersey, or editing one in the cart / an order. */
+export type DesignerMode =
+  | { kind: "new" }
+  | { kind: "cart"; cartItemId: string }
+  | {
+      kind: "order";
+      orderId: number;
+      itemId: number;
+      orderNumber: string;
+      // Paid orders keep the same number of jerseys (the amount is already paid).
+      lockedQuantity: number | null;
+      // Other custom jerseys in the same order (they share the bulk price).
+      otherCustomQuantity: number;
+    };
+
+/** A saved design to start from when editing. */
+export type DesignerInitial = {
+  design: TemplateDesign;
+  players: JerseyPlayer[];
+};
+
+// ---------------------------------------------------------------------------
+// Undo / redo history for the design
+// ---------------------------------------------------------------------------
+type History = { past: JerseyDesign[]; present: JerseyDesign; future: JerseyDesign[]; anchor: JerseyDesign | null };
+type HistoryAction =
+  | { type: "change"; design: JerseyDesign; commit: boolean }
+  | { type: "undo" }
+  | { type: "redo" };
+
+function historyReducer(state: History, action: HistoryAction): History {
+  switch (action.type) {
+    case "change": {
+      if (!action.commit) {
+        // Live update while dragging; remember where the gesture started.
+        return { ...state, present: action.design, anchor: state.anchor ?? state.present };
+      }
+      const before = state.anchor ?? state.present;
+      if (before === action.design) return { ...state, anchor: null };
+      return { past: [...state.past, before].slice(-60), present: action.design, future: [], anchor: null };
+    }
+    case "undo": {
+      const previous = state.past[state.past.length - 1];
+      if (!previous) return state;
+      return { past: state.past.slice(0, -1), present: previous, future: [state.present, ...state.future], anchor: null };
+    }
+    case "redo": {
+      const [next, ...rest] = state.future;
+      if (!next) return state;
+      return { past: [...state.past, state.present], present: next, future: rest, anchor: null };
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+
+export function JerseyDesigner({ mode, initial: saved }: { mode: DesignerMode; initial?: DesignerInitial }) {
+  // A new jersey picks up where the customer left off (unsaved draft in this browser).
+  const [draft] = useState(() => (mode.kind === "new" && !saved ? readDraft() : null));
+  const initial = saved ?? (draft ? { design: draft.design, players: draft.players } : undefined);
+  // Open on the saved design's style (older designs: round neck).
+  const state = useJerseyTemplate(initial ? designStyle(initial.design) : { collar: "ROUND", sleeves: "SHORT" });
+
+  if (state.status === "error") {
+    return <p className="mx-auto max-w-xl px-4 py-20 text-center text-destructive">{state.error}</p>;
+  }
+  if (state.status !== "ready") {
+    return (
+      <main className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
+        <Loader2 className="h-6 w-6 animate-spin" />
+        Loading the jersey template…
+      </main>
+    );
+  }
+  return <DesignerWorkspace template={state.template} mode={mode} initial={initial} restoredDraft={Boolean(draft)} />;
+}
+
+function DesignerWorkspace({
+  template: initialTemplate,
+  mode,
+  initial,
+  restoredDraft,
+}: {
+  template: JerseyTemplate;
+  mode: DesignerMode;
+  initial?: DesignerInitial;
+  restoredDraft: boolean;
+}) {
+  const router = useRouter();
+  const token = useSyncExternalStore(subscribeToken, readToken, () => undefined);
+  const lockedQuantity = mode.kind === "order" ? mode.lockedQuantity : null;
+
+  const [history, dispatch] = useReducer(historyReducer, undefined, () => ({
+    past: [],
+    present: initial ? migrateDesign(initial.design, initialTemplate).design : createDefaultDesign(initialTemplate),
+    future: [],
+    anchor: null,
+  }));
+  const design = history.present;
+
+  // The template follows the design's style. Styles are loaded before switching
+  // (and undo only returns to styles already loaded), so this is ready at once.
+  const live = useJerseyTemplate(design.style);
+  const template = live.status === "ready" ? live.template : initialTemplate;
+  const [switchingStyle, setSwitchingStyle] = useState(false);
+
+  // Every change goes through here so linked designs (front & back, left & right) stay in step.
+  const setDesign = (next: JerseyDesign, commit = true) => {
+    const sameStyle = next.style.collar === design.style.collar && next.style.sleeves === design.style.sleeves;
+    dispatch({ type: "change", design: sameStyle ? syncLinks(design, next, template) : next, commit });
+  };
+
+  const [selection, setSelection] = useState<EditorSelection>({ type: "piece", piece: "FRONT" });
+  const [zoom, setZoom] = useState(1);
+  const [uploading, setUploading] = useState(false);
+  const [players, setPlayers] = useState<PlayerRow[]>(() =>
+    initial?.players.length
+      ? initial.players.map((player) => ({ ...player, id: crypto.randomUUID() }))
+      : [newPlayer("M", "10")]
+  );
+  const [activePlayerId, setActivePlayerId] = useState<string | null>(null);
+  const [view, setView] = useState<{ piece: JerseyPiece; nonce: number }>({ piece: "FRONT", nonce: 0 });
+  const [showGrid, setShowGrid] = useState(true);
+  // "Set as default": new designs also go on the matching part (front & back, left & right).
+  const [linkMatching, setLinkMatching] = useState(true);
+  const [letteringKind, setLetteringKind] = useState<"name" | "number">("name");
+  const [adding, setAdding] = useState(false);
+  const [showDraftNotice, setShowDraftNotice] = useState(restoredDraft);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState("");
+
+  const captureRef = useRef<CaptureFn | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const pendingUpload = useRef<{ piece: JerseyPiece; fill: boolean; replaceId?: string } | null>(null);
+
+  const cartItems = useCartStore((s) => s.items);
+  const addItem = useCartStore((s) => s.addItem);
+  const replaceCustomJersey = useCartStore((s) => s.replaceCustomJersey);
+
+  const { images, version: assetsVersion } = useDesignAssets(design);
+
+  const activePlayer = players.find((player) => player.id === activePlayerId) ?? players[0];
+  const previewName = activePlayer?.name ?? "";
+  const previewNumber = activePlayer?.number ?? "";
+  const previewPlayer = useMemo(() => ({ name: previewName, number: previewNumber }), [previewName, previewNumber]);
+
+  const selectedLayer = selection?.type === "layer" ? design.layers.find((layer) => layer.id === selection.id) ?? null : null;
+  const selectedPiece: JerseyPiece | null = selection?.type === "piece" ? selection.piece : selectedLayer?.piece ?? null;
+  const style = design.style;
+  const pieces = template.pieceKeys;
+  const frontNumber = design.layers.find((layer) => layer.kind === "number" && layer.piece === "FRONT");
+
+  // Bulk price uses this design's players plus other custom jerseys (cart or order).
+  const inCart =
+    mode.kind === "order"
+      ? mode.otherCustomQuantity
+      : customJerseyQuantity(
+          mode.kind === "cart"
+            ? cartItems.filter((item) => item.type !== "CUSTOM_JERSEY" || item.cartItemId !== mode.cartItemId)
+            : cartItems
+        );
+  const totalQuantity = inCart + players.length;
+  const unitPrice = customJerseyUnitPrice(totalQuantity);
+  const nextTier = nextPriceTier(totalQuantity);
+
+  // Turn the 3D view to a part of the jersey.
+  const showPart = (piece: JerseyPiece) => setView((current) => ({ piece, nonce: current.nonce + 1 }));
+
+  // Keep unsaved work on a new jersey (not on first open, so visitors don't leave drafts).
+  const draftReady = useRef(false);
+  useEffect(() => {
+    if (mode.kind !== "new") return;
+    if (!draftReady.current) {
+      draftReady.current = true;
+      return;
+    }
+    const timer = window.setTimeout(
+      () => writeDraft(design, players.map(({ name, number, size }) => ({ name, number, size }))),
+      600
+    );
+    return () => window.clearTimeout(timer);
+  }, [mode.kind, design, players]);
+
+  function startOver() {
+    clearDraft();
+    dispatch({ type: "change", design: createDefaultDesign(template), commit: true });
+    setPlayers([newPlayer("M", "10")]);
+    setActivePlayerId(null);
+    setSelection({ type: "piece", piece: "FRONT" });
+    setShowDraftNotice(false);
+  }
+
+  // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y (not while typing in a field).
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable=true]")) return;
+      const key = event.key.toLowerCase();
+      if (key === "z" && !event.shiftKey) dispatch({ type: "undo" });
+      else if ((key === "z" && event.shiftKey) || key === "y") dispatch({ type: "redo" });
+      else return;
+      event.preventDefault();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  /** Move the selected item by a distance in cm (the on-screen arrows). */
+  function nudge(layer: DesignLayer, dxCm: number, dyCm: number) {
+    changeLayer(layer.id, { x: layer.x + dxCm / template.cmPerUnit, y: layer.y + dyCm / template.cmPerUnit });
+  }
+
+  function goToLogin() {
+    const here = `${window.location.pathname}${window.location.search}`;
+    window.location.assign(`/login?redirect=${encodeURIComponent(here)}`);
+  }
+
+  function handleAuthError(error: unknown) {
+    if ((error instanceof CustomJerseyUploadError || error instanceof OrderApiError) && error.status === 401) clearToken();
+  }
+
+  // --- Layers ---------------------------------------------------------------
+  function changeLayer(id: string, changes: Partial<DesignLayer>) {
+    setDesign({
+      ...design,
+      layers: design.layers.map((layer) => (layer.id === id ? ({ ...layer, ...changes } as DesignLayer) : layer)),
+    });
+  }
+
+  function removeLayer(id: string) {
+    const layer = design.layers.find((item) => item.id === id);
+    setDesign({ ...design, layers: design.layers.filter((item) => item.id !== id) });
+    setSelection(layer ? { type: "piece", piece: layer.piece } : null);
+  }
+
+  /**
+   * Bring an image forward (+1) or send it backward (−1), past the next image on
+   * the same part — swapping with items on other parts would change nothing you
+   * can see. Names and numbers always stay on top.
+   */
+  function neighbourIndex(id: string, direction: 1 | -1) {
+    const index = design.layers.findIndex((layer) => layer.id === id);
+    const layer = design.layers[index];
+    if (!layer || layer.kind !== "image") return -1;
+    for (let i = index + direction; i >= 0 && i < design.layers.length; i += direction) {
+      const other = design.layers[i];
+      if (other.kind === "image" && other.piece === layer.piece) return i;
+    }
+    return -1;
+  }
+
+  function moveLayer(id: string, direction: 1 | -1) {
+    const index = design.layers.findIndex((layer) => layer.id === id);
+    const target = neighbourIndex(id, direction);
+    if (index < 0 || target < 0) return;
+    const layers = [...design.layers];
+    const [moved] = layers.splice(index, 1);
+    layers.splice(target, 0, moved);
+    setDesign({ ...design, layers });
+  }
+
+  /** Link (or unlink) an image with a copy on the matching part. */
+  function setLinked(layer: ImageLayer, linked: boolean) {
+    if (!linked) {
+      const group = layer.linkId;
+      setDesign({
+        ...design,
+        layers: design.layers.map((item) => (item.kind === "image" && item.linkId === group ? { ...item, linkId: undefined } : item)),
+      });
+      return;
+    }
+    const result = linkedCopy(layer, template);
+    if (!result) return;
+    if (design.layers.length >= MAX_DESIGN_LAYERS) {
+      toast.add({ title: `A design can have at most ${MAX_DESIGN_LAYERS} items`, type: "error" });
+      return;
+    }
+    const index = design.layers.findIndex((item) => item.id === layer.id);
+    const layers = [...design.layers];
+    layers[index] = { ...layer, linkId: result.linkId };
+    layers.splice(index + 1, 0, result.copy);
+    // Dispatch directly: nothing to sync, both copies are already in place.
+    dispatch({ type: "change", design: { ...design, layers }, commit: true });
+    showPart(result.copy.piece);
+  }
+
+  function setLettering(kind: "name" | "number", changes: Partial<LetteringStyle>) {
+    setDesign({ ...design, lettering: { ...design.lettering, [kind]: { ...design.lettering[kind], ...changes } } });
+    showPart("BACK");
+  }
+
+  function copyLayerTo(layer: ImageLayer, piece: JerseyPiece) {
+    if (design.layers.length >= MAX_DESIGN_LAYERS) {
+      toast.add({ title: `A design can have at most ${MAX_DESIGN_LAYERS} items`, type: "error" });
+      return;
+    }
+    // Keep the same size and position relative to the piece centre.
+    const from = templatePiece(template, layer.piece).center;
+    const to = templatePiece(template, piece).center;
+    const copy: ImageLayer = { ...layer, id: newLayerId(), linkId: undefined, piece, x: to.x + (layer.x - from.x), y: to.y + (layer.y - from.y) };
+    setDesign({ ...design, layers: [...design.layers, copy] });
+    setSelection({ type: "layer", id: copy.id });
+    showPart(piece);
+  }
+
+  function setPieceColors(pieces: JerseyPiece[], color: string) {
+    setDesign({ ...design, colors: { ...design.colors, ...Object.fromEntries(pieces.map((piece) => [piece, color])) } });
+  }
+
+  async function changeStyle(changes: Partial<JerseyStyle>) {
+    const wanted = { ...style, ...changes };
+    // Only the round neck comes sleeveless; other collars are short sleeve.
+    const next: JerseyStyle = {
+      collar: wanted.collar,
+      sleeves: wanted.sleeves === "SLEEVELESS" && sleevelessAllowed(wanted.collar) ? "SLEEVELESS" : "SHORT",
+    };
+    if (next.collar === style.collar && next.sleeves === style.sleeves) return;
+
+    setSwitchingStyle(true);
+    try {
+      const target = await loadJerseyTemplate(next);
+      // Each style has its own pattern: items keep their place on each part.
+      const { design: moved, dropped } = switchTemplate(design, template, target);
+      setDesign(moved);
+      if (dropped) {
+        toast.add({
+          title: `Removed ${dropped} item${dropped > 1 ? "s" : ""}`,
+          description: "This jersey doesn't have the part they were on. Press Undo to bring them back.",
+          type: "info",
+        });
+      }
+      if (selectedPiece && !target.pieces[selectedPiece]) setSelection({ type: "piece", piece: "FRONT" });
+      showPart("FRONT");
+    } catch {
+      toast.add({ title: "Unable to load that jersey style", description: "Please try again.", type: "error" });
+    } finally {
+      setSwitchingStyle(false);
+    }
+  }
+
+  function toggleFrontNumber(on: boolean) {
+    if (on && !frontNumber) setDesign({ ...design, layers: [...design.layers, defaultNumberLayer(template, "FRONT")] });
+    if (!on && frontNumber) setDesign({ ...design, layers: design.layers.filter((layer) => layer !== frontNumber) });
+    showPart("FRONT");
+  }
+
+  // --- Uploads --------------------------------------------------------------
+  function startUpload(piece: JerseyPiece, fill: boolean, replaceId?: string) {
+    if (!token) return goToLogin();
+    if (!replaceId && design.layers.length >= MAX_DESIGN_LAYERS) {
+      toast.add({ title: `A design can have at most ${MAX_DESIGN_LAYERS} items`, type: "error" });
+      return;
+    }
+    pendingUpload.current = { piece, fill, replaceId };
+    fileInput.current?.click();
+  }
+
+  /** Upload one or more images (several logos or designs at once). */
+  async function handleFiles(fileList: FileList | null) {
+    const target = pendingUpload.current;
+    pendingUpload.current = null;
+    if (!fileList?.length || !target || !token) return;
+
+    const files = Array.from(fileList).slice(0, target.replaceId ? 1 : MAX_DESIGN_LAYERS);
+    const accepted = files.filter((file) => {
+      if (file.type !== "image/png" && file.type !== "image/jpeg") {
+        toast.add({ title: `${file.name}: only PNG and JPG images are accepted`, type: "error" });
+        return false;
+      }
+      if (file.size > MAX_FILE_BYTES) {
+        toast.add({ title: `${file.name} is too large`, description: "Maximum size is 5MB.", type: "error" });
+        return false;
+      }
+      return true;
+    });
+    if (!accepted.length) return;
+
+    setUploading(true);
+    let working = design;
+    let lastId: string | null = null;
+    try {
+      for (const [index, file] of accepted.entries()) {
+        const uploaded = await uploadCustomJerseyImage(token, file, "ARTWORK", file.name);
+        const details = {
+          uploadId: uploaded.id,
+          fileUrl: uploaded.fileUrl,
+          originalName: uploaded.originalName,
+          pixelWidth: uploaded.width,
+          pixelHeight: uploaded.height,
+        };
+
+        if (target.replaceId) {
+          // Replace the picture, keep the position; adjust height to the new proportions.
+          const old = working.layers.find((layer) => layer.id === target.replaceId);
+          if (old?.kind === "image") {
+            const replaced = { ...old, ...details, h: (old.w * uploaded.height) / Math.max(1, uploaded.width) };
+            working = syncLinks(working, { ...working, layers: working.layers.map((layer) => (layer.id === old.id ? replaced : layer)) }, template);
+          }
+          continue;
+        }
+
+        if (working.layers.length >= MAX_DESIGN_LAYERS) {
+          toast.add({ title: `A design can have at most ${MAX_DESIGN_LAYERS} items`, description: "Some images were not added.", type: "error" });
+          break;
+        }
+        const placed = placeNewImage(template, target.piece, uploaded.width, uploaded.height, target.fill);
+        // Several logos at once: fan them out a little so they don't stack exactly.
+        const offset = target.fill ? 0 : index * 1.2;
+        const layer: ImageLayer = { id: newLayerId(), kind: "image", piece: target.piece, ...details, ...placed, x: placed.x + offset, y: placed.y + offset };
+        // "Set as default": the same design also goes on the matching part.
+        const linked = linkMatching ? linkedCopy(layer, template) : null;
+        const added = linked ? [{ ...layer, linkId: linked.linkId }, linked.copy] : [layer];
+        // Full designs go under logos; logos go on top (names and numbers always print on top).
+        working = { ...working, layers: target.fill ? [...added, ...working.layers] : [...working.layers, ...added] };
+        lastId = layer.id;
+      }
+      dispatch({ type: "change", design: working, commit: true });
+      if (lastId) setSelection({ type: "layer", id: lastId });
+      showPart(target.piece);
+    } catch (error) {
+      handleAuthError(error);
+      if (working !== design) dispatch({ type: "change", design: working, commit: true });
+      toast.add({ title: "Upload failed", description: error instanceof Error ? error.message : "Please try again.", type: "error" });
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  // --- Players --------------------------------------------------------------
+  function updatePlayer(id: string, changes: Partial<JerseyPlayer>) {
+    setPlayers((current) => current.map((player) => (player.id === id ? { ...player, ...changes } : player)));
+  }
+
+  function addPlayer() {
+    if (players.length >= CUSTOM_JERSEY_MAX_PLAYERS || lockedQuantity !== null) return;
+    const last = players[players.length - 1];
+    const player = newPlayer(last?.size ?? "M");
+    setPlayers((current) => [...current, player]);
+    setActivePlayerId(player.id);
+  }
+
+  /** Fill the player list from a list pasted from Excel / Google Sheets or a CSV file. */
+  function importPlayers(text: string, replace: boolean) {
+    const { players: rows, skipped } = parsePlayerList(text);
+    if (!rows.length) {
+      toast.add({
+        title: "No players found",
+        description: skipped[0] ? `Line ${skipped[0].line}: ${skipped[0].reason}.` : "Paste one player per line: NAME, NUMBER, SIZE.",
+        type: "error",
+      });
+      return;
+    }
+    let next: PlayerRow[];
+    let added: number;
+    if (lockedQuantity !== null) {
+      // Paid order: same number of jerseys, fill the existing rows in order.
+      next = players.map((player, index) => (rows[index] ? { ...player, ...rows[index] } : player));
+      added = Math.min(rows.length, players.length);
+    } else {
+      const keep = replace ? [] : players.filter((player) => player.name || player.number);
+      const room = Math.max(0, CUSTOM_JERSEY_MAX_PLAYERS - inCart - keep.length);
+      added = Math.min(rows.length, room);
+      next = [...keep, ...rows.slice(0, added).map((row) => ({ ...row, id: crypto.randomUUID() }))];
+      if (!next.length) next = [newPlayer("M", "10")];
+    }
+    const cut = rows.length - added;
+    setPlayers(next);
+    setActivePlayerId(null);
+    setImportOpen(false);
+    setImportText("");
+    const notes = [
+      skipped.length
+        ? `${skipped.length} line${skipped.length > 1 ? "s" : ""} skipped (${skipped
+            .slice(0, 3)
+            .map((row) => `line ${row.line}: ${row.reason}`)
+            .join("; ")})`
+        : "",
+      cut ? `${cut} not added (${lockedQuantity !== null ? `this order keeps ${lockedQuantity} jerseys` : `maximum ${CUSTOM_JERSEY_MAX_PLAYERS}`})` : "",
+    ].filter(Boolean);
+    toast.add({
+      title: `${added} player${added === 1 ? "" : "s"} imported`,
+      description: notes.join(" · ") || undefined,
+      type: notes.length ? "info" : "success",
+    });
+  }
+
+  async function importPlayersFile(file: File | undefined) {
+    if (!file) return;
+    if (/\.xlsx?$/i.test(file.name)) {
+      toast.add({
+        title: "Save the sheet as CSV first",
+        description: "In Excel: File → Save As → CSV. Or copy the cells and paste them in the box.",
+        type: "error",
+      });
+      return;
+    }
+    if (file.size > 512 * 1024) {
+      toast.add({ title: "File is too large", description: "Use a CSV file under 500 KB.", type: "error" });
+      return;
+    }
+    setImportText(await file.text());
+  }
+
+  function removePlayer(id: string) {
+    if (lockedQuantity !== null) return;
+    setPlayers((current) => (current.length > 1 ? current.filter((player) => player.id !== id) : current));
+  }
+
+  // --- Save -------------------------------------------------------------------
+  async function handleSave() {
+    if (!token) return goToLogin();
+
+    const invalid = players.find((player) => !NAME_PATTERN.test(player.name) || !/^\d{0,2}$/.test(player.number));
+    if (invalid) {
+      toast.add({
+        title: "Please check the player list",
+        description: "Names can use letters, spaces, . ' - only. Numbers can have up to 2 digits.",
+        type: "error",
+      });
+      return;
+    }
+    if (inCart + players.length > CUSTOM_JERSEY_MAX_PLAYERS) {
+      toast.add({ title: `Maximum ${CUSTOM_JERSEY_MAX_PLAYERS} custom jerseys per order`, type: "error" });
+      return;
+    }
+    if (lockedQuantity !== null && players.length !== lockedQuantity) {
+      toast.add({ title: `This paid order must keep ${lockedQuantity} jerseys`, type: "error" });
+      return;
+    }
+    if (!captureRef.current) {
+      toast.add({ title: "The 3D preview is still loading", description: "Please wait a moment.", type: "error" });
+      return;
+    }
+
+    setAdding(true);
+    try {
+      const previewBlob = await captureRef.current();
+      const preview = await uploadCustomJerseyImage(token, previewBlob, "PREVIEW", "jersey-preview.png");
+      const cleanPlayers = players.map(({ name, number, size }) => ({ name: name.trim().toUpperCase(), number, size }));
+
+      if (mode.kind === "order") {
+        await updateCustomJerseyDesign(token, mode.orderId, mode.itemId, {
+          design: designForRequest(design),
+          previewUploadId: preview.id,
+          players: cleanPlayers,
+        });
+        toast.add({ title: "Order updated", description: `Your jersey design for ${mode.orderNumber} was saved.`, type: "success" });
+        router.push(`/orders/${mode.orderId}`);
+        return;
+      }
+
+      const item = {
+        type: "CUSTOM_JERSEY" as const,
+        cartItemId: mode.kind === "cart" ? mode.cartItemId : crypto.randomUUID(),
+        name: "Custom Jersey",
+        image: preview.fileUrl,
+        previewUploadId: preview.id,
+        design,
+        players: cleanPlayers,
+      };
+
+      if (mode.kind === "cart") {
+        replaceCustomJersey(mode.cartItemId, item);
+        toast.add({ title: "Cart updated", description: "Your jersey design was saved.", type: "success" });
+        router.push("/cart");
+        return;
+      }
+
+      addItem(item);
+      clearDraft();
+      toast.add({
+        title: "Custom jersey added to cart",
+        description: `${players.length} jersey${players.length > 1 ? "s" : ""} · ${money(unitPrice)} each`,
+        type: "success",
+      });
+    } catch (error) {
+      handleAuthError(error);
+      toast.add({
+        title: mode.kind === "new" ? "Unable to add to cart" : "Unable to save changes",
+        description: error instanceof Error ? error.message : "Please try again.",
+        type: "error",
+      });
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  const saveLabel = !token
+    ? "Log in to save"
+    : mode.kind === "order"
+      ? "Save changes to order"
+      : mode.kind === "cart"
+        ? "Save changes to cart"
+        : "Add Custom Jersey to Cart";
+
+  // --- Render -------------------------------------------------------------------
+  return (
+    <main className="mx-auto max-w-[1400px] space-y-6 px-4 py-10 lg:px-8">
+      <div className="space-y-2">
+        <p className="text-sm font-medium uppercase tracking-[0.2em] text-muted-foreground">Lakoh Sport Custom Lab</p>
+        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+          {mode.kind === "new" ? "Design Your Jersey" : "Edit Your Jersey"}
+        </h1>
+        <p className="max-w-3xl text-muted-foreground">
+          Design each part of the jersey on the template: upload your artwork, logos and sponsors, drag them into place,
+          and pick colours for the collar, cuffs and waist. The 3D view shows the result.
+        </p>
+      </div>
+
+      {mode.kind !== "new" && (
+        <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm">
+          {mode.kind === "cart" ? (
+            <p>
+              <span className="font-medium">Editing a jersey in your cart.</span>{" "}
+              <span className="text-muted-foreground">Saving replaces it. </span>
+              <Link href="/cart" className="underline">Cancel</Link>
+            </p>
+          ) : (
+            <p>
+              <span className="font-medium">Editing your jersey in order {mode.orderNumber}.</span>{" "}
+              <span className="text-muted-foreground">
+                {lockedQuantity !== null
+                  ? `This order is paid, so it keeps ${lockedQuantity} jersey${lockedQuantity === 1 ? "" : "s"}. You can change the design, names, numbers and sizes. `
+                  : "The order total will be recalculated and you can pay the new amount. "}
+              </span>
+              <Link href={`/orders/${mode.orderId}`} className="underline">Cancel</Link>
+            </p>
+          )}
+        </div>
+      )}
+
+      {showDraftNotice && (
+        <div className="flex flex-col gap-3 rounded-xl border bg-muted/40 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            <span className="font-medium">We restored the design you were working on.</span>{" "}
+            <span className="text-muted-foreground">Your work is saved in this browser until you add it to the cart.</span>
+          </p>
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={startOver}>
+              Start over
+            </Button>
+            <Button type="button" size="sm" onClick={() => setShowDraftNotice(false)}>
+              Keep designing
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {token === null && (
+        <div className="flex flex-col gap-3 rounded-xl border bg-muted/40 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm">
+            <span className="font-medium">Log in to upload your design.</span>{" "}
+            <span className="text-muted-foreground">You can still try colours and lettering.</span>
+          </p>
+          <Button onClick={goToLogin}>Log in to start designing</Button>
+        </div>
+      )}
+
+      <input
+        ref={fileInput}
+        type="file"
+        accept="image/png,image/jpeg"
+        multiple
+        className="hidden"
+        onChange={(event) => {
+          void handleFiles(event.target.files);
+          event.target.value = "";
+        }}
+      />
+
+      <section className="grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        {/* Template editor */}
+        <div className="space-y-3 rounded-2xl border p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="mr-auto font-semibold">Template</h2>
+            <Button type="button" size="icon" variant="outline" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!history.past.length} onClick={() => dispatch({ type: "undo" })}>
+              <Undo2 className="h-4 w-4" />
+            </Button>
+            <Button type="button" size="icon" variant="outline" aria-label="Redo" title="Redo (Ctrl+Y)" disabled={!history.future.length} onClick={() => dispatch({ type: "redo" })}>
+              <Redo2 className="h-4 w-4" />
+            </Button>
+            <Button
+              type="button"
+              size="icon"
+              variant={showGrid ? "default" : "outline"}
+              aria-label="Centimetre grid"
+              title="Centimetre grid"
+              aria-pressed={showGrid}
+              onClick={() => setShowGrid((on) => !on)}
+            >
+              <Grid3x3 className="h-4 w-4" />
+            </Button>
+            <Button type="button" size="icon" variant="outline" aria-label="Zoom out" title="Zoom out" disabled={zoom <= 1} onClick={() => setZoom((z) => Math.max(1, z - 0.5))}>
+              <ZoomOut className="h-4 w-4" />
+            </Button>
+            <span className="w-10 text-center text-xs text-muted-foreground">{Math.round(zoom * 100)}%</span>
+            <Button type="button" size="icon" variant="outline" aria-label="Zoom in" title="Zoom in" disabled={zoom >= 3} onClick={() => setZoom((z) => Math.min(3, z + 0.5))}>
+              <ZoomIn className="h-4 w-4" />
+            </Button>
+          </div>
+
+          <TemplateEditor
+            template={template}
+            design={design}
+            images={images}
+            assetsVersion={assetsVersion}
+            player={previewPlayer}
+            selection={selection}
+            zoom={zoom}
+            showGrid={showGrid}
+            onSelect={(next) => {
+              setSelection(next);
+              const layer = next?.type === "layer" ? design.layers.find((l) => l.id === next.id) : undefined;
+              if (layer && layer.kind !== "image") setLetteringKind(layer.kind);
+              const piece = next?.type === "piece" ? next.piece : layer?.piece;
+              if (piece) showPart(piece);
+            }}
+            onChange={setDesign}
+          />
+
+          <p className="text-xs text-muted-foreground">
+            Click a part to colour it or add images · drag to move · corners to resize · round handle to rotate (hold Shift for 15°
+            steps) · drop an image on another part to move it there · Delete removes the selected item. Grid squares are 5 cm on a
+            size {template.size} jersey.
+          </p>
+
+          {/* Selection panel */}
+          <div className="rounded-xl border bg-muted/30 p-4">
+            {selectedLayer?.kind === "image" ? (
+              <ImageLayerPanel
+                layer={selectedLayer}
+                uploading={uploading}
+                onChange={(changes) => changeLayer(selectedLayer.id, changes)}
+                onFill={() =>
+                  setDesign({ ...design, layers: design.layers.map((l) => (l.id === selectedLayer.id ? fillPiece(template, selectedLayer) : l)) })
+                }
+                onCenter={() =>
+                  changeLayer(selectedLayer.id, {
+                    x: templatePiece(template, selectedLayer.piece).center.x,
+                    y: templatePiece(template, selectedLayer.piece).center.y,
+                  })
+                }
+                onReplace={() => startUpload(selectedLayer.piece, false, selectedLayer.id)}
+                onAddLogo={() => startUpload(selectedLayer.piece, false)}
+                onNudge={(dx, dy) => nudge(selectedLayer, dx, dy)}
+                onPartOptions={() => setSelection({ type: "piece", piece: selectedLayer.piece })}
+                onForward={() => moveLayer(selectedLayer.id, 1)}
+                onBackward={() => moveLayer(selectedLayer.id, -1)}
+                canForward={neighbourIndex(selectedLayer.id, 1) >= 0}
+                canBackward={neighbourIndex(selectedLayer.id, -1) >= 0}
+                matching={matchingPiece(template, selectedLayer.piece)}
+                linked={linkedSiblings(design, selectedLayer).length > 0}
+                onLinkedChange={(linked) => setLinked(selectedLayer, linked)}
+                pieces={pieces}
+                style={style}
+                cmPerUnit={template.cmPerUnit}
+                onCopyTo={(piece) => copyLayerTo(selectedLayer, piece)}
+                onRemove={() => removeLayer(selectedLayer.id)}
+              />
+            ) : selectedLayer ? (
+              <div className="space-y-3">
+                <p className="font-medium">
+                  {selectedLayer.kind === "name" ? "Player name" : selectedLayer.piece === "FRONT" ? "Front number" : "Back number"}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Each player gets their own {selectedLayer.kind === "name" ? "name" : "number"} in this position. Drag to move, use the
+                  corners to resize.
+                </p>
+                <RotationField value={selectedLayer.rotation} onChange={(rotation) => changeLayer(selectedLayer.id, { rotation })} />
+                <NudgePad onNudge={(dx, dy) => nudge(selectedLayer, dx, dy)} />
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => changeLayer(selectedLayer.id, { x: templatePiece(template, selectedLayer.piece).center.x })}
+                  >
+                    <Crosshair className="h-4 w-4" /> Centre across
+                  </Button>
+                  {selectedLayer.kind === "number" && selectedLayer.piece === "FRONT" && (
+                    <Button type="button" size="sm" variant="outline" onClick={() => toggleFrontNumber(false)}>
+                      <Trash2 className="h-4 w-4" /> Remove front number
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ) : selectedPiece ? (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-medium">{pieceLabel(selectedPiece, style)}</p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" size="sm" disabled={uploading} onClick={() => startUpload(selectedPiece, true)}>
+                      {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Maximize2 className="h-4 w-4" />} Upload full design
+                    </Button>
+                    <Button type="button" size="sm" variant="outline" disabled={uploading} onClick={() => startUpload(selectedPiece, false)}>
+                      <ImagePlus className="h-4 w-4" /> Add logo / sponsor
+                    </Button>
+                  </div>
+                </div>
+                {matchingPiece(template, selectedPiece) && (
+                  <label className="flex items-start gap-2 rounded-lg border bg-background p-3 text-sm">
+                    <input type="checkbox" className="mt-0.5" checked={linkMatching} onChange={(event) => setLinkMatching(event.target.checked)} />
+                    <span>
+                      <span className="font-medium">Set as default for {pieceLabel(matchingPiece(template, selectedPiece)!, style).toLowerCase()}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        New designs go on both {pieceLabel(selectedPiece, style).toLowerCase()} and{" "}
+                        {pieceLabel(matchingPiece(template, selectedPiece)!, style).toLowerCase()} and stay matched. Untick to design each part
+                        separately. You can choose several images at once.
+                      </span>
+                    </span>
+                  </label>
+                )}
+                <ColorField
+                  label={`${pieceLabel(selectedPiece, style)} colour`}
+                  value={pieceColor(design, selectedPiece)}
+                  onChange={(hex) => setPieceColors([selectedPiece], hex)}
+                />
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">Click a part of the template to start.</p>
+            )}
+          </div>
+        </div>
+
+        {/* 3D output */}
+        <div className="space-y-3 xl:sticky xl:top-24 xl:self-start">
+          <div className="relative h-[420px] w-full overflow-hidden rounded-2xl border bg-gradient-to-b from-slate-100 to-slate-200 sm:h-[560px]">
+            <CustomJersey3D
+              template={template}
+              design={design}
+              images={images}
+              assetsVersion={assetsVersion}
+              player={previewPlayer}
+              view={view}
+              captureRef={captureRef}
+            />
+            <div className="absolute left-3 top-3 flex gap-2">
+              {(["front", "back"] as const).map((side) => (
+                <button
+                  key={side}
+                  type="button"
+                  onClick={() => showPart(side === "front" ? "FRONT" : "BACK")}
+                  className="rounded-full border bg-background/90 px-3 py-1 text-xs font-medium capitalize shadow-sm hover:bg-background"
+                >
+                  {side}
+                </button>
+              ))}
+            </div>
+            <p className="absolute right-3 top-3 rounded-full bg-background/80 px-2.5 py-1 text-[11px] text-muted-foreground">3D preview</p>
+            <p className="absolute bottom-3 left-0 right-0 text-center text-xs text-muted-foreground">Drag to rotate · Scroll to zoom</p>
+          </div>
+          {activePlayer && (
+            <p className="text-center text-sm text-muted-foreground">
+              Previewing: <span className="font-medium text-foreground">{activePlayer.name || "No name"}</span>
+              {activePlayer.number ? ` #${activePlayer.number}` : ""} · Size {activePlayer.size}
+            </p>
+          )}
+          {/* Required credit for the CC BY 4.0 models (round neck and polo). */}
+          <p className="text-center text-[11px] leading-4 text-muted-foreground/80">
+            3D models:{" "}
+            <a href="https://sketchfab.com/3d-models/2w-merchandise-short-sleeve-trail-jersey-add81090351b446898a8e6f9b7a1ac18" target="_blank" rel="noreferrer" className="underline">
+              “2W Merchandise Short Sleeve Trail Jersey”
+            </a>{" "}
+            by Tineli and{" "}
+            <a href="https://sketchfab.com/3d-models/collar-t-shirt-model-eb08263e5eea447385625574adad1ff5" target="_blank" rel="noreferrer" className="underline">
+              “collar T-shirt model”
+            </a>{" "}
+            by Grapxly, licensed under{" "}
+            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer" className="underline">
+              CC BY 4.0
+            </a>{" "}
+            (recoloured and re-mapped).
+          </p>
+        </div>
+      </section>
+
+      {/* Jersey style */}
+      <section className="space-y-4 rounded-2xl border p-5">
+        <div>
+          <h2 className="font-semibold">Jersey style</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Each style is its own jersey pattern. When you switch, your artwork and lettering keep their place on each part.
+          </p>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-muted-foreground">Collar</p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {COLLAR_STYLES.map((collar) => (
+                <StyleOption
+                  key={collar}
+                  selected={style.collar === collar}
+                  label={COLLAR_LABELS[collar]}
+                  hint={COLLAR_HINTS[collar]}
+                  icon={<CollarIcon collar={collar} />}
+                  disabled={switchingStyle}
+                  onClick={() => void changeStyle({ collar })}
+                />
+              ))}
+            </div>
+          </div>
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-muted-foreground">Sleeves</p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {SLEEVE_STYLES.map((sleeves) => (
+                <StyleOption
+                  key={sleeves}
+                  selected={style.sleeves === sleeves}
+                  label={SLEEVE_LABELS[sleeves]}
+                  hint={SLEEVE_HINTS[sleeves]}
+                  icon={<SleeveIcon sleeves={sleeves} />}
+                  disabled={switchingStyle || (sleeves === "SLEEVELESS" && !sleevelessAllowed(style.collar))}
+                  onClick={() => void changeStyle({ sleeves })}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="grid gap-6 lg:grid-cols-2 xl:grid-cols-3">
+        {/* Colours */}
+        <div className="space-y-5 rounded-2xl border p-5">
+          <h2 className="font-semibold">Colours</h2>
+          <ColorField label="Main colour (body and sleeves)" value={pieceColor(design, "FRONT")} onChange={(hex) => setPieceColors(MAIN_PIECES, hex)} />
+          <ColorField label={style.sleeves === "SLEEVELESS" ? "Trim colour (collar, armholes)" : "Trim colour (collar, cuffs, waist, buttons)"} value={pieceColor(design, "COLLAR")} onChange={(hex) => setPieceColors(TRIM_PIECES, hex)} />
+          <p className="text-xs text-muted-foreground">To colour one part only, click it on the template.</p>
+          <div className="flex flex-wrap gap-1.5">
+            {pieces.map((piece) => (
+              <button
+                key={piece}
+                type="button"
+                onClick={() => {
+                  setSelection({ type: "piece", piece });
+                  showPart(piece);
+                }}
+                className={`flex items-center gap-1.5 rounded-full border px-2 py-1 text-xs ${
+                  selection?.type === "piece" && selection.piece === piece ? "border-primary ring-1 ring-primary" : ""
+                }`}
+              >
+                <span className="h-3 w-3 rounded-full border" style={{ backgroundColor: pieceColor(design, piece) }} />
+                {pieceLabel(piece, style)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Lettering */}
+        <div className="space-y-5 rounded-2xl border p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold">Name & number style</h2>
+            {/* Name and number each have their own style. */}
+            <div className="inline-flex rounded-lg border p-0.5 text-sm" role="tablist" aria-label="Style for">
+              {(["name", "number"] as const).map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  role="tab"
+                  aria-selected={letteringKind === kind}
+                  onClick={() => setLetteringKind(kind)}
+                  className={`rounded-md px-3 py-1 font-medium ${letteringKind === kind ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                >
+                  {kind === "name" ? "Name" : "Number"}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-muted-foreground">{letteringKind === "name" ? "Name" : "Number"} font</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {LETTERING_FONTS.map((font) => (
+                <button
+                  key={font}
+                  type="button"
+                  aria-pressed={design.lettering[letteringKind].font === font}
+                  onClick={() => setLettering(letteringKind, { font })}
+                  className={`rounded-lg border px-2 py-2 text-left ${
+                    design.lettering[letteringKind].font === font ? "border-primary ring-2 ring-primary" : "hover:border-primary/50"
+                  }`}
+                >
+                  <span
+                    className="block truncate text-xl leading-none"
+                    style={{ fontFamily: LETTERING_FONT_CSS[font].family, fontWeight: LETTERING_FONT_CSS[font].weight }}
+                  >
+                    {letteringKind === "name" ? "NAME" : "10"}
+                  </span>
+                  <span className="mt-1 block text-[10px] text-muted-foreground">{LETTERING_FONT_LABELS[font]}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <ColorField
+            label={letteringKind === "name" ? "Name colour" : "Number colour"}
+            value={design.lettering[letteringKind].color}
+            swatches={LETTERING_COLORS}
+            compact
+            onChange={(color) => setLettering(letteringKind, { color })}
+          />
+          <div className="space-y-2">
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={design.lettering[letteringKind].outline !== null}
+                onChange={(event) => setLettering(letteringKind, { outline: event.target.checked ? "#111111" : null })}
+              />
+              Outline
+            </label>
+            {design.lettering[letteringKind].outline !== null && (
+              <ColorField
+                value={design.lettering[letteringKind].outline!}
+                swatches={LETTERING_COLORS}
+                compact
+                onChange={(outline) => setLettering(letteringKind, { outline })}
+              />
+            )}
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              const other = letteringKind === "name" ? "number" : "name";
+              setDesign({ ...design, lettering: { ...design.lettering, [other]: { ...design.lettering[letteringKind] } } });
+            }}
+          >
+            Use this style for the {letteringKind === "name" ? "number" : "name"} too
+          </Button>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={Boolean(frontNumber)} onChange={(event) => toggleFrontNumber(event.target.checked)} />
+            Number on the front too
+          </label>
+        </div>
+
+        {/* Players */}
+        <div className="space-y-3 rounded-2xl border p-5">
+          <div>
+            <h2 className="font-semibold">Players</h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              One jersey per player. Click <UserRound className="inline h-3 w-3" /> to preview that player.
+            </p>
+          </div>
+          <div className="space-y-2">
+            <div className="grid grid-cols-[28px_1fr_56px_72px_32px] gap-2 px-1 text-xs font-medium text-muted-foreground">
+              <span />
+              <span>Name</span>
+              <span>No.</span>
+              <span>Size</span>
+              <span />
+            </div>
+            {players.map((player) => {
+              const active = player.id === activePlayer?.id;
+              return (
+                <div key={player.id} className="grid grid-cols-[28px_1fr_56px_72px_32px] items-center gap-2">
+                  <button
+                    type="button"
+                    aria-label="Preview this player"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setActivePlayerId(player.id);
+                      showPart("BACK");
+                    }}
+                    className={`flex h-8 w-7 items-center justify-center rounded-md ${
+                      active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"
+                    }`}
+                  >
+                    <UserRound className="h-4 w-4" />
+                  </button>
+                  <input
+                    aria-label="Player name"
+                    maxLength={15}
+                    value={player.name}
+                    onFocus={() => setActivePlayerId(player.id)}
+                    onChange={(event) => {
+                      const value = event.target.value.toUpperCase();
+                      if (NAME_PATTERN.test(value)) updatePlayer(player.id, { name: value });
+                    }}
+                    placeholder="NAME"
+                    className="h-8 min-w-0 rounded-md border bg-background px-2 text-sm"
+                  />
+                  <input
+                    aria-label="Player number"
+                    inputMode="numeric"
+                    maxLength={2}
+                    value={player.number}
+                    onFocus={() => setActivePlayerId(player.id)}
+                    onChange={(event) => {
+                      if (/^\d{0,2}$/.test(event.target.value)) updatePlayer(player.id, { number: event.target.value });
+                    }}
+                    placeholder="00"
+                    className="h-8 min-w-0 rounded-md border bg-background px-2 text-sm"
+                  />
+                  <select
+                    aria-label="Jersey size"
+                    value={player.size}
+                    onChange={(event) => updatePlayer(player.id, { size: event.target.value as JerseySizeOption })}
+                    className="h-8 rounded-md border bg-background px-1 text-sm"
+                  >
+                    {JERSEY_SIZES.map((size) => (
+                      <option key={size} value={size}>
+                        {size}
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8"
+                    aria-label="Remove player"
+                    disabled={players.length <= 1 || lockedQuantity !== null}
+                    onClick={() => removePlayer(player.id)}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            onClick={addPlayer}
+            disabled={players.length >= CUSTOM_JERSEY_MAX_PLAYERS || lockedQuantity !== null}
+          >
+            <Plus className="h-4 w-4" /> Add player
+          </Button>
+          <Button type="button" variant="ghost" className="w-full" aria-expanded={importOpen} onClick={() => setImportOpen((open) => !open)}>
+            <ClipboardList className="h-4 w-4" /> Import player list (Excel / CSV)
+          </Button>
+          {importOpen && (
+            <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+              <p className="text-xs text-muted-foreground">
+                Copy the cells from Excel or Google Sheets and paste them here, or choose a CSV file. One player per line:{" "}
+                <span className="font-medium text-foreground">NAME, NUMBER, SIZE</span> ({JERSEY_SIZES.join(", ")}; empty = M). A header
+                row is optional.
+              </p>
+              <textarea
+                aria-label="Player list"
+                value={importText}
+                onChange={(event) => setImportText(event.target.value)}
+                rows={6}
+                placeholder={"AHMAD\t10\tM\nHAFIZ\t7\tL\nSITI\t23\tS"}
+                className="w-full rounded-md border bg-background p-2 font-mono text-xs"
+              />
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="cursor-pointer text-xs underline">
+                  Choose CSV file
+                  <input
+                    type="file"
+                    accept=".csv,.txt,text/csv,text/plain,.xlsx,.xls"
+                    className="hidden"
+                    onChange={(event) => {
+                      void importPlayersFile(event.target.files?.[0]);
+                      event.target.value = "";
+                    }}
+                  />
+                </label>
+                <span className="ml-auto" />
+                {lockedQuantity === null && (
+                  <Button type="button" size="sm" variant="outline" disabled={!importText.trim()} onClick={() => importPlayers(importText, false)}>
+                    Add to list
+                  </Button>
+                )}
+                <Button type="button" size="sm" disabled={!importText.trim()} onClick={() => importPlayers(importText, true)}>
+                  {lockedQuantity === null ? "Replace list" : "Fill the list"}
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Price & save */}
+      <section className="ml-auto max-w-md space-y-4 rounded-2xl border p-5">
+        <h2 className="font-semibold">Price</h2>
+        <div className="grid grid-cols-4 gap-2 text-center text-xs">
+          {[...CUSTOM_JERSEY_PRICE_TIERS].reverse().map((tier, index, tiers) => {
+            const upper = tiers[index + 1]?.minQuantity;
+            return (
+              <div key={tier.minQuantity} className={`rounded-lg border p-2 ${unitPrice === tier.unitPrice ? "border-primary bg-primary/5" : ""}`}>
+                <p className="text-muted-foreground">{upper ? `${tier.minQuantity}–${upper - 1}` : `${tier.minQuantity}+`} pcs</p>
+                <p className="font-semibold">{money(tier.unitPrice)}</p>
+              </div>
+            );
+          })}
+        </div>
+        <div className="space-y-1 text-sm">
+          <div className="flex justify-between">
+            <span className="text-muted-foreground">
+              {players.length} jersey{players.length > 1 ? "s" : ""} × {money(unitPrice)}
+            </span>
+            <span className="font-semibold">{money(unitPrice * players.length)}</span>
+          </div>
+          {inCart > 0 && (
+            <p className="text-xs text-muted-foreground">
+              Includes {inCart} other custom jersey{inCart > 1 ? "s" : ""} {mode.kind === "order" ? "in this order" : "in your cart"} for the
+              bulk price.
+            </p>
+          )}
+          {nextTier && (
+            <p className="text-xs text-primary">
+              Add {nextTier.minQuantity - totalQuantity} more to pay {money(nextTier.unitPrice)} each.
+            </p>
+          )}
+        </div>
+        <Button type="button" size="lg" className="w-full" onClick={handleSave} disabled={adding || uploading}>
+          {adding ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" /> Saving your design...
+            </>
+          ) : (
+            saveLabel
+          )}
+        </Button>
+      </section>
+    </main>
+  );
+}
+
+function StyleOption({
+  selected,
+  disabled,
+  label,
+  hint,
+  icon,
+  onClick,
+}: {
+  selected: boolean;
+  disabled?: boolean;
+  label: string;
+  hint: string;
+  icon: ReactNode;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      disabled={disabled}
+      onClick={onClick}
+      className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+        selected ? "border-primary bg-primary/5 ring-2 ring-primary" : "hover:border-primary/50"
+      }`}
+    >
+      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">{icon}</span>
+      <span className="min-w-0">
+        <span className="block text-sm font-medium">{label}</span>
+        <span className="block text-xs text-muted-foreground">{hint}</span>
+      </span>
+    </button>
+  );
+}
+
+/** Small line drawings of each collar, as seen from the front. */
+function CollarIcon({ collar }: { collar: JerseyStyle["collar"] }) {
+  return (
+    <svg viewBox="0 0 48 48" className="h-10 w-10" fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" aria-hidden>
+      <path d="M8 16 L17 9 H31 L40 16 V40 H8 Z" />
+      {collar === "ROUND" && <path d="M17 9 C18 16 30 16 31 9" />}
+      {collar === "RETRO" && (
+        <>
+          <path d="M17 9 L24 24 L31 9" />
+          <path d="M17 9 L13 15 L20 18" />
+          <path d="M31 9 L35 15 L28 18" />
+        </>
+      )}
+      {collar === "BUTTON" && (
+        <>
+          <path d="M17 9 L13 16 L23 17 Z" />
+          <path d="M31 9 L35 16 L25 17 Z" />
+          <path d="M22 16 V27 H26 V16" />
+          <circle cx={24} cy={20} r={0.9} fill="currentColor" />
+          <circle cx={24} cy={24} r={0.9} fill="currentColor" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function SleeveIcon({ sleeves }: { sleeves: JerseyStyle["sleeves"] }) {
+  return (
+    <svg viewBox="0 0 48 48" className="h-10 w-10" fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" aria-hidden>
+      {sleeves === "SHORT" ? (
+        <path d="M17 8 C19 13 29 13 31 8 L42 14 L38 22 L34 20 V40 H14 V20 L10 22 L6 14 Z" />
+      ) : (
+        <path d="M17 8 C19 13 29 13 31 8 L33 8 C33 15 35 18 37 19 V40 H11 V19 C13 18 15 15 15 8 Z" />
+      )}
+    </svg>
+  );
+}
+
+/** On-screen arrows to move the selected item 0.5 cm (or 2 cm) at a time. */
+function NudgePad({ onNudge }: { onNudge: (dxCm: number, dyCm: number) => void }) {
+  const [step, setStep] = useState(0.5);
+  const arrow = (label: string, icon: ReactNode, dx: number, dy: number) => (
+    <Button
+      type="button"
+      size="icon"
+      variant="outline"
+      className="h-8 w-8"
+      aria-label={`Move ${label} ${step} cm`}
+      title={`Move ${label} ${step} cm (keyboard arrows also work)`}
+      onClick={() => onNudge(dx * step, dy * step)}
+    >
+      {icon}
+    </Button>
+  );
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <span className="text-sm font-medium">Move</span>
+      <div className="flex items-center gap-1">
+        {arrow("left", <ArrowLeft className="h-4 w-4" />, -1, 0)}
+        {arrow("up", <ArrowUp className="h-4 w-4" />, 0, -1)}
+        {arrow("down", <ArrowDown className="h-4 w-4" />, 0, 1)}
+        {arrow("right", <ArrowRight className="h-4 w-4" />, 1, 0)}
+      </div>
+      <div className="flex overflow-hidden rounded-md border text-xs" role="group" aria-label="Step size">
+        {[0.5, 2].map((value) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={step === value}
+            onClick={() => setStep(value)}
+            className={`px-2 py-1 ${step === value ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}
+          >
+            {value} cm
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function RotationField({ value, onChange }: { value: number; onChange: (rotation: number) => void }) {
+  return (
+    <label className="flex items-center gap-2 text-xs">
+      <span className="w-14 text-muted-foreground">Rotation</span>
+      <input
+        type="range"
+        min={-180}
+        max={180}
+        step={1}
+        value={value}
+        onChange={(event) => onChange(Number(event.target.value))}
+        className="flex-1"
+      />
+      <span className="w-10 text-right tabular-nums">{Math.round(value)}°</span>
+    </label>
+  );
+}
+
+function ImageLayerPanel({
+  layer,
+  uploading,
+  onChange,
+  onFill,
+  onCenter,
+  onReplace,
+  onAddLogo,
+  onPartOptions,
+  onNudge,
+  onForward,
+  onBackward,
+  canForward,
+  canBackward,
+  matching,
+  linked,
+  onLinkedChange,
+  pieces,
+  style,
+  cmPerUnit,
+  onCopyTo,
+  onRemove,
+}: {
+  layer: ImageLayer;
+  canForward: boolean;
+  canBackward: boolean;
+  matching: JerseyPiece | null;
+  linked: boolean;
+  onLinkedChange: (linked: boolean) => void;
+  cmPerUnit: number;
+  pieces: readonly JerseyPiece[];
+  style: JerseyStyle;
+  uploading: boolean;
+  onChange: (changes: Partial<ImageLayer>) => void;
+  onFill: () => void;
+  onCenter: () => void;
+  onReplace: () => void;
+  onAddLogo: () => void;
+  onPartOptions: () => void;
+  onNudge: (dxCm: number, dyCm: number) => void;
+  onForward: () => void;
+  onBackward: () => void;
+  onCopyTo: (piece: JerseyPiece) => void;
+  onRemove: () => void;
+}) {
+  const resize = (factor: number) => onChange({ w: Math.max(0.5, layer.w * factor), h: Math.max(0.5, layer.h * factor) });
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-3">
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-background">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={assetUrl(layer.fileUrl)!} alt="" className="h-full w-full object-contain" />
+        </div>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium">{layer.originalName}</p>
+          <p className="text-xs text-muted-foreground">
+            On {pieceLabel(layer.piece, style).toLowerCase()} · about {(layer.w * cmPerUnit).toFixed(1)} × {(layer.h * cmPerUnit).toFixed(1)} cm
+          </p>
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" disabled={uploading} onClick={onAddLogo}>
+          {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />} Add logo / sponsor here
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={onPartOptions}>
+          {pieceLabel(layer.piece, style)} options
+        </Button>
+      </div>
+      <RotationField value={layer.rotation} onChange={(rotation) => onChange({ rotation })} />
+      <NudgePad onNudge={onNudge} />
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" variant="outline" aria-label="Smaller" title="Smaller" onClick={() => resize(1 / 1.1)}>
+          <Minus className="h-4 w-4" />
+        </Button>
+        <Button type="button" size="sm" variant="outline" aria-label="Bigger" title="Bigger" onClick={() => resize(1.1)}>
+          <Plus className="h-4 w-4" />
+        </Button>
+        <Button type="button" size="sm" variant="outline" onClick={onFill}>
+          <Maximize2 className="h-4 w-4" /> Fill part
+        </Button>
+        <Button type="button" size="sm" variant="outline" onClick={onCenter}>
+          <Crosshair className="h-4 w-4" /> Centre
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          aria-label="Bring forward"
+          title="Bring forward (over the image above it on this part)"
+          disabled={!canForward}
+          onClick={onForward}
+        >
+          <ArrowUp className="h-4 w-4" /> Up
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          aria-label="Send backward"
+          title="Send backward (under the image below it on this part)"
+          disabled={!canBackward}
+          onClick={onBackward}
+        >
+          <ArrowDown className="h-4 w-4" /> Down
+        </Button>
+        <Button type="button" size="sm" variant="outline" disabled={uploading} onClick={onReplace}>
+          <ImagePlus className="h-4 w-4" /> Replace
+        </Button>
+        <Button type="button" size="sm" variant="outline" className="text-destructive" onClick={onRemove}>
+          <Trash2 className="h-4 w-4" /> Delete
+        </Button>
+        {!canForward && !canBackward && (
+          <p className="w-full text-xs text-muted-foreground">
+            Up / Down change which image sits on top when several images overlap on this part. Add another image here to use them —
+            names and numbers always stay on top.
+          </p>
+        )}
+      </div>
+      {matching && (
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={linked} onChange={(event) => onLinkedChange(event.target.checked)} />
+          <Link2 className="h-3.5 w-3.5 text-muted-foreground" />
+          <span>
+            Same design on the {pieceLabel(matching, style).toLowerCase()}
+            <span className="block text-xs text-muted-foreground">
+              {linked ? "Changes apply to both parts. Untick to edit them separately." : "Tick to put a matching copy there."}
+            </span>
+          </span>
+        </label>
+      )}
+      <label className="flex items-center gap-2 text-xs">
+        <Copy className="h-3.5 w-3.5 text-muted-foreground" />
+        <span className="text-muted-foreground">Copy to (names and numbers stay on top)</span>
+        <select
+          className="h-8 rounded-md border bg-background px-2 text-sm"
+          value=""
+          onChange={(event) => {
+            if (event.target.value) onCopyTo(event.target.value as JerseyPiece);
+          }}
+        >
+          <option value="">Choose a part…</option>
+          {pieces.filter((piece) => piece !== layer.piece).map((piece) => (
+            <option key={piece} value={piece}>
+              {pieceLabel(piece, style)}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}

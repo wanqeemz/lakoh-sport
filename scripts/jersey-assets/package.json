@@ -1,0 +1,15 @@
+{
+  "name": "jersey-assets",
+  "private": true,
+  "type": "module",
+  "description": "Turns uploaded jersey models into the style-*.glb files the designer loads.",
+  "scripts": {
+    "build": "node build-assets.mjs source/retro_collar_jersey.glb ../../public/models/jerseys/style-button.glb BUTTON && node build-assets.mjs source/Button_jersey.glb ../../public/models/jerseys/style-retro.glb RETRO && SIMPLIFY=0.22 node build-assets.mjs source/roundneck_jersey_collar.glb ../../public/models/jerseys/style-round.glb ROUND"
+  },
+  "dependencies": {
+    "@gltf-transform/core": "^4",
+    "@gltf-transform/extensions": "^4",
+    "@gltf-transform/functions": "^4",
+    "meshoptimizer": "^0.22"
+  }
+}
