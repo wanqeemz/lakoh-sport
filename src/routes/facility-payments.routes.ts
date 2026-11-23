@@ -71,7 +71,7 @@ facilityPaymentsRouter.get("/facility-payments/billplz/redirect", async (req, re
     if (!verifyBillplzSignature(values, config.signatureKey, "billplz") || typeof values.id !== "string") return res.status(400).send("Invalid payment signature");
     const booking = await prisma.facilityBooking.findUnique({ where: { billplzBillId: values.id }, select: { id: true } });
     if (!booking) return res.status(404).send("Booking not found");
-    return res.redirect(303, `${config.frontendUrl}/bookings?returned=1&bookingId=${booking.id}`);
+    return res.redirect(303, `${config.frontendUrl}/profile/bookings?returned=1&bookingId=${booking.id}`);
   } catch { return res.status(500).send("Unable to return. Please check My Bookings."); }
 });
 
