@@ -21,6 +21,10 @@ const TEXTURE_SIZE = 2048;
 
 export type CaptureFn = () => Promise<Blob>;
 
+/** "light": bright product shot. "dark": charcoal studio with a top spotlight and rim lights. */
+export type StudioMode = "light" | "dark";
+const ENVIRONMENT_INTENSITY: Record<StudioMode, number> = { light: 0.55, dark: 0.2 };
+
 type CustomJersey3DProps = {
   template: JerseyTemplate;
   design: JerseyDesign;
@@ -31,6 +35,7 @@ type CustomJersey3DProps = {
   /** Part to show; the camera turns to it whenever nonce changes. */
   view: { piece: JerseyPiece; nonce: number };
   captureRef?: MutableRefObject<CaptureFn | null>;
+  studio?: StudioMode;
 };
 
 /** Fine polyester-knit bump pattern, tiled over the whole shirt. */
@@ -232,6 +237,14 @@ function CaptureBridge({ captureRef }: { captureRef: MutableRefObject<CaptureFn 
       const savedQuaternion = camera.quaternion.clone();
       const shots: HTMLCanvasElement[] = [];
 
+      // Previews are always taken with the light studio, whatever the customer is viewing.
+      const rigs = ["studio-light", "studio-dark"].map((name) => scene.getObjectByName(name));
+      const savedVisible = rigs.map((rig) => rig?.visible ?? false);
+      const savedEnvironment = scene.environmentIntensity;
+      if (rigs[0]) rigs[0].visible = true;
+      if (rigs[1]) rigs[1].visible = false;
+      scene.environmentIntensity = ENVIRONMENT_INTENSITY.light;
+
       for (const z of [5.2, -5.2]) {
         camera.position.set(0, 0.15, z);
         camera.lookAt(0, 0, 0);
@@ -244,6 +257,10 @@ function CaptureBridge({ captureRef }: { captureRef: MutableRefObject<CaptureFn 
         shots.push(shot);
       }
 
+      rigs.forEach((rig, index) => {
+        if (rig) rig.visible = savedVisible[index];
+      });
+      scene.environmentIntensity = savedEnvironment;
       camera.position.copy(savedPosition);
       camera.quaternion.copy(savedQuaternion);
       (controls as unknown as { update?: () => void } | null)?.update?.();
@@ -274,14 +291,27 @@ function CaptureBridge({ captureRef }: { captureRef: MutableRefObject<CaptureFn 
   return null;
 }
 
-export function CustomJersey3D({ captureRef, view, ...modelProps }: CustomJersey3DProps) {
+/**
+ * Both lighting rigs stay mounted; only the chosen one is visible (switching is
+ * instant, and the preview capture can borrow the light rig).
+ */
+function StudioLights({ mode }: { mode: StudioMode }) {
+  const scene = useThree((state) => state.scene);
+  const spot = useRef<THREE.SpotLight>(null);
+
+  useEffect(() => {
+    const light = spot.current;
+    if (!light) return;
+    light.target.position.set(0, -0.4, 0);
+    scene.add(light.target);
+    return () => {
+      scene.remove(light.target);
+    };
+  }, [scene]);
+
   return (
-    <Canvas
-      camera={{ position: [0, 0.2, 5], fov: 42 }}
-      shadows
-      gl={{ antialias: true, alpha: true, preserveDrawingBuffer: true }}
-    >
-      <Suspense fallback={null}>
+    <>
+      <group name="studio-light" visible={mode === "light"}>
         {/* Soft studio lighting with a clear key light so folds shade the print. */}
         <hemisphereLight args={["#ffffff", "#9aa3ad", 0.45]} />
         <directionalLight
@@ -294,11 +324,51 @@ export function CustomJersey3D({ captureRef, view, ...modelProps }: CustomJersey
         />
         <directionalLight position={[-4, 2, -4]} intensity={0.9} />
         <directionalLight position={[-3, 1, 4]} intensity={0.5} />
+        <ContactShadows position={[0, -1.35, 0]} opacity={0.3} scale={4} blur={2.5} />
+      </group>
+
+      <group name="studio-dark" visible={mode === "dark"}>
+        {/* Very little ambient light, so the shape comes from the spot and the rims. */}
+        <hemisphereLight args={["#dfe6f0", "#0b0d12", 0.22]} />
+        {/* Top spotlight: bright shoulders and chest, falling off towards the hem. */}
+        <spotLight
+          ref={spot}
+          position={[0, 6.5, 2.2]}
+          angle={0.45}
+          penumbra={0.9}
+          intensity={95}
+          distance={16}
+          decay={1.7}
+          castShadow
+          shadow-mapSize={[2048, 2048]}
+          shadow-bias={-0.0004}
+          shadow-normalBias={0.02}
+        />
+        {/* Gentle front fill keeps the print readable without flattening the folds. */}
+        <directionalLight position={[0, 1.2, 5]} intensity={0.6} />
+        {/* Rim lights from behind: a cool edge on the left, a warm edge on the right. */}
+        <directionalLight position={[-4.5, 2.5, -3]} intensity={2.1} color="#d8e6ff" />
+        <directionalLight position={[4.5, 2.5, -3]} intensity={1.7} color="#fff0dc" />
+        {/* Soft contact shadow under the shirt (the lit floor spot is drawn behind the canvas). */}
+        <ContactShadows position={[0, -1.35, 0]} opacity={0.7} scale={3.4} blur={2.8} far={2} color="#000000" />
+      </group>
+    </>
+  );
+}
+
+export function CustomJersey3D({ captureRef, view, studio = "light", ...modelProps }: CustomJersey3DProps) {
+  return (
+    <Canvas
+      camera={{ position: [0, 0.2, 5], fov: 42 }}
+      shadows
+      gl={{ antialias: true, alpha: true, preserveDrawingBuffer: true }}
+    >
+      <Suspense fallback={null}>
+        <StudioLights mode={studio} />
 
         <JerseyModel {...modelProps} />
 
-        <ContactShadows position={[0, -1.35, 0]} opacity={0.3} scale={4} blur={2.5} />
-        <Environment preset="studio" environmentIntensity={0.55} />
+        <Environment preset="studio" environmentIntensity={ENVIRONMENT_INTENSITY[studio]} />
       </Suspense>
 
       <OrbitControls

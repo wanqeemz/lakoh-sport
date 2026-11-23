@@ -8,7 +8,6 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
-  Box,
   ClipboardList,
   Copy,
   Crosshair,
@@ -18,9 +17,11 @@ import {
   Loader2,
   Maximize2,
   Minus,
+  Moon,
   Plus,
   Redo2,
   Sparkles,
+  Sun,
   Trash2,
   Undo2,
   UserRound,
@@ -28,7 +29,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 
-import { CustomJersey3D, type CaptureFn } from "@/components/jersey/custom-jersey-3d";
+import { CustomJersey3D, type CaptureFn, type StudioMode } from "@/components/jersey/custom-jersey-3d";
 import { clearDraft, readDraft, writeDraft } from "@/components/jersey/designer-draft";
 import { parsePlayerList } from "@/components/jersey/player-import";
 import { ColorField } from "@/components/jersey/color-field";
@@ -112,6 +113,8 @@ const LETTERING_COLORS = [
 ] as const;
 
 type PlayerRow = JerseyPlayer & { id: string };
+
+const STUDIO_KEY = "lakoh-3d-studio";
 
 const DESIGN_STEPS = [
   { id: "style", label: "Style" },
@@ -293,6 +296,20 @@ function DesignerWorkspace({
   // "Set as default": new designs also go on the matching part (front & back, left & right).
   const [linkMatching, setLinkMatching] = useState(true);
   const [letteringKind, setLetteringKind] = useState<"name" | "number">("name");
+  // 3D background: remembered in this browser.
+  const [studio, setStudio] = useState<StudioMode>(() => {
+    try {
+      return localStorage.getItem(STUDIO_KEY) === "dark" ? "dark" : "light";
+    } catch {
+      return "light";
+    }
+  });
+  function chooseStudio(mode: StudioMode) {
+    setStudio(mode);
+    try {
+      localStorage.setItem(STUDIO_KEY, mode);
+    } catch {}
+  }
   const [adding, setAdding] = useState(false);
   const [showDraftNotice, setShowDraftNotice] = useState(restoredDraft);
   const [importOpen, setImportOpen] = useState(false);
@@ -1318,7 +1335,26 @@ function DesignerWorkspace({
         <aside className="order-first space-y-4 lg:sticky lg:top-20 lg:order-none">
           {/* 3D output */}
             <div className="space-y-2">
-            <div className="relative h-[380px] w-full overflow-hidden rounded-2xl border bg-[radial-gradient(circle_at_50%_38%,#ffffff_0%,#eef2f7_55%,#d6deea_100%)] shadow-sm sm:h-[460px]">
+            <div
+              className={`relative h-[380px] w-full overflow-hidden rounded-2xl border shadow-sm transition-colors duration-500 sm:h-[460px] ${
+                studio === "dark"
+                  ? "border-white/10 bg-[radial-gradient(ellipse_at_50%_0%,#3b4048_0%,#1d2026_42%,#0c0e11_100%)]"
+                  : "bg-[radial-gradient(circle_at_50%_38%,#ffffff_0%,#eef2f7_55%,#d6deea_100%)]"
+              }`}
+            >
+              {studio === "dark" && (
+                <>
+                  {/* Spotlight beam from above and the lit spot on the floor. */}
+                  <div
+                    aria-hidden
+                    className="pointer-events-none absolute inset-x-0 top-0 h-3/4 bg-[radial-gradient(ellipse_38%_70%_at_50%_0%,rgb(255_255_255/0.16),transparent_72%)]"
+                  />
+                  <div
+                    aria-hidden
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-[radial-gradient(ellipse_34%_38%_at_50%_62%,rgb(255_255_255/0.09),transparent_75%)]"
+                  />
+                </>
+              )}
               <CustomJersey3D
                 template={template}
                 design={design}
@@ -1327,6 +1363,7 @@ function DesignerWorkspace({
                 player={previewPlayer}
                 view={view}
                 captureRef={captureRef}
+                studio={studio}
               />
               <div className="absolute left-3 top-3 flex gap-2">
                 {(["front", "back"] as const).map((side) => (
@@ -1334,14 +1371,59 @@ function DesignerWorkspace({
                     key={side}
                     type="button"
                     onClick={() => showPart(side === "front" ? "FRONT" : "BACK")}
-                    className="rounded-full bg-ink px-3 py-1 text-xs font-semibold capitalize text-ink-foreground shadow-sm hover:bg-ink/85"
+                    className={`rounded-full px-3 py-1 text-xs font-semibold capitalize shadow-sm ${
+                      studio === "dark" ? "bg-white/10 text-white backdrop-blur hover:bg-white/20" : "bg-ink text-ink-foreground hover:bg-ink/85"
+                    }`}
                   >
                     {side}
                   </button>
                 ))}
               </div>
-              <p className="absolute right-3 top-3 flex items-center gap-1.5 rounded-full bg-brand px-2.5 py-1 text-[11px] font-semibold text-brand-foreground"><Box className="size-3.5" /> Live 3D</p>
-              <p className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-background/80 px-3 py-1 text-xs text-muted-foreground whitespace-nowrap backdrop-blur">Drag to rotate<span className="hidden sm:inline"> · Scroll to zoom</span></p>
+              {/* Light / Dark Studio switch */}
+              <div
+                role="radiogroup"
+                aria-label="3D background"
+                className={`absolute right-3 top-3 flex rounded-full p-0.5 text-[11px] font-semibold shadow-sm backdrop-blur ${
+                  studio === "dark" ? "bg-white/10" : "bg-background/85"
+                }`}
+              >
+                {(
+                  [
+                    { mode: "light", label: "Light", icon: Sun },
+                    { mode: "dark", label: "Dark Studio", icon: Moon },
+                  ] as const
+                ).map((option) => {
+                  const active = studio === option.mode;
+                  return (
+                    <button
+                      key={option.mode}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      title={option.mode === "dark" ? "Dark Studio Mode: spotlight and rim lighting" : "Light Mode"}
+                      onClick={() => chooseStudio(option.mode)}
+                      className={`flex items-center gap-1 rounded-full px-2.5 py-1 transition-colors ${
+                        active
+                          ? "bg-brand text-brand-foreground"
+                          : studio === "dark"
+                            ? "text-white/70 hover:text-white"
+                            : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <option.icon className="size-3.5" />
+                      <span className={option.mode === "dark" ? "hidden sm:inline" : ""}>{option.label}</span>
+                      {option.mode === "dark" && <span className="sm:hidden">Dark</span>}
+                    </button>
+                  );
+                })}
+              </div>
+              <p
+                className={`absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-3 py-1 text-xs backdrop-blur ${
+                  studio === "dark" ? "bg-white/10 text-white/70" : "bg-background/80 text-muted-foreground"
+                }`}
+              >
+                Drag to rotate<span className="hidden sm:inline"> · Scroll to zoom</span>
+              </p>
             </div>
             {activePlayer && (
               <p className="text-center text-sm text-muted-foreground">
