@@ -11,6 +11,8 @@ import {
 } from "../utils/custom-jersey";
 
 
+import { PRODUCT_SIZES } from "./product.schema";
+
 const jerseySizeSchema = z.enum([
   "XS",
   "S",
@@ -34,7 +36,8 @@ const productOrderItemSchema = z.object({
 
   quantity: quantitySchema,
 
-  size: jerseySizeSchema,
+  // Shop products also come in "FREE" (one size), e.g. socks.
+  size: z.enum(PRODUCT_SIZES),
 
   playerName: z.string().max(100).optional(),
 

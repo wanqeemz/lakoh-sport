@@ -5,7 +5,8 @@ import { Prisma } from "../generated/prisma/client";
 import { authenticateAdmin } from "../middleware/admin-auth";
 import { authorizeAdmin } from "../middleware/authorizeAdmin";
 
-import { 
+import {
+  PRODUCT_CATEGORIES,
   createProductSchema,
   updateProductSchema
 } from "../schemas/product.schema";
@@ -51,24 +52,49 @@ router.get("/", async (req, res) => {
       });
     }
 
+    // Shop filters (all optional): category, price range, in stock only, sort order.
+    const category =
+      typeof req.query.category === "string" && (PRODUCT_CATEGORIES as readonly string[]).includes(req.query.category)
+        ? (req.query.category as (typeof PRODUCT_CATEGORIES)[number])
+        : undefined;
+    const priceParam = (name: string) => {
+      const raw = req.query[name];
+      if (typeof raw !== "string" || raw.trim() === "") return undefined;
+      const value = Number(raw);
+      return Number.isFinite(value) && value >= 0 ? value : null;
+    };
+    const minPrice = priceParam("minPrice");
+    const maxPrice = priceParam("maxPrice");
+    if (minPrice === null || maxPrice === null) {
+      return res.status(400).json({ success: false, message: "Price filters must be positive numbers" });
+    }
+    const inStock = req.query.inStock === "1" || req.query.inStock === "true";
+    const SORTS: Record<string, Prisma.ProductOrderByWithRelationInput[]> = {
+      newest: [{ id: "desc" }],
+      "price-asc": [{ price: "asc" }, { id: "desc" }],
+      "price-desc": [{ price: "desc" }, { id: "desc" }],
+      "name-asc": [{ name: "asc" }],
+    };
+    const sort = typeof req.query.sort === "string" && SORTS[req.query.sort] ? req.query.sort : "newest";
+
     const skip = (page - 1) * limit;
 
-    const where = search
-      ? {
-          name: {
-            contains: search,
-          },
-        }
-      : {};
+    // Everything except the category, so the category tabs can show their counts.
+    const baseWhere: Prisma.ProductWhereInput = {
+      ...(search ? { OR: [{ name: { contains: search } }, { description: { contains: search } }] } : {}),
+      ...(minPrice !== undefined || maxPrice !== undefined
+        ? { price: { ...(minPrice !== undefined ? { gte: minPrice } : {}), ...(maxPrice !== undefined ? { lte: maxPrice } : {}) } }
+        : {}),
+      ...(inStock ? { variants: { some: { stock: { gt: 0 } } } } : {}),
+    };
+    const where: Prisma.ProductWhereInput = { ...baseWhere, ...(category ? { category } : {}) };
 
-    const [products, total] = await Promise.all([
+    const [products, total, byCategory, priceRange] = await Promise.all([
       prisma.product.findMany({
         where,
         skip,
         take: limit,
-        orderBy: {
-          id: "desc",
-        },
+        orderBy: SORTS[sort] ?? [{ id: "desc" }],
         include: {
           variants: true,
         },
@@ -77,6 +103,10 @@ router.get("/", async (req, res) => {
       prisma.product.count({
         where,
       }),
+
+      prisma.product.groupBy({ by: ["category"], where: baseWhere, _count: { _all: true } }),
+
+      prisma.product.aggregate({ _min: { price: true }, _max: { price: true } }),
     ]);
 
     const totalPages = Math.ceil(total / limit);
@@ -92,6 +122,17 @@ router.get("/", async (req, res) => {
         search,
         hasNextPage: page < totalPages,
         hasPreviousPage: page > 1,
+      },
+      filters: { category: category ?? null, minPrice: minPrice ?? null, maxPrice: maxPrice ?? null, inStock, sort },
+      facets: {
+        categories: Object.fromEntries(
+          PRODUCT_CATEGORIES.map((key) => [key, byCategory.find((row) => row.category === key)?._count._all ?? 0])
+        ),
+        // Cheapest and dearest product in the whole shop (for the price filter).
+        priceRange: {
+          min: priceRange._min.price !== null ? Number(priceRange._min.price) : 0,
+          max: priceRange._max.price !== null ? Number(priceRange._max.price) : 0,
+        },
       },
     });
   } catch (error) {
@@ -114,6 +155,8 @@ router.post(
       const product = await prisma.product.create({
         data: {
         name: req.body.name,
+        category: req.body.category,
+        description: req.body.description,
         price: req.body.price,
         image: req.body.image,
 
@@ -215,6 +258,8 @@ router.put(
         where: { id },
         data: {
           name: req.body.name,
+          category: req.body.category,
+          description: req.body.description,
           price: req.body.price,
           image: req.body.image,
         },
