@@ -29,9 +29,12 @@ export function OrderCancelDialog({
   const [open, setOpen] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
 
+  // Only unpaid orders that haven't shipped (the server checks the same).
   const canCancel =
-    order.status === "PENDING" ||
-    order.status === "CONFIRMED";
+    (order.status === "PENDING" || order.status === "CONFIRMED") &&
+    order.paymentStatus !== "PAID" &&
+    order.paymentStatus !== "REFUNDED" &&
+    order.shippingStatus === "NOT_SHIPPED";
 
   async function handleCancel() {
     const token = localStorage.getItem("customerToken");
