@@ -18,6 +18,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { BrandLogo } from "@/components/layout/brand-logo";
 import { Label } from "@/components/ui/label";
 
 const loginSchema = z.object({
@@ -72,8 +73,11 @@ export default function AdminLoginPage() {
     <main className="flex min-h-screen items-center justify-center bg-stadium px-4 py-10">
       <Card className="w-full max-w-md shadow-2xl shadow-black/40">
         <CardHeader className="space-y-3 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-brand font-heading text-brand-foreground">
-            <ShieldCheck className="h-6 w-6" />
+          <div className="mx-auto flex flex-col items-center gap-2">
+            <BrandLogo tone="dark" priority className="h-16" />
+            <span className="inline-flex items-center gap-1 rounded-full bg-ink px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-brand">
+              <ShieldCheck className="size-3.5" /> Office
+            </span>
           </div>
 
           <div>

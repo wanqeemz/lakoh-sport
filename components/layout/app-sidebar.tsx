@@ -17,6 +17,7 @@ import {
   Trophy
 } from "lucide-react";
 
+import { BrandLogo } from "@/components/layout/brand-logo";
 import {
   Sidebar,
   SidebarContent,
@@ -158,18 +159,14 @@ useEffect(() => {
       </div> */}
 
       <div className="flex h-16 items-center gap-2 border-b border-sidebar-border px-4">
-        {/* Logo */}
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary font-heading text-base font-extrabold text-sidebar-primary-foreground">
-          LS
-        </div>
+        {/* Logo (runner icon when the sidebar is collapsed) */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/icon.png" alt="Lakoh Sport" className="hidden size-8 shrink-0 rounded-md group-data-[collapsible=icon]:block" />
+        <BrandLogo className="h-9 group-data-[collapsible=icon]:hidden" />
 
         {/* Brand */}
-        <div className="min-w-0 group-data-[collapsible=icon]:hidden">
-          <h1 className="truncate font-heading text-lg font-extrabold uppercase leading-tight">
-            Lakoh <span className="text-sidebar-primary">Sport</span>
-          </h1>
-
-          <p className="truncate text-xs text-sidebar-foreground/60">
+        <div className="min-w-0 border-l border-sidebar-border pl-2 group-data-[collapsible=icon]:hidden">
+          <p className="text-[10px] font-semibold uppercase leading-tight tracking-wider text-sidebar-foreground/60">
             Management System
           </p>
         </div>

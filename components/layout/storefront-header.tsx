@@ -9,6 +9,7 @@ import { LogOut, ShoppingCart, Sparkles, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CartSheet } from "@/components/cart/cart-sheet";
 import { useCartStore } from "@/lib/store/cart-store";
+import { BrandLogo } from "@/components/layout/brand-logo";
 import { cn } from "@/lib/utils";
 
 const NAV = [
@@ -48,13 +49,8 @@ export function StorefrontHeader() {
     <>
       <header className="sticky top-0 z-50 border-b border-white/10 bg-ink/95 text-ink-foreground backdrop-blur supports-[backdrop-filter]:bg-ink/85">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 lg:px-8">
-          <Link href="/" className="flex items-center gap-2" aria-label="Lakoh Sport home">
-            <span className="flex size-8 items-center justify-center rounded-md bg-brand font-heading text-lg font-extrabold text-brand-foreground">
-              LS
-            </span>
-            <span className="font-heading text-2xl font-extrabold uppercase tracking-tight">
-              Lakoh<span className="text-brand"> Sport</span>
-            </span>
+          <Link href="/" className="flex shrink-0 items-center" aria-label="Lakoh Sport home">
+            <BrandLogo priority className="h-10 sm:h-11" />
           </Link>
 
           <nav className="hidden items-center gap-1 lg:flex">

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandLogo } from "@/components/layout/brand-logo";
 
 const COLUMNS = [
   {
@@ -26,8 +27,8 @@ export function SiteFooter() {
       <div className="mx-auto max-w-7xl px-6 pb-7 pt-14 lg:px-8">
         <div className="grid gap-10 pb-12 sm:grid-cols-[2fr_1fr_1fr]">
           <div>
-            <Link href="/" className="font-heading text-3xl font-extrabold uppercase tracking-tight">
-              Lakoh <span className="text-brand">Sport</span>
+            <Link href="/" aria-label="Lakoh Sport home" className="inline-block">
+              <BrandLogo className="h-16" />
             </Link>
             <p className="mt-4 max-w-xs text-sm leading-6 text-ink-muted">
               For the players. For the teams.

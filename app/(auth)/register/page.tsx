@@ -18,6 +18,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { BrandLogo } from "@/components/layout/brand-logo";
 import { Label } from "@/components/ui/label";
 
 const registerSchema = z.object({
@@ -79,9 +80,9 @@ export default function RegisterPage() {
     <main className="flex min-h-screen items-center justify-center bg-stadium px-4 py-10">
       <Card className="w-full max-w-md shadow-2xl shadow-black/40">
         <CardHeader className="space-y-3 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-brand font-heading text-brand-foreground">
-            <span className="text-lg font-bold">LS</span>
-          </div>
+          <Link href="/" aria-label="Lakoh Sport home" className="mx-auto">
+            <BrandLogo tone="dark" priority className="h-16" />
+          </Link>
 
           <div>
             <CardTitle className="text-2xl">
