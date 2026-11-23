@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Box,
   ClipboardList,
   Copy,
   Crosshair,
@@ -19,6 +20,7 @@ import {
   Minus,
   Plus,
   Redo2,
+  Sparkles,
   Trash2,
   Undo2,
   UserRound,
@@ -76,6 +78,7 @@ import {
   pieceColor,
   pieceLabel,
   sleevelessAllowed,
+  styleLabel,
   newLayerId,
   type DesignLayer,
   type ImageLayer,
@@ -109,6 +112,27 @@ const LETTERING_COLORS = [
 ] as const;
 
 type PlayerRow = JerseyPlayer & { id: string };
+
+const DESIGN_STEPS = [
+  { id: "style", label: "Style" },
+  { id: "artwork", label: "Artwork" },
+  { id: "colours", label: "Colours" },
+  { id: "lettering", label: "Name & number" },
+  { id: "players", label: "Players" },
+];
+
+/** Numbered heading for each design step. */
+function StepTitle({ step, title, hint, className }: { step: number; title: string; hint?: ReactNode; className?: string }) {
+  return (
+    <div className={`flex min-w-0 items-start gap-3 ${className ?? ""}`}>
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-ink font-heading text-lg font-extrabold text-brand">{step}</span>
+      <div className="min-w-0">
+        <h2 className="font-heading text-2xl font-bold uppercase leading-tight">{title}</h2>
+        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+      </div>
+    </div>
+  );
+}
 
 const newPlayer = (size: JerseySizeOption = "M", number = ""): PlayerRow => ({
   id: crypto.randomUUID(),
@@ -738,16 +762,39 @@ function DesignerWorkspace({
 
   // --- Render -------------------------------------------------------------------
   return (
-    <main className="mx-auto max-w-[1400px] space-y-6 px-4 py-10 lg:px-8">
-      <div className="bg-stadium space-y-3 rounded-2xl p-6 sm:p-10">
-        <p className="text-sm font-semibold uppercase tracking-[0.2em] text-brand">Lakoh Sport Custom Lab</p>
-        <h1 className="text-display text-5xl font-extrabold sm:text-6xl">
-          {mode.kind === "new" ? "Design Your Jersey" : "Edit Your Jersey"}
-        </h1>
-        <p className="max-w-3xl text-ink-muted">
-          Design each part of the jersey on the template: upload your artwork, logos and sponsors, drag them into place,
-          and pick colours for the collar, cuffs and waist. The 3D view shows the result.
-        </p>
+    <main className="mx-auto w-full max-w-[1500px] space-y-6 px-4 pb-28 pt-8 lg:px-8 lg:pb-12">
+      <div className="bg-stadium flex flex-col gap-6 rounded-2xl p-6 sm:p-8 xl:flex-row xl:items-end xl:justify-between">
+        <div className="space-y-3">
+          <p className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.2em] text-brand">
+            <Sparkles className="size-4" /> Lakoh Sport Custom Lab
+          </p>
+          <h1 className="text-display text-5xl font-extrabold sm:text-6xl">
+            {mode.kind === "new" ? (
+              <>
+                Design your <span className="text-brand">jersey</span>
+              </>
+            ) : (
+              <>
+                Edit your <span className="text-brand">jersey</span>
+              </>
+            )}
+          </h1>
+          <p className="max-w-2xl text-ink-muted">
+            Pick a style, add your artwork and sponsors, set the colours and the names. The live 3D view shows every change.
+          </p>
+        </div>
+        <nav aria-label="Design steps" className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1">
+          {DESIGN_STEPS.map((step, index) => (
+            <a
+              key={step.id}
+              href={`#${step.id}`}
+              className="flex shrink-0 items-center gap-2 rounded-full border border-white/15 bg-white/5 py-1.5 pl-1.5 pr-3.5 text-sm font-medium text-ink-foreground transition-colors hover:border-brand hover:bg-white/10"
+            >
+              <span className="flex size-6 items-center justify-center rounded-full bg-brand font-heading text-sm font-bold text-brand-foreground">{index + 1}</span>
+              {step.label}
+            </a>
+          ))}
+        </nav>
       </div>
 
       {mode.kind !== "new" && (
@@ -811,11 +858,52 @@ function DesignerWorkspace({
         }}
       />
 
-      <section className="grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_460px]">
+        <div className="min-w-0 space-y-6">
+        {/* Jersey style */}
+        <section id="style" className="scroll-mt-24 space-y-4 rounded-2xl border bg-card p-5 shadow-sm">
+          <StepTitle step={1} title="Jersey style" hint="Your artwork and lettering keep their place when you switch." />
+          <div className="grid gap-4 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-muted-foreground">Collar</p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {COLLAR_STYLES.map((collar) => (
+                  <StyleOption
+                    key={collar}
+                    selected={style.collar === collar}
+                    label={COLLAR_LABELS[collar]}
+                    hint={COLLAR_HINTS[collar]}
+                    icon={<CollarIcon collar={collar} />}
+                    disabled={switchingStyle}
+                    onClick={() => void changeStyle({ collar })}
+                  />
+                ))}
+              </div>
+            </div>
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-muted-foreground">Sleeves</p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {SLEEVE_STYLES.map((sleeves) => (
+                  <StyleOption
+                    key={sleeves}
+                    selected={style.sleeves === sleeves}
+                    label={SLEEVE_LABELS[sleeves]}
+                    hint={SLEEVE_HINTS[sleeves]}
+                    icon={<SleeveIcon sleeves={sleeves} />}
+                    disabled={switchingStyle || (sleeves === "SLEEVELESS" && !sleevelessAllowed(style.collar))}
+                    onClick={() => void changeStyle({ sleeves })}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+
         {/* Template editor */}
-        <div className="space-y-3 rounded-2xl border p-4">
+        <div id="artwork" className="scroll-mt-24 space-y-3 rounded-2xl border bg-card p-4 shadow-sm sm:p-5">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="mr-auto font-semibold">Template</h2>
+            <StepTitle step={2} title="Artwork" hint="Click a part to colour it or add images" className="mr-auto w-full sm:w-auto" />
             <Button type="button" size="icon" variant="outline" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!history.past.length} onClick={() => dispatch({ type: "undo" })}>
               <Undo2 className="h-4 w-4" />
             </Button>
@@ -965,90 +1053,11 @@ function DesignerWorkspace({
           </div>
         </div>
 
-        {/* 3D output */}
-        <div className="space-y-3 xl:sticky xl:top-24 xl:self-start">
-          <div className="relative h-[420px] w-full overflow-hidden rounded-2xl border bg-gradient-to-b from-slate-100 to-slate-200 sm:h-[560px]">
-            <CustomJersey3D
-              template={template}
-              design={design}
-              images={images}
-              assetsVersion={assetsVersion}
-              player={previewPlayer}
-              view={view}
-              captureRef={captureRef}
-            />
-            <div className="absolute left-3 top-3 flex gap-2">
-              {(["front", "back"] as const).map((side) => (
-                <button
-                  key={side}
-                  type="button"
-                  onClick={() => showPart(side === "front" ? "FRONT" : "BACK")}
-                  className="rounded-full border bg-background/90 px-3 py-1 text-xs font-medium capitalize shadow-sm hover:bg-background"
-                >
-                  {side}
-                </button>
-              ))}
-            </div>
-            <p className="absolute right-3 top-3 rounded-full bg-background/80 px-2.5 py-1 text-[11px] text-muted-foreground">3D preview</p>
-            <p className="absolute bottom-3 left-0 right-0 text-center text-xs text-muted-foreground">Drag to rotate · Scroll to zoom</p>
-          </div>
-          {activePlayer && (
-            <p className="text-center text-sm text-muted-foreground">
-              Previewing: <span className="font-medium text-foreground">{activePlayer.name || "No name"}</span>
-              {activePlayer.number ? ` #${activePlayer.number}` : ""} · Size {activePlayer.size}
-            </p>
-          )}
-        </div>
-      </section>
 
-      {/* Jersey style */}
-      <section className="space-y-4 rounded-2xl border p-5">
-        <div>
-          <h2 className="font-semibold">Jersey style</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Each style is its own jersey pattern. When you switch, your artwork and lettering keep their place on each part.
-          </p>
-        </div>
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <div className="space-y-2">
-            <p className="text-xs font-medium text-muted-foreground">Collar</p>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              {COLLAR_STYLES.map((collar) => (
-                <StyleOption
-                  key={collar}
-                  selected={style.collar === collar}
-                  label={COLLAR_LABELS[collar]}
-                  hint={COLLAR_HINTS[collar]}
-                  icon={<CollarIcon collar={collar} />}
-                  disabled={switchingStyle}
-                  onClick={() => void changeStyle({ collar })}
-                />
-              ))}
-            </div>
-          </div>
-          <div className="space-y-2">
-            <p className="text-xs font-medium text-muted-foreground">Sleeves</p>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {SLEEVE_STYLES.map((sleeves) => (
-                <StyleOption
-                  key={sleeves}
-                  selected={style.sleeves === sleeves}
-                  label={SLEEVE_LABELS[sleeves]}
-                  hint={SLEEVE_HINTS[sleeves]}
-                  icon={<SleeveIcon sleeves={sleeves} />}
-                  disabled={switchingStyle || (sleeves === "SLEEVELESS" && !sleevelessAllowed(style.collar))}
-                  onClick={() => void changeStyle({ sleeves })}
-                />
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="grid gap-6 lg:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-6 2xl:grid-cols-2">
         {/* Colours */}
-        <div className="space-y-5 rounded-2xl border p-5">
-          <h2 className="font-semibold">Colours</h2>
+        <div id="colours" className="scroll-mt-24 space-y-5 rounded-2xl border bg-card p-5 shadow-sm">
+          <StepTitle step={3} title="Colours" />
           <ColorField label="Main colour (body and sleeves)" value={pieceColor(design, "FRONT")} onChange={(hex) => setPieceColors(MAIN_PIECES, hex)} />
           <ColorField label={style.sleeves === "SLEEVELESS" ? "Trim colour (collar, armholes)" : "Trim colour (collar, cuffs, waist, buttons)"} value={pieceColor(design, "COLLAR")} onChange={(hex) => setPieceColors(TRIM_PIECES, hex)} />
           <p className="text-xs text-muted-foreground">To colour one part only, click it on the template.</p>
@@ -1072,10 +1081,11 @@ function DesignerWorkspace({
           </div>
         </div>
 
+
         {/* Lettering */}
-        <div className="space-y-5 rounded-2xl border p-5">
+        <div id="lettering" className="scroll-mt-24 space-y-5 rounded-2xl border bg-card p-5 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-semibold">Name & number style</h2>
+            <StepTitle step={4} title="Name & number" />
             {/* Name and number each have their own style. */}
             <div className="inline-flex rounded-lg border p-0.5 text-sm" role="tablist" aria-label="Style for">
               {(["name", "number"] as const).map((kind) => (
@@ -1158,14 +1168,19 @@ function DesignerWorkspace({
           </label>
         </div>
 
-        {/* Players */}
-        <div className="space-y-3 rounded-2xl border p-5">
-          <div>
-            <h2 className="font-semibold">Players</h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              One jersey per player. Click <UserRound className="inline h-3 w-3" /> to preview that player.
-            </p>
+
           </div>
+        {/* Players */}
+        <div id="players" className="scroll-mt-24 space-y-3 rounded-2xl border bg-card p-5 shadow-sm">
+          <StepTitle
+            step={5}
+            title="Players"
+            hint={
+              <>
+                One jersey per player. Click <UserRound className="inline h-3 w-3" /> to preview that player in 3D.
+              </>
+            }
+          />
           <div className="space-y-2">
             <div className="grid grid-cols-[28px_1fr_56px_72px_32px] gap-2 px-1 text-xs font-medium text-muted-foreground">
               <span />
@@ -1296,52 +1311,115 @@ function DesignerWorkspace({
             </div>
           )}
         </div>
-      </section>
 
-      {/* Price & save */}
-      <section className="ml-auto max-w-md space-y-4 rounded-2xl border p-5">
-        <h2 className="font-semibold">Price</h2>
-        <div className="grid grid-cols-4 gap-2 text-center text-xs">
-          {[...CUSTOM_JERSEY_PRICE_TIERS].reverse().map((tier, index, tiers) => {
-            const upper = tiers[index + 1]?.minQuantity;
-            return (
-              <div key={tier.minQuantity} className={`rounded-lg border p-2 ${unitPrice === tier.unitPrice ? "border-primary bg-primary/5" : ""}`}>
-                <p className="text-muted-foreground">{upper ? `${tier.minQuantity}–${upper - 1}` : `${tier.minQuantity}+`} pcs</p>
-                <p className="font-semibold">{money(tier.unitPrice)}</p>
+        </div>
+
+        {/* Live preview and price, always in view on large screens */}
+        <aside className="order-first space-y-4 lg:sticky lg:top-20 lg:order-none">
+          {/* 3D output */}
+            <div className="space-y-2">
+            <div className="relative h-[380px] w-full overflow-hidden rounded-2xl border bg-[radial-gradient(circle_at_50%_38%,#ffffff_0%,#eef2f7_55%,#d6deea_100%)] shadow-sm sm:h-[460px]">
+              <CustomJersey3D
+                template={template}
+                design={design}
+                images={images}
+                assetsVersion={assetsVersion}
+                player={previewPlayer}
+                view={view}
+                captureRef={captureRef}
+              />
+              <div className="absolute left-3 top-3 flex gap-2">
+                {(["front", "back"] as const).map((side) => (
+                  <button
+                    key={side}
+                    type="button"
+                    onClick={() => showPart(side === "front" ? "FRONT" : "BACK")}
+                    className="rounded-full bg-ink px-3 py-1 text-xs font-semibold capitalize text-ink-foreground shadow-sm hover:bg-ink/85"
+                  >
+                    {side}
+                  </button>
+                ))}
               </div>
-            );
-          })}
-        </div>
-        <div className="space-y-1 text-sm">
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">
-              {players.length} jersey{players.length > 1 ? "s" : ""} × {money(unitPrice)}
-            </span>
-            <span className="font-semibold">{money(unitPrice * players.length)}</span>
+              <p className="absolute right-3 top-3 flex items-center gap-1.5 rounded-full bg-brand px-2.5 py-1 text-[11px] font-semibold text-brand-foreground"><Box className="size-3.5" /> Live 3D</p>
+              <p className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-background/80 px-3 py-1 text-xs text-muted-foreground whitespace-nowrap backdrop-blur">Drag to rotate<span className="hidden sm:inline"> · Scroll to zoom</span></p>
+            </div>
+            {activePlayer && (
+              <p className="text-center text-sm text-muted-foreground">
+                Previewing: <span className="font-medium text-foreground">{activePlayer.name || "No name"}</span>
+                {activePlayer.number ? ` #${activePlayer.number}` : ""} · Size {activePlayer.size}
+              </p>
+            )}
           </div>
-          {inCart > 0 && (
+
+          {/* Price & save */}
+              <section className="hidden overflow-hidden rounded-2xl border bg-card shadow-sm lg:block">
+            <div className="flex items-center justify-between bg-ink px-5 py-3 text-ink-foreground">
+              <h2 className="font-heading text-xl font-bold uppercase">Your order</h2>
+              <span className="text-xs text-ink-muted">{styleLabel(style)}</span>
+            </div>
+            <div className="space-y-4 p-5">
+            <div className="grid grid-cols-4 gap-2 text-center text-xs">
+              {[...CUSTOM_JERSEY_PRICE_TIERS].reverse().map((tier, index, tiers) => {
+                const upper = tiers[index + 1]?.minQuantity;
+                return (
+                  <div key={tier.minQuantity} className={`rounded-lg border p-2 ${unitPrice === tier.unitPrice ? "border-ink bg-ink text-ink-foreground" : ""}`}>
+                    <p className={unitPrice === tier.unitPrice ? "text-ink-muted" : "text-muted-foreground"}>{upper ? `${tier.minQuantity}–${upper - 1}` : `${tier.minQuantity}+`} pcs</p>
+                    <p className="font-semibold">{money(tier.unitPrice)}</p>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="space-y-1 text-sm">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">
+                  {players.length} jersey{players.length > 1 ? "s" : ""} × {money(unitPrice)}
+                </span>
+                <span className="font-heading text-2xl font-bold leading-none">{money(unitPrice * players.length)}</span>
+              </div>
+              {inCart > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  Includes {inCart} other custom jersey{inCart > 1 ? "s" : ""} {mode.kind === "order" ? "in this order" : "in your cart"} for the
+                  bulk price.
+                </p>
+              )}
+              {nextTier && (
+                <p className="rounded-md bg-brand/20 px-2.5 py-1.5 text-xs font-medium">
+                  Add {nextTier.minQuantity - totalQuantity} more to pay {money(nextTier.unitPrice)} each.
+                </p>
+              )}
+            </div>
+            <Button type="button" variant="brand" size="lg" className="h-11 w-full text-base" onClick={handleSave} disabled={adding || uploading}>
+              {adding ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" /> Saving your design...
+                </>
+              ) : (
+                saveLabel
+              )}
+            </Button>
+            <p className="text-center text-xs text-muted-foreground">Delivery is calculated at checkout.</p>
+            </div>
+          </section>
+
+        </aside>
+      </div>
+
+      {/* Phone: price and save button stay at the bottom of the screen */}
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 px-4 py-3 shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.25)] backdrop-blur lg:hidden">
+        <div className="mx-auto flex max-w-xl items-center gap-3">
+          <div className="min-w-0 flex-1">
             <p className="text-xs text-muted-foreground">
-              Includes {inCart} other custom jersey{inCart > 1 ? "s" : ""} {mode.kind === "order" ? "in this order" : "in your cart"} for the
-              bulk price.
+              {players.length} jersey{players.length > 1 ? "s" : ""} × {money(unitPrice)}
             </p>
-          )}
-          {nextTier && (
-            <p className="text-xs text-primary">
-              Add {nextTier.minQuantity - totalQuantity} more to pay {money(nextTier.unitPrice)} each.
-            </p>
-          )}
+            <p className="font-heading text-2xl font-bold leading-none">{money(unitPrice * players.length)}</p>
+          </div>
+          <Button type="button" variant="brand" size="lg" className="h-11 px-5" onClick={handleSave} disabled={adding || uploading}>
+            {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            {adding ? "Saving..." : saveLabel}
+          </Button>
         </div>
-        <Button type="button" variant="brand" size="lg" className="h-11 w-full text-base" onClick={handleSave} disabled={adding || uploading}>
-          {adding ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" /> Saving your design...
-            </>
-          ) : (
-            saveLabel
-          )}
-        </Button>
-      </section>
-    </main>
+      </div>
+        </main>
   );
 }
 
