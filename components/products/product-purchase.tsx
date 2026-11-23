@@ -1,10 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Check, Minus, Plus, ShoppingCart, Zap } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
+import { PRODUCT_SIZES, sizeLabel, type ProductSize } from "@/lib/api/products";
 import { useCartStore } from "@/lib/store/cart-store";
-import { toast } from "@/components/ui/toast"
-import { sizeLabel, type ProductSize } from "@/lib/api/products";
+import { cn } from "@/lib/utils";
 
 type ProductVariant = {
   id: number;
@@ -21,163 +25,148 @@ type ProductPurchaseProps = {
   variants: ProductVariant[];
 };
 
-export function ProductPurchase({
-  productId,
-  name,
-  image,
-  price,
-  variants,
-}: ProductPurchaseProps) {
+const LOW_STOCK = 5;
+const money = (value: number) => new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(value);
 
-  const availableVariants = variants.filter(
-    (variant) => variant.stock > 0
-  );
-
-  const [selectedSize, setSelectedSize] = useState<
-    ProductVariant["size"] | null
-  >(
-    availableVariants[0]?.size ?? null
-  );
-
-  // const cartItems = useCartStore((state) => state.items);
-
+export function ProductPurchase({ productId, name, image, price, variants }: ProductPurchaseProps) {
+  const router = useRouter();
   const addItem = useCartStore((state) => state.addItem);
 
+  // Sizes in their usual order (XS → XXL, then Free size).
+  const sorted = [...variants].sort((a, b) => PRODUCT_SIZES.indexOf(a.size) - PRODUCT_SIZES.indexOf(b.size));
+  const available = sorted.filter((variant) => variant.stock > 0);
+
+  const [selectedSize, setSelectedSize] = useState<ProductSize | null>(available.length === 1 ? available[0].size : null);
   const [quantity, setQuantity] = useState(1);
+  const [added, setAdded] = useState(false);
 
-  const selectedVariant = variants.find(
-    (variant) => variant.size === selectedSize
-  );
+  const selected = sorted.find((variant) => variant.size === selectedSize);
+  const maxQuantity = selected?.stock ?? 0;
+  const soldOut = available.length === 0;
 
-  const maxQuantity = selectedVariant?.stock ?? 0;
-
-  function decreaseQuantity() {
-    setQuantity((current) =>
-      Math.max(1, current - 1)
-    );
-  }
-
-  function increaseQuantity() {
-    setQuantity((current) =>
-      Math.min(maxQuantity, current + 1)
-    );
+  function addToCart(goToCheckout: boolean) {
+    if (!selected) {
+      toast.add({ title: "Choose a size first", type: "error" });
+      return;
+    }
+    addItem({ productId, name, image, price, size: selected.size, quantity, stock: selected.stock });
+    if (goToCheckout) {
+      router.push("/checkout");
+      return;
+    }
+    setAdded(true);
+    window.setTimeout(() => setAdded(false), 1800);
+    toast.add({ title: "Added to cart", description: `${name} · ${sizeLabel(selected.size)} × ${quantity}`, type: "success" });
   }
 
   return (
-    <div className="mt-8 space-y-6">
+    <div className="mt-7 space-y-6">
       {/* Size */}
       <div>
-        <p className="mb-3 text-sm font-medium">
-          Size
-        </p>
-        {!availableVariants.length && (
-          <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">Sold out in every size.</p>
-        )}
-
+        <div className="mb-3 flex items-center justify-between">
+          <p className="text-sm font-semibold uppercase tracking-wider">
+            Size{selected && <span className="ml-2 font-normal normal-case tracking-normal text-muted-foreground">{sizeLabel(selected.size)}</span>}
+          </p>
+          {soldOut && <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700">Sold out</span>}
+        </div>
         <div className="flex flex-wrap gap-2">
-          {variants.map((variant) => {
-            const isOutOfStock = variant.stock <= 0;
-            const isSelected =
-              selectedSize === variant.size;
-
+          {sorted.map((variant) => {
+            const out = variant.stock <= 0;
+            const isSelected = selectedSize === variant.size;
             return (
-              <Button
+              <button
                 key={variant.id}
                 type="button"
-                size="lg"
-                className="min-w-12 px-4"
-                variant={
-                  isSelected
-                    ? "default"
-                    : "outline"
-                }
-                disabled={isOutOfStock}
+                disabled={out}
+                aria-pressed={isSelected}
+                title={out ? "Sold out" : `${variant.stock} in stock`}
                 onClick={() => {
                   setSelectedSize(variant.size);
                   setQuantity(1);
                 }}
+                className={cn(
+                  "relative h-12 min-w-14 rounded-xl border-2 px-4 text-sm font-bold transition-all",
+                  isSelected
+                    ? "border-ink bg-ink text-ink-foreground shadow-md shadow-ink/20"
+                    : "border-border bg-card hover:-translate-y-0.5 hover:border-ink",
+                  out && "cursor-not-allowed border-dashed bg-muted/50 text-muted-foreground/60 line-through hover:translate-y-0 hover:border-border"
+                )}
               >
                 {sizeLabel(variant.size)}
-              </Button>
+                {isSelected && (
+                  <span className="absolute -right-1.5 -top-1.5 flex size-5 items-center justify-center rounded-full bg-brand text-brand-foreground ring-2 ring-background">
+                    <Check className="size-3" strokeWidth={3} />
+                  </span>
+                )}
+              </button>
             );
           })}
         </div>
+        {!selected && !soldOut && <p className="mt-2 text-xs text-muted-foreground">Choose a size to see what&apos;s in stock.</p>}
       </div>
 
-      {/* Quantity */}
-      {selectedVariant && (
-        <div>
-          <p className="mb-3 text-sm font-medium">
-            Quantity
-          </p>
-
-          <div className="flex w-fit items-center rounded-md border">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={decreaseQuantity}
-              disabled={quantity <= 1}
-            >
-              -
-            </Button>
-
-            <span className="w-12 text-center">
-              {quantity}
-            </span>
-
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={increaseQuantity}
-              disabled={quantity >= maxQuantity}
-            >
-              +
-            </Button>
+      {/* Quantity + stock */}
+      {selected && (
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+          <div>
+            <p className="mb-2 text-sm font-semibold uppercase tracking-wider">Quantity</p>
+            <div className="flex h-12 w-fit items-center rounded-xl border-2 bg-card">
+              <button
+                type="button"
+                aria-label="Decrease quantity"
+                onClick={() => setQuantity((current) => Math.max(1, current - 1))}
+                disabled={quantity <= 1}
+                className="flex h-full w-11 items-center justify-center rounded-l-xl hover:bg-muted disabled:opacity-30"
+              >
+                <Minus className="size-4" />
+              </button>
+              <span className="w-10 text-center font-heading text-xl font-bold tabular-nums">{quantity}</span>
+              <button
+                type="button"
+                aria-label="Increase quantity"
+                onClick={() => setQuantity((current) => Math.min(maxQuantity, current + 1))}
+                disabled={quantity >= maxQuantity}
+                className="flex h-full w-11 items-center justify-center rounded-r-xl hover:bg-muted disabled:opacity-30"
+              >
+                <Plus className="size-4" />
+              </button>
+            </div>
           </div>
-
-          <p className="mt-2 text-sm text-muted-foreground">
-            {maxQuantity} available
-          </p>
+          <div className="min-w-40 flex-1 pt-6">
+            {maxQuantity <= LOW_STOCK ? (
+              <p className="text-sm font-semibold text-amber-600">Only {maxQuantity} left in this size. Order soon!</p>
+            ) : (
+              <p className="flex items-center gap-1.5 text-sm font-medium text-brand-strong">
+                <span className="size-2 rounded-full bg-brand-strong" /> In stock · {maxQuantity} available
+              </p>
+            )}
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
+              <div
+                className={cn("h-full rounded-full", maxQuantity <= LOW_STOCK ? "bg-amber-400" : "bg-brand-strong")}
+                style={{ width: `${Math.min(100, (maxQuantity / 20) * 100)}%` }}
+              />
+            </div>
+          </div>
         </div>
       )}
 
-      {/* <pre className="mt-4 rounded-md bg-muted p-4 text-xs">
-        {JSON.stringify(cartItems, null, 2)}
-      </pre> */}
-
-      {/* Add to Cart */}
-      <Button
-        type="button"
-        variant="brand"
-        size="lg"
-        className="w-full px-6 md:w-fit"
-        disabled={!selectedVariant}
-        onClick={() => {
-            if (!selectedVariant) return;
-
-            addItem({
-                productId,
-                name,
-                image,
-                price,
-                size: selectedVariant.size,
-                quantity,
-                stock: selectedVariant.stock,
-            });
-
-            toast.add({
-                title: "Added to cart",
-                description: `${name} - Size ${sizeLabel(selectedVariant.size)} × ${quantity}`,
-                type: "success",
-            });
-
-        }}
-        >
-        Add to Cart
-        </Button>
-
+      {/* Actions */}
+      <div className="space-y-3">
+        {selected && quantity > 1 && (
+          <p className="text-sm text-muted-foreground">
+            Subtotal: <span className="font-semibold text-foreground">{money(price * quantity)}</span>
+          </p>
+        )}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Button type="button" variant="brand" size="lg" className="h-12 text-base" disabled={soldOut} onClick={() => addToCart(false)}>
+            {added ? <Check className="size-5" /> : <ShoppingCart className="size-5" />}
+            {added ? "Added!" : "Add to cart"}
+          </Button>
+          <Button type="button" size="lg" className="h-12 text-base" disabled={soldOut} onClick={() => addToCart(true)}>
+            <Zap className="size-5" /> Buy now
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }
