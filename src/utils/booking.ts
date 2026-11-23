@@ -1,0 +1,23 @@
+import { z } from "zod";
+export const facilitySchema = z.object({
+  name: z.string().trim().min(2).max(150), description: z.string().trim().max(5000), location: z.string().trim().min(2).max(250),
+  hourlyRate: z.coerce.number().positive().max(100000).refine(value => Number.isInteger(Math.round(value * 1000000) / 10000), "Use at most two decimal places"),
+  opensAt: z.number().int().min(0).max(23), closesAt: z.number().int().min(1).max(24), isActive: z.boolean(),
+}).strict().refine(value => value.closesAt > value.opensAt, "Closing hour must be later than opening hour");
+export const bookingSchema = z.object({ facilityId: z.number().int().positive(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), startHour: z.number().int().min(0).max(23), hours: z.number().int().min(1).max(4), notes: z.string().trim().max(500).default("") }).strict();
+export const idSchema = z.coerce.number().int().positive().safe();
+export const pageSchema = z.coerce.number().int().min(1).max(100000).default(1);
+export function bookingDay(date: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("INVALID_DATE");
+  const calendar = new Date(`${date}T00:00:00Z`);
+  if (!Number.isFinite(calendar.getTime()) || calendar.toISOString().slice(0,10) !== date) throw new Error("INVALID_DATE");
+  return new Date(`${date}T00:00:00+08:00`);
+}
+export function bookingWindow(date: string, startHour: number, hours: number, facility: { opensAt: number; closesAt: number }, now = new Date()) {
+  const day = bookingDay(date);
+  if (startHour < facility.opensAt || startHour + hours > facility.closesAt) throw new Error("OUTSIDE_HOURS");
+  const startsAt = new Date(day.getTime() + startHour * 3600000);
+  const endsAt = new Date(startsAt.getTime() + hours * 3600000);
+  if (startsAt <= now || startsAt.getTime() > now.getTime() + 90 * 86400000) throw new Error("INVALID_BOOKING_TIME");
+  return { startsAt, endsAt, slots: Array.from({ length: hours }, (_, hour) => ({ startsAt: new Date(startsAt.getTime() + hour * 3600000) })) };
+}

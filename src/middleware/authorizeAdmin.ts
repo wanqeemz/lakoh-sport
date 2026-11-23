@@ -1,0 +1,28 @@
+
+import { type Response, type NextFunction } from "express";
+import { AdminRole } from "../generated/prisma/client";
+import { type AdminAuthRequest } from "./admin-auth";
+
+export function authorizeAdmin(...allowedRoles: AdminRole[]) {
+  return (
+    req: AdminAuthRequest,
+    res: Response,
+    next: NextFunction
+  ) => {
+    if (!req.adminId || !req.adminRole) {
+      return res.status(401).json({
+        success: false,
+        message: "Admin authentication required",
+      });
+    }
+
+    if (!allowedRoles.includes(req.adminRole)) {
+      return res.status(403).json({
+        success: false,
+        message: "You do not have permission to access this resource",
+      });
+    }
+
+    return next();
+  };
+}

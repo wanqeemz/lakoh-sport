@@ -1,0 +1,362 @@
+
+import { Router } from "express";
+import prisma from "../config/prisma";
+import { Prisma } from "../generated/prisma/client";
+import { authenticateAdmin } from "../middleware/admin-auth";
+import { authorizeAdmin } from "../middleware/authorizeAdmin";
+
+import { 
+  createProductSchema,
+  updateProductSchema
+} from "../schemas/product.schema";
+
+// import { ZodError } from "zod";
+import { validate } from "../middleware/validate";
+import { uploadProductImage } from "../config/upload";
+import { deleteProductImage } from "../utils/product-image";
+
+const router = Router();
+
+// ### Use the pagination and limit
+router.get("/", async (req, res) => {
+  try {
+    const search =
+      typeof req.query.search === "string"
+        ? req.query.search.trim()
+        : "";
+
+    const page =
+      typeof req.query.page === "string"
+        ? Number(req.query.page)
+        : 1;
+
+    const limit =
+      typeof req.query.limit === "string"
+        ? Number(req.query.limit)
+        : 10;
+
+    // Validate page
+    if (!Number.isInteger(page) || page < 1) {
+      return res.status(400).json({
+        success: false,
+        message: "Page must be a positive integer",
+      });
+    }
+
+    // Validate limit
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      return res.status(400).json({
+        success: false,
+        message: "Limit must be between 1 and 100",
+      });
+    }
+
+    const skip = (page - 1) * limit;
+
+    const where = search
+      ? {
+          name: {
+            contains: search,
+          },
+        }
+      : {};
+
+    const [products, total] = await Promise.all([
+      prisma.product.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: {
+          id: "desc",
+        },
+        include: {
+          variants: true,
+        },
+      }),
+
+      prisma.product.count({
+        where,
+      }),
+    ]);
+
+    const totalPages = Math.ceil(total / limit);
+
+    res.json({
+      success: true,
+      data: products,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages,
+        search,
+        hasNextPage: page < totalPages,
+        hasPreviousPage: page > 1,
+      },
+    });
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to fetch products",
+    });
+  }
+});
+
+router.post(
+  "/",
+  authenticateAdmin,
+  authorizeAdmin("ADMIN","SALES_ADMIN"),
+  validate(createProductSchema),
+  async (req, res) => {
+    try {
+      const product = await prisma.product.create({
+        data: {
+        name: req.body.name,
+        price: req.body.price,
+        image: req.body.image,
+
+        variants: {
+          create: req.body.variants,
+        },
+      },
+
+      include: {
+        variants: true,
+      },
+      });
+
+      res.status(201).json({
+        success: true,
+        data: product,
+      });
+    } catch (error) {
+      console.error(error);
+
+      res.status(500).json({
+        success: false,
+        message: "Failed to create product",
+      });
+    }
+  }
+);
+
+// get ID
+router.get("/:id", async (req, res) => {
+  const id = Number(req.params.id);
+
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid product ID",
+    });
+  }
+
+  try {
+    const product = await prisma.product.findUnique({
+      where: { id },
+      include: {
+        variants: true,
+      },
+    });
+
+    if (!product) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found",
+      });
+    }
+
+    return res.json({
+      success: true,
+      data: product,
+    });
+  } catch (error) {
+    console.error(error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch product",
+    });
+  }
+});
+
+// update product
+router.put(
+  "/:id",
+  authenticateAdmin,
+  authorizeAdmin("ADMIN","SALES_ADMIN"),
+  validate(updateProductSchema),
+  async (req, res) => {
+    const id = Number(req.params.id);
+
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid product ID",
+      });
+    }
+
+    try {
+      const existingProduct = await prisma.product.findUnique({
+        where: { id },
+      });
+
+      if (!existingProduct) {
+        return res.status(404).json({
+          success: false,
+          message: "Product not found",
+        });
+      }
+
+      const product = await prisma.$transaction(async (tx) => {
+      const updatedProduct = await tx.product.update({
+        where: { id },
+        data: {
+          name: req.body.name,
+          price: req.body.price,
+          image: req.body.image,
+        },
+      });
+
+      await tx.productVariant.deleteMany({
+        where: {
+          productId: id,
+        },
+      });
+
+      await tx.productVariant.createMany({
+        data: req.body.variants.map(
+          (variant: {
+            size: string;
+            stock: number;
+          }) => ({
+            productId: id,
+            size: variant.size,
+            stock: variant.stock,
+          })
+        ),
+      });
+
+      return tx.product.findUnique({
+        where: { id },
+        include: {
+          variants: true,
+        },
+      });
+    });
+
+      res.json({
+        success: true,
+        data: product,
+      });
+    } catch (error) {
+      console.error(error);
+
+      res.status(500).json({
+        success: false,
+        message: "Failed to update product",
+      });
+    }
+  }
+);
+
+// delete product
+router.delete(
+  "/:id",
+  authenticateAdmin,
+  authorizeAdmin("ADMIN","SALES_ADMIN"),
+  async (req, res) => {
+  const id = Number(req.params.id);
+
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid product ID",
+    });
+  }
+
+  try {
+    const existingProduct = await prisma.product.findUnique({
+      where: { id },
+    });
+
+    if (!existingProduct) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found",
+      });
+    }
+
+    // Order items keep a reference to the product, so ordered products
+    // cannot be removed without breaking order history.
+    const orderedCount = await prisma.orderItem.count({
+      where: { productId: id },
+    });
+
+    if (orderedCount > 0) {
+      return res.status(409).json({
+        success: false,
+        message:
+          "This product has existing orders and cannot be deleted. Set its stock to 0 instead.",
+      });
+    }
+
+    await prisma.product.delete({
+      where: { id },
+    });
+
+    await deleteProductImage(existingProduct.image);
+
+    res.json({
+      success: true,
+      message: "Product deleted successfully",
+    });
+  } catch (error) {
+    // An order placed between the check above and the delete.
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2003"
+    ) {
+      return res.status(409).json({
+        success: false,
+        message:
+          "This product has existing orders and cannot be deleted. Set its stock to 0 instead.",
+      });
+    }
+
+    console.error(error);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to delete product",
+    });
+  }
+});
+
+router.post(
+  "/upload-image",
+  authenticateAdmin,
+  authorizeAdmin("ADMIN","SALES_ADMIN"),
+  uploadProductImage.single("image"),
+  (req, res) => {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: "Image is required",
+      });
+    }
+
+    const imageUrl = `/uploads/products/${req.file.filename}`;
+
+    res.status(201).json({
+      success: true,
+      data: {
+        imageUrl,
+      },
+    });
+  }
+);
+
+export default router;

@@ -1,0 +1,94 @@
+
+import { type Request, type Response, type NextFunction } from "express";
+import jwt, { type JwtPayload } from "jsonwebtoken";
+import prisma from "../config/prisma";
+import { AdminRole } from "../generated/prisma/client";
+
+const JWT_SECRET: string = process.env.JWT_SECRET ?? "";
+
+if (!JWT_SECRET) {
+  throw new Error("JWT_SECRET is not configured");
+}
+
+export type AdminAuthRequest = Request & {
+  adminId?: number;
+  adminRole?: AdminRole;
+};
+
+type AdminTokenPayload = JwtPayload & {
+  adminId: number;
+  role: "admin";
+};
+
+export async function authenticateAdmin(
+  req: AdminAuthRequest,
+  res: Response,
+  next: NextFunction
+) {
+  const authHeader = req.headers.authorization;
+
+  if (!authHeader?.startsWith("Bearer ")) {
+    return res.status(401).json({
+      success: false,
+      message: "Admin authentication required",
+    });
+  }
+
+  const token = authHeader.split(" ")[1];
+
+  if (!token) {
+    return res.status(401).json({
+      success: false,
+      message: "Admin authentication required",
+    });
+  }
+
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET);
+
+    if (
+      typeof decoded === "string" ||
+      typeof decoded.adminId !== "number" ||
+      decoded.role !== "admin"
+    ) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid admin token",
+      });
+    }
+
+    const admin = await prisma.admin.findUnique({
+      where: { id: decoded.adminId },
+      select: {
+        id: true,
+        role: true,
+      },
+    });
+
+    if (!admin) {
+      return res.status(401).json({
+        success: false,
+        message: "Admin account not found",
+      });
+    }
+
+    req.adminId = admin.id;
+    req.adminRole = admin.role;
+
+    return next();
+  } catch (error) {
+    if (error instanceof jwt.JsonWebTokenError) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid or expired admin token",
+      });
+    }
+
+    console.error("Admin authentication failed:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Authentication service unavailable",
+    });
+  }
+}

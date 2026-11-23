@@ -1,0 +1,846 @@
+
+import { Router } from "express";
+
+import prisma from "../config/prisma";
+import {
+  authenticate,
+  AuthRequest,
+} from "../middleware/auth";
+import { authenticateAdmin } from "../middleware/admin-auth";
+import { validate } from "../middleware/validate";
+import { Prisma } from "../generated/prisma/client";
+
+import {
+  createOrderSchema,
+  updateOrderStatusSchema,
+  updateOrderShippingSchema,
+  editCustomJerseySchema,
+} from "../schemas/order.schema";
+
+import { authorizeAdmin } from "../middleware/authorizeAdmin";
+import { generateOrderNumber } from "../utils/order-number";
+import { reserveStock, changeOrderStatus } from "../utils/order-stock";
+import { escapeHtml } from "../utils/html";
+import {
+  customJerseyUnitPrice,
+  CUSTOM_JERSEY_MAX_PLAYERS_PER_ORDER,
+} from "../utils/custom-jersey";
+import { billplzConfig } from "../utils/billplz";
+import {
+  customJerseyItemFields,
+  loadCustomerUploads,
+  type CustomJerseyDesignInput,
+} from "../services/custom-jersey-order";
+import { sendEmail } from "../services/email.service";
+
+const router = Router();
+
+
+type ProductRequestItem = {
+  type?: "PRODUCT";
+  productId: number;
+  quantity: number;
+  size: string;
+  playerName?: string;
+  playerNumber?: string;
+};
+
+type CustomJerseyRequestItem = CustomJerseyDesignInput & { type: "CUSTOM_JERSEY" };
+
+type OrderRequestItem = ProductRequestItem | CustomJerseyRequestItem;
+
+// Create an order
+router.post(
+  "/",
+  authenticate,
+  validate(createOrderSchema),
+  async (req: AuthRequest, res) => {
+    try {
+      if (typeof req.customerId !== "number") {
+        return res.status(401).json({
+          success: false,
+          message: "Customer authentication required",
+        });
+      }
+
+      const customerId = req.customerId;
+
+      // Request has already been validated by Zod.
+      const items = req.body.items as OrderRequestItem[];
+
+      const shipping = req.body.shipping as {
+        address: string;
+        postcode: string;
+        city: string;
+        state: string;
+      };
+
+      const order = await prisma.$transaction(async (tx) => {
+        const productItems = items.filter(
+          (item): item is ProductRequestItem => item.type !== "CUSTOM_JERSEY"
+        );
+        const customItems = items.filter(
+          (item): item is CustomJerseyRequestItem => item.type === "CUSTOM_JERSEY"
+        );
+
+        // Retrieve normal products.
+        const productIds = [...new Set(productItems.map((item) => item.productId))];
+
+        const products = await tx.product.findMany({
+          where: {
+            id: { in: productIds },
+          },
+        });
+
+        if (products.length !== productIds.length) {
+          throw new Error("INVALID_PRODUCTS");
+        }
+
+        const productMap = new Map(
+          products.map((product) => [product.id, product])
+        );
+
+        // Every image on a custom jersey must be one this customer uploaded.
+        const uploadMap = await loadCustomerUploads(tx, customerId, customItems);
+
+        // Bulk price: based on the total number of custom jerseys in this order.
+        const totalCustomQuantity = customItems.reduce(
+          (sum, item) => sum + item.players.length,
+          0
+        );
+
+        if (totalCustomQuantity > CUSTOM_JERSEY_MAX_PLAYERS_PER_ORDER) {
+          throw new Error("TOO_MANY_PLAYERS");
+        }
+
+        const customUnitPrice = customJerseyUnitPrice(totalCustomQuantity);
+
+        let total = new Prisma.Decimal(0);
+
+        const productOrderItems = productItems.map((item) => {
+          const product = productMap.get(item.productId);
+
+          if (!product) {
+            throw new Error("INVALID_PRODUCTS");
+          }
+
+          total = total.plus(
+            product.price.mul(item.quantity)
+          );
+
+          return {
+            productId: product.id,
+            jerseyTemplateId: null,
+            quantity: item.quantity,
+            size: item.size,
+            jerseyColor: null,
+            playerName: item.playerName ?? null,
+            playerNumber: item.playerNumber ?? null,
+            itemName: product.name,
+            textureUrl: null,
+            price: product.price,
+          };
+        });
+
+        const customOrderItems = customItems.map((item) => {
+          const { players, ...fields } = customJerseyItemFields(item, uploadMap);
+
+          total = total.plus(customUnitPrice.mul(fields.quantity));
+
+          return {
+            ...fields,
+            productId: null,
+            jerseyTemplateId: null,
+            playerName: null,
+            playerNumber: null,
+            itemName: "Custom Jersey",
+            textureUrl: null,
+            price: customUnitPrice,
+            players: { create: players },
+          };
+        });
+
+        // Take stock for ready-made products; rolls back with the transaction.
+        await reserveStock(tx, productOrderItems);
+
+        const createdOrder = await tx.order.create({
+          data: {
+            orderNumber: "",
+            customerId,
+            total,
+
+            // Shipping address
+            shippingAddress: shipping.address,
+            shippingPostcode: shipping.postcode,
+            shippingCity: shipping.city,
+            shippingState: shipping.state,
+
+            items: {
+              create: [...productOrderItems, ...customOrderItems],
+            },
+          },
+        });
+
+        await tx.orderStatusHistory.create({
+          data: {
+            orderId: createdOrder.id,
+            status: createdOrder.status,
+          },
+        });
+
+        const orderNumber = generateOrderNumber(
+          createdOrder.id
+        );
+
+        return tx.order.update({
+          where: {
+            id: createdOrder.id,
+          },
+          data: {
+            orderNumber,
+          },
+          include: {
+            items: {
+              include: {
+                product: true,
+                jerseyTemplate: true,
+                players: { orderBy: { id: "asc" } },
+              },
+            },
+            statusHistory: {
+              orderBy: {
+                createdAt: "asc",
+              },
+            },
+          },
+        });
+      }, { timeout: 15000 });
+
+      return res.status(201).json({
+        success: true,
+        message: "Order created successfully",
+        data: order,
+      });
+    } catch (error) {
+      if (error instanceof Error) {
+        if (error.message === "INVALID_PRODUCTS") {
+          return res.status(400).json({
+            success: false,
+            message: "One or more products do not exist",
+          });
+        }
+
+        if (error.message === "INVALID_UPLOADS") {
+          return res.status(400).json({
+            success: false,
+            message:
+              "One or more design images could not be found. Please upload them again.",
+          });
+        }
+
+        if (error.message === "TOO_MANY_PLAYERS") {
+          return res.status(400).json({
+            success: false,
+            message: `A single order can have at most ${CUSTOM_JERSEY_MAX_PLAYERS_PER_ORDER} custom jerseys`,
+          });
+        }
+
+        if (error.message === "OUT_OF_STOCK") {
+          return res.status(409).json({
+            success: false,
+            message:
+              "One or more items do not have enough stock in the selected size",
+          });
+        }
+      }
+
+      console.error("Create order failed:", error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Failed to create order",
+      });
+    }
+  }
+);
+
+// Get the authenticated customer's orders
+router.get(
+  "/",
+  authenticate,
+  async (req: AuthRequest, res) => {
+    try {
+      const page = Number(req.query.page) || 1;
+      const pageSize = Number(req.query.pageSize) || 10;
+
+      if (typeof req.customerId !== "number") {
+  return res.status(401).json({
+    success: false,
+    message: "Authentication required",
+  });
+}
+
+      if (!Number.isInteger(page) || page < 1) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid page",
+        });
+      }
+
+      if (
+        !Number.isInteger(pageSize) ||
+        pageSize < 1 ||
+        pageSize > 100
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid page size",
+        });
+      }
+
+      const skip = (page - 1) * pageSize;
+
+      const orders = await prisma.order.findMany({
+        where: {
+          customerId: req.customerId,
+        },
+        include: {
+          items: {
+            include: {
+              product: true,
+            },
+          },
+          statusHistory: {
+            orderBy: {
+              createdAt: "asc",
+            },
+          },
+        },
+        orderBy: {
+          createdAt: "desc",
+        },
+        skip,
+        take: pageSize,
+      });
+
+      const total = await prisma.order.count({
+        where: {
+          customerId: req.customerId,
+        },
+      });
+
+      return res.status(200).json({
+        success: true,
+        data: orders,
+        pagination: {
+          page,
+          pageSize,
+          total,
+          totalPages: Math.ceil(total / pageSize),
+        },
+      });
+    } catch (error) {
+      console.error(error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Failed to fetch orders",
+      });
+    }
+  }
+);
+
+// Get one order belonging to the authenticated customer
+router.get(
+  "/:id",
+  authenticate,
+  async (req: AuthRequest, res) => {
+    try {
+
+      if (typeof req.customerId !== "number") {
+        return res.status(401).json({
+          success: false,
+          message: "Authentication required",
+        });
+      }
+
+      const orderId = Number(req.params.id);
+
+      if (!Number.isSafeInteger(orderId) || orderId <= 0) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid order ID",
+        });
+      }
+
+      const order = await prisma.order.findFirst({
+        where: {
+          id: orderId,
+          customerId: req.customerId,
+        },
+        include: {
+          items: {
+            include: {
+              product: true,
+              players: { orderBy: { id: "asc" } },
+            },
+          },
+          statusHistory: {
+            orderBy: {
+              createdAt: "asc",
+            },
+          },
+        },
+      });
+
+      if (!order) {
+        return res.status(404).json({
+          success: false,
+          message: "Order not found",
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        data: order,
+      });
+    } catch (error) {
+      console.error(error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Failed to fetch order",
+      });
+    }
+  }
+);
+
+// Admin updates an order status
+router.patch(
+  "/:id/status",
+  authenticateAdmin,
+  authorizeAdmin("ADMIN"),
+  validate(updateOrderStatusSchema),
+  async (req, res) => {
+    try {
+      const orderId = Number(req.params.id);
+
+      if (!Number.isInteger(orderId) || orderId <= 0) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid order ID",
+        });
+      }
+
+      const { status } = req.body;
+
+      const result = await prisma.$transaction((tx) =>
+        changeOrderStatus(tx, orderId, status)
+      );
+
+      if ("error" in result) {
+        if (result.error === "NOT_FOUND") {
+          return res.status(404).json({
+            success: false,
+            message: "Order not found",
+          });
+        }
+
+        return res.status(400).json({
+          success: false,
+          message: `Cannot change order status from ${result.currentStatus} to ${status}`,
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: "Order status updated successfully",
+        data: result.order,
+      });
+    } catch (error) {
+      console.error(error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Failed to update order status",
+      });
+    }
+  }
+);
+
+// Customer cancels their own order
+router.patch(
+  "/:id/cancel",
+  authenticate,
+  async (req: AuthRequest, res) => {
+    try {
+      if (typeof req.customerId !== "number") {
+        return res.status(401).json({
+          success: false,
+          message: "Authentication required",
+        });
+      }
+
+      const orderId = Number(req.params.id);
+      const customerId = req.customerId;
+
+      if (!Number.isInteger(orderId) || orderId <= 0) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid order ID",
+        });
+      }
+
+      const result = await prisma.$transaction((tx) =>
+        changeOrderStatus(tx, orderId, "CANCELLED", customerId)
+      );
+
+      if ("error" in result) {
+        if (result.error === "NOT_FOUND") {
+          return res.status(404).json({
+            success: false,
+            message: "Order not found",
+          });
+        }
+
+        return res.status(400).json({
+          success: false,
+          message: `Cannot cancel order with status ${result.currentStatus}`,
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: "Order cancelled successfully",
+        data: result.order,
+      });
+    } catch (error) {
+      console.error(error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Failed to cancel order",
+      });
+    }
+  }
+);
+
+
+/**
+ * Customer edits a custom jersey design after ordering.
+ * PATCH /api/orders/:id/items/:itemId/custom-design
+ *
+ * - Only while the order is PENDING or CONFIRMED (not once PROCESSING).
+ * - Unpaid: anything can change, including the number of players; prices are
+ *   recalculated and any unpaid bill is cancelled so a new one is created.
+ * - Paid: design, names, numbers and sizes can change, but not the number of
+ *   jerseys, so the amount already paid stays correct.
+ */
+router.patch(
+  "/:id/items/:itemId/custom-design",
+  authenticate,
+  validate(editCustomJerseySchema),
+  async (req: AuthRequest, res) => {
+    const orderId = Number(req.params.id);
+    const itemId = Number(req.params.itemId);
+    const customerId = req.customerId;
+
+    if (!Number.isSafeInteger(orderId) || orderId <= 0 || !Number.isSafeInteger(itemId) || itemId <= 0) {
+      return res.status(400).json({ success: false, message: "Invalid order or item ID" });
+    }
+    if (typeof customerId !== "number") {
+      return res.status(401).json({ success: false, message: "Authentication required" });
+    }
+
+    const design = req.body as CustomJerseyDesignInput;
+
+    try {
+      const result = await prisma.$transaction(async (tx) => {
+        // Lock the order so payment callbacks and other edits wait for us.
+        await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`;
+
+        const order = await tx.order.findFirst({
+          where: { id: orderId, customerId },
+          include: { items: true },
+        });
+        if (!order) throw new Error("NOT_FOUND");
+
+        const item = order.items.find((orderItem) => orderItem.id === itemId && orderItem.previewImageUrl !== null);
+        if (!item) throw new Error("NOT_FOUND");
+
+        const editable =
+          (order.status === "PENDING" || order.status === "CONFIRMED") &&
+          order.paymentStatus !== "REFUNDED";
+        if (!editable) throw new Error("LOCKED");
+
+        const paid = order.paymentStatus === "PAID";
+        if (paid && design.players.length !== item.quantity) throw new Error("QUANTITY_LOCKED");
+
+        const uploads = await loadCustomerUploads(tx, customerId, [design]);
+        const { players, ...fields } = customJerseyItemFields(design, uploads);
+
+        await tx.orderItemPlayer.deleteMany({ where: { orderItemId: item.id } });
+        await tx.orderItem.update({
+          where: { id: item.id },
+          data: {
+            ...fields,
+            players: { create: players },
+            designVersion: { increment: 1 },
+            designUpdatedAt: new Date(),
+          },
+        });
+
+        let cancelledBills: string[] = [];
+
+        if (!paid) {
+          // Bulk price depends on all custom jerseys in the order.
+          const items = await tx.orderItem.findMany({ where: { orderId } });
+          const isCustom = (orderItem: (typeof items)[number]) => orderItem.previewImageUrl !== null;
+          const customQuantity = items.filter(isCustom).reduce((sum, orderItem) => sum + orderItem.quantity, 0);
+
+          if (customQuantity > CUSTOM_JERSEY_MAX_PLAYERS_PER_ORDER) throw new Error("TOO_MANY_PLAYERS");
+
+          const unitPrice = customJerseyUnitPrice(customQuantity);
+          await tx.orderItem.updateMany({
+            where: { orderId, previewImageUrl: { not: null } },
+            data: { price: unitPrice },
+          });
+
+          const total = items.reduce(
+            (sum, orderItem) =>
+              sum.plus((isCustom(orderItem) ? unitPrice : orderItem.price).mul(orderItem.quantity)),
+            new Prisma.Decimal(0)
+          );
+
+          if (!total.equals(order.total)) {
+            await tx.order.update({ where: { id: orderId }, data: { total } });
+
+            // Old bills carry the old amount: retire them so paying one can no
+            // longer mark the order as paid. A new bill is made at checkout.
+            const stale = await tx.payment.findMany({
+              where: { orderId, status: "UNPAID" },
+              select: { billplzBillId: true },
+            });
+            await tx.payment.updateMany({ where: { orderId, status: "UNPAID" }, data: { status: "FAILED" } });
+            cancelledBills = stale.flatMap((payment) => (payment.billplzBillId ? [payment.billplzBillId] : []));
+          }
+        }
+
+        const updated = await tx.order.findUniqueOrThrow({
+          where: { id: orderId },
+          include: {
+            items: { include: { product: true, players: { orderBy: { id: "asc" } } } },
+            statusHistory: { orderBy: { createdAt: "asc" } },
+          },
+        });
+
+        return { order: updated, cancelledBills };
+      }, { timeout: 15000 });
+
+      // Best effort: also delete the old bills at Billplz so they cannot be paid.
+      for (const billId of result.cancelledBills) {
+        void cancelBillplzBill(billId);
+      }
+
+      return res.json({ success: true, message: "Jersey design updated", data: result.order });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      const known: Record<string, [number, string]> = {
+        NOT_FOUND: [404, "Custom jersey not found in this order"],
+        LOCKED: [409, "This order can no longer be edited. Please contact the store."],
+        QUANTITY_LOCKED: [409, "This order is already paid, so the number of jerseys cannot change. You can still change the design, names, numbers and sizes."],
+        INVALID_UPLOADS: [400, "One or more design images could not be found. Please upload them again."],
+        TOO_MANY_PLAYERS: [400, `A single order can have at most ${CUSTOM_JERSEY_MAX_PLAYERS_PER_ORDER} custom jerseys`],
+      };
+      const response = known[message];
+      if (response) return res.status(response[0]).json({ success: false, message: response[1] });
+
+      console.error("Edit custom jersey failed:", error);
+      return res.status(500).json({ success: false, message: "Unable to update the jersey design" });
+    }
+  }
+);
+
+/** Delete a due bill at Billplz so the old amount can no longer be paid. */
+async function cancelBillplzBill(billId: string) {
+  try {
+    const config = billplzConfig();
+    const response = await fetch(`${config.origin}/api/v3/bills/${encodeURIComponent(billId)}`, {
+      method: "DELETE",
+      headers: { Authorization: `Basic ${Buffer.from(`${config.apiKey}:`).toString("base64")}` },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) console.warn(`Billplz bill ${billId} not deleted (HTTP ${response.status})`);
+  } catch (error) {
+    console.warn(`Billplz bill ${billId} not deleted:`, error instanceof Error ? error.message : error);
+  }
+}
+
+/**
+ * Admin updates order shipping information.
+ * PATCH /api/orders/:id/shipping
+ */
+router.patch(
+  "/:id/shipping",
+  authenticateAdmin,
+  authorizeAdmin("ADMIN"),
+  validate(updateOrderShippingSchema),
+  async (req, res) => {
+    try {
+      const orderId = Number(req.params.id);
+
+      if (!Number.isInteger(orderId) || orderId <= 0) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid order ID",
+        });
+      }
+
+      const { shippingStatus, courierName, trackingNumber } = req.body;
+
+      const existingOrder = await prisma.order.findUnique({
+        where: { id: orderId },
+      });
+
+      if (!existingOrder) {
+        return res.status(404).json({
+          success: false,
+          message: "Order not found",
+        });
+      }
+
+      if (
+        existingOrder.status === "CANCELLED" &&
+        shippingStatus !== "NOT_SHIPPED"
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Cannot ship a cancelled order",
+        });
+      }
+
+      // const now = new Date();
+
+      // const updatedOrder = await prisma.order.update({
+      //   where: { id: orderId },
+      //   data: {
+      //     shippingStatus,
+      //     courierName:
+      //       shippingStatus === "NOT_SHIPPED" ? null : courierName ?? null,
+      //     trackingNumber:
+      //       shippingStatus === "NOT_SHIPPED" ? null : trackingNumber ?? null,
+      //     shippedAt:
+      //       shippingStatus === "SHIPPED"
+      //         ? existingOrder.shippedAt ?? now
+      //         : shippingStatus === "DELIVERED"
+      //           ? existingOrder.shippedAt ?? now
+      //           : null,
+      //     deliveredAt:
+      //       shippingStatus === "DELIVERED"
+      //         ? existingOrder.deliveredAt ?? now
+      //         : null,
+      //   },
+      // });
+
+
+      const now = new Date();
+
+      const shouldNotifyShipped =
+        existingOrder.shippingStatus !== "SHIPPED" &&
+        shippingStatus === "SHIPPED";
+
+      const updatedOrder = await prisma.order.update({
+        where: { id: orderId },
+        data: {
+          shippingStatus,
+          courierName:
+            shippingStatus === "NOT_SHIPPED" ? null : courierName ?? null,
+          trackingNumber:
+            shippingStatus === "NOT_SHIPPED" ? null : trackingNumber ?? null,
+          shippedAt:
+            shippingStatus === "SHIPPED"
+              ? existingOrder.shippedAt ?? now
+              : shippingStatus === "DELIVERED"
+                ? existingOrder.shippedAt ?? now
+                : null,
+          deliveredAt:
+            shippingStatus === "DELIVERED"
+              ? existingOrder.deliveredAt ?? now
+              : null,
+        },
+        include: {
+          customer: {
+            select: {
+              name: true,
+              email: true,
+            },
+          },
+        },
+      });
+
+      if (shouldNotifyShipped) {
+        const courier = updatedOrder.courierName?.toLowerCase() ?? "";
+        const trackingNumberValue = updatedOrder.trackingNumber ?? "";
+
+        let trackingUrl: string | null = null;
+
+        if (courier.includes("pos laju")) {
+          trackingUrl = "https://tracking.pos.com.my/";
+        } else if (courier.includes("j&t") || courier.includes("jnt")) {
+          trackingUrl = "https://www.jtexpress.my/track";
+        } else if (courier.includes("dhl")) {
+          trackingUrl = "https://www.dhl.com/my-en/home/tracking.html";
+        }
+
+        const emailSent = await sendEmail({
+          to: updatedOrder.customer.email,
+          subject: `Your Lakoh Sport order ${updatedOrder.orderNumber} has shipped`,
+          text: [
+            `Hi ${updatedOrder.customer.name},`,
+            "",
+            `Your order ${updatedOrder.orderNumber} has been shipped.`,
+            "",
+            `Courier: ${updatedOrder.courierName ?? "Not specified"}`,
+            `Tracking number: ${trackingNumberValue || "Not available"}`,
+            ...(trackingUrl ? [`Track your parcel: ${trackingUrl}`] : []),
+            "",
+            "Thank you for shopping with Lakoh Sport.",
+          ].join("\n"),
+          html: `
+            <h2>Your order has shipped!</h2>
+            <p>Hi ${escapeHtml(updatedOrder.customer.name)},</p>
+            <p>Your Lakoh Sport order <strong>${escapeHtml(updatedOrder.orderNumber)}</strong> has been shipped.</p>
+            <p><strong>Courier:</strong> ${escapeHtml(updatedOrder.courierName ?? "Not specified")}<br>
+            <strong>Tracking number:</strong> ${escapeHtml(trackingNumberValue || "Not available")}</p>
+            ${trackingUrl ? `<p><a href="${trackingUrl}">Track your parcel</a></p>` : ""}
+            <p>Thank you for shopping with Lakoh Sport.</p>
+          `,
+        });
+
+        if (!emailSent) {
+          console.error(
+            `Shipping notification email failed for order ${updatedOrder.orderNumber}`,
+          );
+        }
+      }
+
+      const { customer: _customer, ...responseOrder } = updatedOrder;
+
+      return res.status(200).json({
+        success: true,
+        message: "Shipping information updated successfully",
+        data: responseOrder,
+      });
+    } catch (error) {
+      console.error(error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Failed to update shipping information",
+      });
+    }
+  }
+);
+
+
+export default router;

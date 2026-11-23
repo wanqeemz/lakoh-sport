@@ -1,0 +1,65 @@
+import dotenv from "dotenv";
+
+dotenv.config();
+import express from "express";
+import cors from "cors";
+import path from "path";
+
+import productsRoutes from "./routes/products.routes";
+import customersRouter from "./routes/customers.routes";
+import ordersRouter from "./routes/orders.routes";
+import adminRouter from "./routes/admin.routes";
+import paymentRoutes from "./routes/payments";
+import jerseyDesignsRouter from "./routes/jersey-designs.routes";
+import { customJerseyRouter } from "./routes/custom-jersey.routes";
+import { billplzRouter } from "./routes/billplz.routes";
+
+import { adminCustomersRouter } from "./routes/admin-customers.routes";
+
+import { adminSettingsRouter } from "./routes/admin-settings.routes";
+
+import { adminDashboardRouter } from "./routes/admin-dashboard.routes";
+
+import { facilitiesRouter, facilityBookingsRouter, adminFacilitiesRouter } from "./routes/facilities.routes";
+import { facilityPaymentsRouter } from "./routes/facility-payments.routes";
+
+const app = express();
+
+app.use(express.urlencoded({ extended: true }));
+app.use(express.json());
+
+app.use(cors());
+
+app.use(
+  "/uploads",
+  express.static(path.join(process.cwd(), "uploads"))
+);
+
+app.get("/api/health", (req, res) => {
+  res.json({
+    success: true,
+    message: "Lakoh Sport API is running",
+  });
+});
+
+app.use("/api/products", productsRoutes);
+app.use("/api/customers", customersRouter);
+app.use("/api/orders", ordersRouter);
+app.use("/api/admin/customers", adminCustomersRouter);
+app.use("/api/admin/settings", adminSettingsRouter);
+app.use("/api/admin/dashboard", adminDashboardRouter);
+app.use(/^\/api\/admin(?=\/(?:facilities|facility-bookings)(?:\/|$))/, adminFacilitiesRouter);
+app.use("/api/admin", adminRouter);
+app.use("/api/payments", paymentRoutes);
+app.use("/api/jersey-designs", jerseyDesignsRouter);
+app.use("/api/custom-jersey", customJerseyRouter);
+app.use("/api/facilities", facilitiesRouter);
+app.use("/api/facility-bookings", facilityBookingsRouter);
+app.use("/api", facilityPaymentsRouter);
+app.use("/api", billplzRouter);
+
+const PORT = 5000;
+
+app.listen(PORT, () => {
+  console.log(`Lakoh Sport API running on port ${PORT}`);
+});

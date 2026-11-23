@@ -1,0 +1,47 @@
+
+import nodemailer from "nodemailer";
+
+const smtpHost = process.env.SMTP_HOST;
+const smtpPort = Number(process.env.SMTP_PORT ?? 587);
+const smtpUser = process.env.SMTP_USER;
+const smtpPassword = process.env.SMTP_PASSWORD;
+
+const transporter =
+  smtpHost && smtpUser && smtpPassword
+    ? nodemailer.createTransport({
+        host: smtpHost,
+        port: smtpPort,
+        secure: smtpPort === 465,
+        auth: {
+          user: smtpUser,
+          pass: smtpPassword,
+        },
+      })
+    : null;
+
+export async function sendEmail(params: {
+  to: string;
+  subject: string;
+  text: string;
+  html?: string;
+}): Promise<boolean> {
+  if (!transporter) {
+    console.warn("Email skipped: SMTP configuration is missing.");
+    return false;
+  }
+
+  try {
+    await transporter.sendMail({
+      from: process.env.SMTP_FROM || smtpUser,
+      to: params.to,
+      subject: params.subject,
+      text: params.text,
+      html: params.html,
+    });
+
+    return true;
+  } catch (error) {
+    console.error("Email delivery failed:", error);
+    return false;
+  }
+}

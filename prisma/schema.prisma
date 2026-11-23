@@ -1,0 +1,366 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model Product {
+  id        Int      @id @default(autoincrement())
+  name      String
+  price     Decimal  @db.Decimal(10, 2)
+  image     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orderItems OrderItem[]
+  variants ProductVariant[]
+
+  @@map("products")
+}
+
+model Customer {
+  id           Int      @id @default(autoincrement())
+  name         String
+  email        String   @unique
+  passwordHash String
+  phone        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  orders       Order[]
+  facilityBookings FacilityBooking[]
+  jerseyDesigns JerseyDesign[]
+  customJerseyUploads CustomJerseyUpload[]
+
+  @@map("customers")
+}
+
+enum CustomJerseyUploadKind {
+  ARTWORK
+  PREVIEW
+}
+
+// Images a customer uploads for their own custom jersey design
+// (logos, sponsors, full designs) and the 3D preview captured at add-to-cart.
+model CustomJerseyUpload {
+  id           Int                    @id @default(autoincrement())
+  customerId   Int
+  kind         CustomJerseyUploadKind @default(ARTWORK)
+  fileUrl      String                 @db.VarChar(255)
+  originalName String                 @db.VarChar(255)
+  mimeType     String                 @db.VarChar(50)
+  width        Int
+  height       Int
+  sizeBytes    Int
+  createdAt    DateTime               @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, createdAt])
+  @@map("custom_jersey_uploads")
+}
+
+// One row per player on a custom jersey order item.
+model OrderItemPlayer {
+  id          Int    @id @default(autoincrement())
+  orderItemId Int
+  name        String @db.VarChar(15)
+  number      String @db.VarChar(2)
+  size        String @db.VarChar(5)
+
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+
+  @@index([orderItemId])
+  @@map("order_item_players")
+}
+
+model Order {
+  id             Int            @id @default(autoincrement())
+  orderNumber    String         @unique
+  customerId     Int
+  status         OrderStatus    @default(PENDING)
+  total          Decimal        @db.Decimal(10, 2)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  // Shipping management
+  shippingStatus ShippingStatus @default(NOT_SHIPPED)
+  courierName    String?
+  trackingNumber String?
+  shippedAt      DateTime?
+  deliveredAt    DateTime?
+
+  customer      Customer             @relation(fields: [customerId], references: [id])
+  items         OrderItem[]
+  statusHistory OrderStatusHistory[]
+  paymentStatus PaymentStatus        @default(UNPAID)
+  payments      Payment[]
+
+
+  shippingAddress   String? @db.Text
+  shippingPostcode  String?
+  shippingCity      String?
+  shippingState     String?
+
+  @@index([customerId])
+  @@index([shippingStatus])
+  @@map("orders")
+}
+
+model OrderItem {
+  id           Int      @id @default(autoincrement())
+  orderId      Int
+
+  // Normal product (optional for custom jerseys)
+  productId    Int?
+
+  // Custom jersey template
+  jerseyTemplateId Int?
+
+  quantity     Int
+  size         String
+
+  // Jersey customization
+  jerseyColor  String?
+  playerName   String?
+  playerNumber String?
+
+  // Purchase-time snapshot
+  itemName     String?
+  textureUrl   String?
+
+  // Customer-designed jersey: colour + image placements (JSON snapshot),
+  // the captured 3D preview, and the list of players.
+  customDesign    Json?
+  previewImageUrl String?           @db.VarChar(255)
+  players         OrderItemPlayer[]
+  // Bumped each time the customer edits the design after ordering.
+  designVersion   Int               @default(1)
+  designUpdatedAt DateTime?
+
+  // Unit price at purchase
+  price        Decimal  @db.Decimal(10, 2)
+
+  createdAt    DateTime @default(now())
+
+  order          Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product        Product?        @relation(fields: [productId], references: [id])
+  jerseyTemplate JerseyTemplate? @relation(fields: [jerseyTemplateId], references: [id])
+
+  @@index([orderId])
+  @@index([productId])
+  @@index([jerseyTemplateId])
+  @@map("order_items")
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum ShippingStatus {
+  NOT_SHIPPED
+  READY_TO_SHIP
+  SHIPPED
+  DELIVERED
+}
+
+enum AdminRole {
+  ADMIN
+  SALES_ADMIN
+}
+
+model Admin {
+  id           Int       @id @default(autoincrement())
+  name         String
+  email        String    @unique
+  passwordHash String
+  role         AdminRole @default(ADMIN)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  jerseyTemplates JerseyTemplate[]
+
+  @@index([role])
+  @@map("admins")
+}
+
+model ProductVariant {
+  id        Int      @id @default(autoincrement())
+  productId Int
+  size      String
+  stock     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, size])
+  @@index([productId])
+  @@map("product_variants")
+}
+
+model OrderStatusHistory {
+  id        Int         @id @default(autoincrement())
+  orderId   Int
+  status    OrderStatus
+  createdAt DateTime    @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@map("order_status_history")
+}
+
+
+model Payment {
+  id              Int           @id @default(autoincrement())
+  orderId         Int
+  provider        String        @default("MANUAL_BANK_TRANSFER")
+  billplzBillId   String?       @unique
+  amount          Decimal       @db.Decimal(10, 2)
+  status          PaymentStatus @default(UNPAID)
+  paymentUrl      String?       @db.Text
+  paidAt          DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("payments")
+}
+
+model JerseyDesign {
+  id            Int      @id @default(autoincrement())
+  customerId    Int
+  name          String   @default("My Jersey Design")
+  jerseyColor   String   @default("#173B72")
+  patternColor  String   @default("#FFFFFF")
+  jerseyPattern String   @default("plain")
+  playerName    String   @default("")
+  playerNumber  String   @default("10")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, updatedAt])
+  @@map("jersey_designs")
+}
+
+
+model JerseyTemplate {
+  id          Int      @id @default(autoincrement())
+  name        String
+  description String?  @db.Text
+  price       Decimal  @db.Decimal(10, 2)
+
+  // Uploaded template assets
+  thumbnail   String?
+  modelUrl    String?
+
+  // Publication status
+  isPublished Boolean  @default(false)
+
+  // Sales Admin who created the template
+  createdById Int
+  createdBy   Admin     @relation(fields: [createdById], references: [id])
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  jerseyColor   String @default("#173B72")
+  patternColor  String @default("#FFFFFF")
+  jerseyPattern String @default("plain")
+  frontImageUrl String?
+  backImageUrl  String?
+  textureUrl String?
+  orderItems OrderItem[]
+
+  @@index([createdById])
+  @@index([isPublished])
+  @@map("jersey_templates")
+}
+
+
+
+
+model Facility {
+  id Int @id @default(autoincrement())
+  name String @db.VarChar(150)
+  description String @db.Text
+  location String @db.VarChar(250)
+  hourlyRate Decimal @db.Decimal(10,2)
+  opensAt Int @default(8)
+  closesAt Int @default(24)
+  isActive Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  bookings FacilityBooking[]
+  slots FacilityBookingSlot[]
+  @@map("facilities")
+}
+
+model FacilityBooking {
+  id Int @id @default(autoincrement())
+  reference String @unique @db.VarChar(50)
+  customerId Int
+  facilityId Int
+  facilityName String @db.VarChar(150)
+  location String @db.VarChar(250)
+  startsAt DateTime
+  endsAt DateTime
+  total Decimal @db.Decimal(10,2)
+  status FacilityBookingStatus @default(PENDING)
+  expiresAt DateTime
+  billplzBillId String? @unique
+  paymentUrl String? @db.Text
+  paymentStatus PaymentStatus @default(UNPAID)
+  notes String? @db.VarChar(500)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  customer Customer @relation(fields: [customerId], references: [id])
+  facility Facility @relation(fields: [facilityId], references: [id])
+  slots FacilityBookingSlot[]
+  @@index([customerId, createdAt])
+  @@index([facilityId, startsAt])
+  @@map("facility_bookings")
+}
+
+model FacilityBookingSlot {
+  id Int @id @default(autoincrement())
+  facilityId Int
+  bookingId Int
+  startsAt DateTime
+  facility Facility @relation(fields: [facilityId], references: [id])
+  booking FacilityBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  @@unique([facilityId, startsAt])
+  @@index([bookingId])
+  @@map("facility_booking_slots")
+}
+
+enum FacilityBookingStatus {
+  PENDING
+  EXPIRED
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
