@@ -31,6 +31,7 @@ import {
   loadCustomerUploads,
   type CustomJerseyDesignInput,
 } from "../services/custom-jersey-order";
+import { categoryGrams, getShippingSettings, parcelGrams, shippingQuote } from "../utils/shipping";
 import { sendEmail } from "../services/email.service";
 
 const router = Router();
@@ -166,11 +167,25 @@ router.post(
         // Take stock for ready-made products; rolls back with the transaction.
         await reserveStock(tx, productOrderItems);
 
+        // Delivery charge by zone and parcel weight (added to the total).
+        const shippingSettings = await getShippingSettings(tx);
+        const itemGrams =
+          productItems.reduce((sum, item) => sum + categoryGrams(shippingSettings, productMap.get(item.productId)!.category) * item.quantity, 0) +
+          totalCustomQuantity * shippingSettings.customJerseyGrams;
+        const quote = shippingQuote(shippingSettings, {
+          state: shipping.state,
+          grams: parcelGrams(shippingSettings, itemGrams),
+          subtotal: total,
+        });
+
         const createdOrder = await tx.order.create({
           data: {
             orderNumber: "",
             customerId,
-            total,
+            total: total.plus(quote.fee),
+            shippingFee: quote.fee,
+            shippingZone: quote.zone,
+            shippingWeight: quote.grams,
 
             // Shipping address
             shippingName: shipping.name,
@@ -617,7 +632,7 @@ router.patch(
 
         if (!paid) {
           // Bulk price depends on all custom jerseys in the order.
-          const items = await tx.orderItem.findMany({ where: { orderId } });
+          const items = await tx.orderItem.findMany({ where: { orderId }, include: { product: { select: { category: true } } } });
           const isCustom = (orderItem: (typeof items)[number]) => orderItem.previewImageUrl !== null;
           const customQuantity = items.filter(isCustom).reduce((sum, orderItem) => sum + orderItem.quantity, 0);
 
@@ -629,14 +644,41 @@ router.patch(
             data: { price: unitPrice },
           });
 
-          const total = items.reduce(
+          const itemsTotal = items.reduce(
             (sum, orderItem) =>
               sum.plus((isCustom(orderItem) ? unitPrice : orderItem.price).mul(orderItem.quantity)),
             new Prisma.Decimal(0)
           );
 
+          // The parcel weight changes with the number of jerseys: work the delivery
+          // charge out again. Orders from before delivery charges (no zone) stay free.
+          let shippingFee = order.shippingFee;
+          let shippingWeight = order.shippingWeight;
+          if (order.shippingZone && order.shippingState) {
+            const shippingSettings = await getShippingSettings(tx);
+            const itemGrams = items.reduce(
+              (sum, orderItem) =>
+                sum +
+                (isCustom(orderItem)
+                  ? shippingSettings.customJerseyGrams
+                  : orderItem.product
+                    ? categoryGrams(shippingSettings, orderItem.product.category)
+                    : shippingSettings.jerseyGrams) *
+                  orderItem.quantity,
+              0
+            );
+            const quote = shippingQuote(shippingSettings, {
+              state: order.shippingState,
+              grams: parcelGrams(shippingSettings, itemGrams),
+              subtotal: itemsTotal,
+            });
+            shippingFee = quote.fee;
+            shippingWeight = quote.grams;
+          }
+          const total = itemsTotal.plus(shippingFee);
+
           if (!total.equals(order.total)) {
-            await tx.order.update({ where: { id: orderId }, data: { total } });
+            await tx.order.update({ where: { id: orderId }, data: { total, shippingFee, shippingWeight } });
 
             // Old bills carry the old amount: retire them so paying one can no
             // longer mark the order as paid. A new bill is made at checkout.

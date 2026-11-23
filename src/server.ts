@@ -21,6 +21,7 @@ import { adminSettingsRouter } from "./routes/admin-settings.routes";
 import { adminDashboardRouter } from "./routes/admin-dashboard.routes";
 
 import { facilitiesRouter, facilityBookingsRouter, adminFacilitiesRouter } from "./routes/facilities.routes";
+import { adminShippingRouter, shippingRouter } from "./routes/shipping.routes";
 import { facilityPaymentsRouter } from "./routes/facility-payments.routes";
 
 const app = express();
@@ -47,6 +48,8 @@ app.use("/api/customers", customersRouter);
 app.use("/api/orders", ordersRouter);
 app.use("/api/admin/customers", adminCustomersRouter);
 app.use("/api/admin/settings", adminSettingsRouter);
+app.use("/api/admin/shipping-settings", adminShippingRouter);
+app.use("/api/shipping", shippingRouter);
 app.use("/api/admin/dashboard", adminDashboardRouter);
 app.use(/^\/api\/admin(?=\/(?:facilities|facility-bookings)(?:\/|$))/, adminFacilitiesRouter);
 app.use("/api/admin", adminRouter);

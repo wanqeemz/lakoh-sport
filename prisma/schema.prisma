@@ -116,6 +116,10 @@ model Order {
   payments      Payment[]
 
 
+  // Delivery charge included in total (zone + weight at the time of ordering).
+  shippingFee       Decimal @default(0) @db.Decimal(10, 2)
+  shippingZone      String?
+  shippingWeight    Int?
   shippingName      String?
   shippingPhone     String?
   shippingAddress   String? @db.Text
@@ -378,4 +382,27 @@ enum FacilityBookingStatus {
   CONFIRMED
   COMPLETED
   CANCELLED
+}
+
+// Courier rates by zone and weight (one row, id 1). Edited in Office > Settings.
+model ShippingSettings {
+  id               Int      @id @default(1)
+  // Peninsular Malaysia
+  westFirstKg      Decimal  @default(8.00) @db.Decimal(10, 2)
+  westExtraKg      Decimal  @default(3.00) @db.Decimal(10, 2)
+  // Sabah, Sarawak, Labuan
+  eastFirstKg      Decimal  @default(15.00) @db.Decimal(10, 2)
+  eastExtraKg      Decimal  @default(8.00) @db.Decimal(10, 2)
+  // Free delivery when the items total reaches this (null = never).
+  freeShippingMin  Decimal? @db.Decimal(10, 2)
+  // Weights in grams, used to work out the parcel weight.
+  packagingGrams   Int      @default(100)
+  jerseyGrams      Int      @default(250)
+  pantsGrams       Int      @default(300)
+  socksGrams       Int      @default(100)
+  accessoryGrams   Int      @default(150)
+  customJerseyGrams Int     @default(250)
+  updatedAt        DateTime @updatedAt
+
+  @@map("shipping_settings")
 }
