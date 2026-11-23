@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft, CreditCard, ImageOff, Landmark, Loader2, Lock, LogIn, MapPin, Pencil, ShieldCheck, ShoppingBag, UserRound } from "lucide-react";
+import { ArrowLeft, CreditCard, History, ImageOff, Landmark, Loader2, Lock, LogIn, MapPin, Pencil, ShieldCheck, ShoppingBag, UserRound } from "lucide-react";
 
 import { CheckoutSteps } from "@/components/shop/checkout-steps";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toast";
 import { sizeLabel } from "@/lib/api/products";
-import { createOrder, OrderApiError } from "@/lib/api/orders";
+import { createOrder, getMyOrders, OrderApiError } from "@/lib/api/orders";
+import type { Order } from "@/lib/types/order";
 import { assetUrl, cartLine, cartSubtotal, summarizeSizes } from "@/lib/custom-jersey";
 import { designForRequest, designStyle, imageCount, styleLabel } from "@/lib/jersey-design";
 import { useCartStore } from "@/lib/store/cart-store";
@@ -100,11 +101,53 @@ export default function CheckoutPage() {
   const {
     register,
     handleSubmit,
+    setValue,
+    getValues,
     formState: { errors, isSubmitting },
   } = useForm<CheckoutFormData>({
     resolver: zodResolver(checkoutSchema),
-    defaultValues: { address: "", postcode: "", city: "", state: "" },
+    defaultValues: { name: "", phone: "", address: "", postcode: "", city: "", state: "", notes: "" },
   });
+
+  // Fill in the recipient from the account and the address from the last order.
+  const [prefilledFrom, setPrefilledFrom] = useState<string | null>(null);
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (!isClient || prefilled.current) return;
+    prefilled.current = true;
+    const fill = (field: keyof CheckoutFormData, value: string | null | undefined) => {
+      if (value && !getValues(field)) setValue(field, value, { shouldValidate: false });
+    };
+    fill("name", customer?.name);
+    fill("phone", customer?.phone);
+
+    const token = localStorage.getItem("customerToken");
+    if (!token) return;
+    getMyOrders(token, 1, 10)
+      .then((result) => {
+        const last = (result.data as Order[]).find((order) => order.shippingAddress);
+        if (!last || getValues("address")) return;
+        fill("name", last.shippingName);
+        fill("phone", last.shippingPhone);
+        fill("address", last.shippingAddress);
+        fill("postcode", last.shippingPostcode);
+        fill("city", last.shippingCity);
+        // Older orders were typed by hand ("Kelantan Darul Naim"): match the start of the name.
+        const typed = last.shippingState?.toLowerCase().replace(/[^a-z]/g, "") ?? "";
+        const state = MALAYSIAN_STATES.find((name) => {
+          const key = name.toLowerCase().replace(/^w\.p\.\s*/, "").replace(/[^a-z]/g, "");
+          return typed === key || typed.startsWith(key) || typed.includes(key);
+        });
+        if (state) fill("state", state);
+        setPrefilledFrom(last.orderNumber);
+      })
+      .catch(() => {});
+  }, [isClient, customer?.name, customer?.phone, getValues, setValue]);
+
+  function clearAddress() {
+    for (const field of ["address", "postcode", "city", "state"] as const) setValue(field, "");
+    setPrefilledFrom(null);
+  }
 
   const cartItems = isClient ? items : [];
   const total = cartSubtotal(cartItems);
@@ -132,6 +175,9 @@ export default function CheckoutPage() {
       });
 
       const order = await createOrder(token, orderItems, {
+        name: data.name,
+        phone: data.phone,
+        notes: data.notes || undefined,
         address: data.address,
         postcode: data.postcode,
         city: data.city,
@@ -241,8 +287,29 @@ export default function CheckoutPage() {
               </Section>
 
               {/* 2. Delivery */}
-              <Section step={2} icon={MapPin} title="Delivery address" description="Where should we deliver your order?">
+              <Section step={2} icon={MapPin} title="Delivery" description="Who receives the parcel, and where should we deliver it?">
+                {prefilledFrom && (
+                  <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-brand/15 px-3.5 py-2.5 text-sm">
+                    <span className="flex items-center gap-2">
+                      <History className="size-4 text-brand-strong" /> Filled in from your last order ({prefilledFrom}). Check it&apos;s still right.
+                    </span>
+                    <button type="button" onClick={clearAddress} className="text-xs font-medium underline underline-offset-4">
+                      Use a different address
+                    </button>
+                  </div>
+                )}
                 <div className="grid gap-5 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="name">Recipient name</Label>
+                    <Input id="name" className={fieldClass} placeholder="Full name" autoComplete="name" {...register("name")} />
+                    <FieldError message={errors.name?.message} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="phone">Phone number</Label>
+                    <Input id="phone" type="tel" className={fieldClass} placeholder="012-345 6789" inputMode="tel" autoComplete="tel" {...register("phone")} />
+                    <FieldError message={errors.phone?.message ?? undefined} />
+                    {!errors.phone && <p className="text-xs text-muted-foreground">The courier calls this number if they can&apos;t find you.</p>}
+                  </div>
                   <div className="space-y-2 sm:col-span-2">
                     <Label htmlFor="address">Address</Label>
                     <Input id="address" className={fieldClass} placeholder="House number, street, area" autoComplete="street-address" {...register("address")} />
@@ -277,6 +344,20 @@ export default function CheckoutPage() {
                       ))}
                     </select>
                     <FieldError message={errors.state?.message} />
+                  </div>
+                  <div className="space-y-2 sm:col-span-2">
+                    <Label htmlFor="notes">
+                      Order notes <span className="font-normal text-muted-foreground">(optional)</span>
+                    </Label>
+                    <textarea
+                      id="notes"
+                      rows={3}
+                      maxLength={500}
+                      placeholder="E.g. needed before 15 Dec for our match, or leave the parcel at the guard house"
+                      {...register("notes")}
+                      className="w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                    />
+                    <FieldError message={errors.notes?.message} />
                   </div>
                 </div>
               </Section>

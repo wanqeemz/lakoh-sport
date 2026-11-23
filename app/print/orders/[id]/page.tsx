@@ -9,6 +9,7 @@ import { getAdminOrder, type AdminOrder, type AdminOrderItem } from "@/lib/api/a
 import { JERSEY_SIZES, assetUrl, autoTextColor, summarizeSizes } from "@/lib/custom-jersey";
 import { CM_PER_UNIT, REFERENCE_SIZE, nameNumberSpec, printPlacements } from "@/lib/jersey-print-spec";
 import { JobSheetV2Body } from "@/components/orders/job-sheet-v2";
+import { DeliveryDetails } from "@/components/orders/delivery-details";
 import { isTemplateDesign } from "@/lib/jersey-design";
 
 /**
@@ -189,6 +190,11 @@ function JerseyPage({
           </p>
         </div>
       </header>
+
+      <div className="mt-3 rounded-lg border border-neutral-900 p-3">
+        <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-neutral-500">Deliver to</p>
+        <DeliveryDetails order={order} fallback={{ name: order.customer.name, phone: order.customer.phone }} compact className="text-[12px]" />
+      </div>
 
       {isTemplateDesign(design) && (
         <>

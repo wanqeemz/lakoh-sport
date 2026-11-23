@@ -19,6 +19,7 @@ import { XCircle } from "lucide-react";
 import { toast } from "@/components/ui/toast";
 import { OrderCancelDialog } from "@/components/orders/order-cancel-dialog";
 import { OrderStatusTimeline } from "@/components/orders/order-status-timeline";
+import { DeliveryDetails } from "@/components/orders/delivery-details";
 import { CustomJerseyDetails, isCustomDesignItem } from "@/components/orders/custom-jersey-details";
 
 function getStatusClass(status: OrderStatus) {
@@ -219,6 +220,12 @@ export default function OrderDetailsPage() {
     statusHistory={order.statusHistory ?? []}
   />
 </div>  
+
+{/* Delivery address */}
+<div className="mt-6 rounded-2xl border bg-background p-6 shadow-sm">
+  <h2 className="mb-4 text-lg font-semibold">Delivery details</h2>
+  <DeliveryDetails order={order} />
+</div>
 
 {/* Shipping & Tracking */}
 <div className="mt-6 rounded-2xl border bg-background p-6 shadow-sm">

@@ -92,6 +92,15 @@ export type Order = {
   shippedAt: string | null;
   deliveredAt: string | null;
   paymentStatus: "UNPAID" | "PAID" | "FAILED" | "REFUNDED";
+
+  // Delivery (orders placed before these existed may have nulls)
+  shippingName?: string | null;
+  shippingPhone?: string | null;
+  shippingAddress?: string | null;
+  shippingPostcode?: string | null;
+  shippingCity?: string | null;
+  shippingState?: string | null;
+  orderNotes?: string | null;
 };
 
 export type MyOrdersResponse = {

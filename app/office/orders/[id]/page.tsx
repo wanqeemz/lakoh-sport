@@ -7,12 +7,14 @@ import {
   ArrowLeft,
   AlertCircle,
   Loader2,
+  MapPin,
   Package,
   Printer,
   RefreshCw,
   Save,
   UserRound,
 } from "lucide-react";
+import { DeliveryDetails } from "@/components/orders/delivery-details";
 
 import {
   getAdminOrder,
@@ -477,6 +479,18 @@ export default function OrderDetailPage() {
         </div>
 
         <div className="space-y-6">
+          <Card className="border-brand-strong/40">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <MapPin className="size-5" />
+                Deliver to
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <DeliveryDetails order={order} fallback={{ name: order.customer.name, phone: order.customer.phone }} />
+            </CardContent>
+          </Card>
+
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">

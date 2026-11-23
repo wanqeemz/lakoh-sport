@@ -57,6 +57,9 @@ export async function getMyOrders(
 }
 
 export type CreateOrderShipping = {
+  name: string;
+  phone: string;
+  notes?: string;
   address: string;
   postcode: string;
   city: string;
