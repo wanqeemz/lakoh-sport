@@ -1,111 +1,344 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import Link from "next/link";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  ImageOff,
+  Lock,
+  Minus,
+  Pencil,
+  Plus,
+  ShoppingBag,
+  ShoppingCart,
+  Sparkles,
+  Tag,
+  Trash2,
+  Truck,
+  Users,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { useCartStore } from "@/lib/store/cart-store";
+import { toast } from "@/components/ui/toast";
 import { sizeLabel } from "@/lib/api/products";
-import { assetUrl, cartLine, cartSubtotal, summarizeSizes } from "@/lib/custom-jersey";
+import {
+  assetUrl,
+  cartLine,
+  cartSubtotal,
+  customJerseyQuantity,
+  customJerseyUnitPrice,
+  nextPriceTier,
+  summarizeSizes,
+} from "@/lib/custom-jersey";
+import { designStyle, imageCount, styleLabel } from "@/lib/jersey-design";
+import { useCartStore } from "@/lib/store/cart-store";
+import type { CartItem } from "@/lib/types/cart";
+import { cn } from "@/lib/utils";
+
+const money = (value: number) => new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(value);
+
+// The cart lives in this browser's storage: render it only on the client.
+const subscribeNothing = () => () => {};
+const useIsClient = () => useSyncExternalStore(subscribeNothing, () => true, () => false);
+
+const STEPS = ["Cart", "Checkout", "Payment"];
+
+function Steps() {
+  return (
+    <ol className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider sm:gap-3">
+      {STEPS.map((step, index) => (
+        <li key={step} className="flex items-center gap-2 sm:gap-3">
+          {index > 0 && <span className="h-px w-5 bg-white/25 sm:w-10" />}
+          <span className={cn("flex items-center gap-2", index === 0 ? "text-brand" : "text-ink-muted")}>
+            <span
+              className={cn(
+                "flex size-6 items-center justify-center rounded-full text-[11px]",
+                index === 0 ? "bg-brand text-brand-foreground" : "border border-white/25"
+              )}
+            >
+              {index + 1}
+            </span>
+            <span className="hidden sm:inline">{step}</span>
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function itemKey(item: CartItem) {
+  return item.type === "CUSTOM_JERSEY" ? item.cartItemId : `${item.productId}-${item.size}`;
+}
 
 export default function CartPage() {
+  const isClient = useIsClient();
   const items = useCartStore((state) => state.items);
+  const updateQuantity = useCartStore((state) => state.updateQuantity);
+  const removeItem = useCartStore((state) => state.removeItem);
+  const removeCustomJersey = useCartStore((state) => state.removeCustomJersey);
+  const clearCart = useCartStore((state) => state.clearCart);
 
-  const total = cartSubtotal(items);
+  const cartItems = isClient ? items : [];
+  const total = cartSubtotal(cartItems);
+  const pieces = cartItems.reduce((sum, item) => sum + cartLine(item, cartItems).quantity, 0);
+  const customCount = customJerseyQuantity(cartItems);
+  const nextTier = customCount ? nextPriceTier(customCount) : null;
+  const tierPrice = customCount ? customJerseyUnitPrice(customCount) : null;
+
+  function remove(item: CartItem) {
+    if (item.type === "CUSTOM_JERSEY") removeCustomJersey(item.cartItemId);
+    else removeItem(item.productId, item.size);
+    toast.add({ title: "Removed from cart", description: item.name, type: "success" });
+  }
 
   return (
-    <div className="min-h-screen bg-background">
-        
-      <main className="mx-auto max-w-7xl px-6 py-10">
-        <h1 className="text-3xl font-bold">
-          Shopping Cart
-        </h1>
-
-        {items.length === 0 ? (
-          <div className="mt-10 text-center">
-            <p className="text-muted-foreground">
-              Your cart is empty.
+    <main className="w-full">
+      {/* Header */}
+      <section className="bg-stadium">
+        <div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-8 sm:px-6 sm:py-10 md:flex-row md:items-end md:justify-between">
+          <div>
+            <Link href="/products" className="mb-4 inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-ink-foreground">
+              <ArrowLeft className="size-4" /> Continue shopping
+            </Link>
+            <h1 className="text-display text-5xl font-extrabold sm:text-6xl">
+              Your <span className="text-brand">cart</span>
+            </h1>
+            <p className="mt-2 text-ink-muted">
+              {!isClient ? "Loading your cart…" : pieces ? `${pieces} item${pieces === 1 ? "" : "s"} ready to check out` : "Nothing here yet"}
             </p>
-
-            <Button className="mt-4">
-              <Link href="/products">
-                Browse Products
-              </Link>
-            </Button>
           </div>
-        ) : (
-          <div className="mt-8 grid gap-8 lg:grid-cols-3">
-            <div className="space-y-4 lg:col-span-2">
-              {items.map((item) => (
-                <div
-                  key={
-                    item.type === "CUSTOM_JERSEY"
-                      ? item.cartItemId
-                      : `${item.productId}-${item.size}`
-                  }
-                  className="flex gap-4 rounded-xl border p-4"
-                >
-                  {item.image ? (
-                    <img
-                      src={assetUrl(item.image)!}
-                      alt={item.name}
-                      className="h-24 w-24 rounded-md object-cover"
-                    />
-                  ) : (
-                    <div className="h-24 w-24 rounded-md bg-muted" />
-                  )}
+          <Steps />
+        </div>
+      </section>
 
-                  <div className="flex-1">
-                    <h2 className="font-semibold">
-                      {item.name}
-                    </h2>
-
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {item.type === "CUSTOM_JERSEY"
-                        ? `${item.players.length} players · ${summarizeSizes(item.players.map((player) => player.size))}`
-                        : `Size: ${sizeLabel(item.size)}`}
-                    </p>
-
-                    <p className="mt-2 font-medium">
-                      RM {cartLine(item, items).unitPrice.toFixed(2)} each
-                    </p>
-
-                    <p className="mt-1 text-sm">
-                      Quantity: {cartLine(item, items).quantity}
-                    </p>
-
-                    {item.type === "CUSTOM_JERSEY" && (
-                      <Link
-                        href={`/jersey-designer?edit=${encodeURIComponent(item.cartItemId)}`}
-                        className="mt-2 inline-block text-sm font-medium text-primary hover:underline"
-                      >
-                        Edit design
-                      </Link>
-                    )}
-                  </div>
-                </div>
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:py-10">
+        {!isClient ? (
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+            <div className="space-y-4">
+              {[0, 1].map((key) => (
+                <div key={key} className="h-36 animate-pulse rounded-2xl border bg-card" />
               ))}
             </div>
-
-            <div className="h-fit rounded-xl border p-6">
-              <h2 className="text-lg font-semibold">
-                Order Summary
-              </h2>
-
-              <div className="mt-4 flex justify-between">
-                <span>Subtotal</span>
-
-                <span className="font-semibold">
-                  RM {total.toFixed(2)}
-                </span>
-              </div>
-
-              <Button variant="brand" size="lg" className="mt-6 w-full">
-                Proceed to Checkout
+            <div className="h-72 animate-pulse rounded-2xl border bg-card" />
+          </div>
+        ) : cartItems.length === 0 ? (
+          /* Empty cart */
+          <div className="mx-auto max-w-lg rounded-3xl border bg-card px-6 py-14 text-center shadow-sm">
+            <span className="relative mx-auto flex size-24 items-center justify-center rounded-full bg-brand/20">
+              <ShoppingCart className="size-11 text-ink" strokeWidth={1.6} />
+              <span className="absolute -right-1 top-2 flex size-7 items-center justify-center rounded-full bg-ink font-heading text-sm font-bold text-brand">0</span>
+            </span>
+            <h2 className="mt-6 font-heading text-3xl font-bold uppercase">Your cart is empty</h2>
+            <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
+              Find jerseys, pants and socks in the shop, or design a kit for your whole team.
+            </p>
+            <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
+              <Button variant="brand" size="lg" className="h-11 px-6" nativeButton={false} render={<Link href="/products" />}>
+                <ShoppingBag className="size-4" /> Go to Shop
+              </Button>
+              <Button variant="outline" size="lg" className="h-11 px-6" nativeButton={false} render={<Link href="/jersey-designer" />}>
+                <Sparkles className="size-4" /> Design your kit
               </Button>
             </div>
           </div>
+        ) : (
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+            <div className="space-y-4">
+              {/* Bulk price nudge for custom jerseys */}
+              {customCount > 0 && (
+                <div className="rounded-2xl border border-brand-strong/30 bg-brand/15 p-4 sm:p-5">
+                  <div className="flex items-start gap-3">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-ink text-brand">
+                      <Tag className="size-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold">
+                        {nextTier
+                          ? `Add ${nextTier.minQuantity - customCount} more custom jersey${nextTier.minQuantity - customCount === 1 ? "" : "s"} to pay ${money(nextTier.unitPrice)} each`
+                          : `Best bulk price unlocked: ${money(tierPrice ?? 0)} per custom jersey`}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {customCount} custom jersey{customCount === 1 ? "" : "s"} in your cart · now {money(tierPrice ?? 0)} each
+                      </p>
+                      {nextTier && (
+                        <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-white">
+                          <div className="h-full rounded-full bg-brand-strong" style={{ width: `${Math.min(100, (customCount / nextTier.minQuantity) * 100)}%` }} />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {cartItems.map((item) => {
+                const line = cartLine(item, cartItems);
+                const image = assetUrl(item.image);
+                const isCustom = item.type === "CUSTOM_JERSEY";
+                return (
+                  <article key={itemKey(item)} className="flex gap-4 rounded-2xl border bg-card p-4 shadow-sm sm:gap-5 sm:p-5">
+                    <Link
+                      href={isCustom ? `/jersey-designer?edit=${encodeURIComponent(item.cartItemId)}` : `/products/${item.productId}`}
+                      className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-white sm:size-32"
+                    >
+                      {image ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={image} alt={item.name} className="h-full w-full object-contain p-1.5" />
+                      ) : (
+                        <ImageOff className="size-8 text-muted-foreground" />
+                      )}
+                    </Link>
+
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          {isCustom && (
+                            <span className="mb-1 inline-flex items-center gap-1 rounded-full bg-ink px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand">
+                              <Sparkles className="size-3" /> Custom
+                            </span>
+                          )}
+                          <h2 className="truncate font-heading text-xl font-bold uppercase leading-tight">
+                            {isCustom ? item.name : <Link href={`/products/${item.productId}`} className="hover:underline">{item.name}</Link>}
+                          </h2>
+                          <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs">
+                            {isCustom ? (
+                              <>
+                                <span className="rounded-md bg-muted px-2 py-0.5">{styleLabel(designStyle(item.design))}</span>
+                                <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5">
+                                  <Users className="size-3" /> {item.players.length} player{item.players.length === 1 ? "" : "s"}
+                                </span>
+                                <span className="rounded-md bg-muted px-2 py-0.5">{summarizeSizes(item.players.map((player) => player.size))}</span>
+                                <span className="rounded-md bg-muted px-2 py-0.5">
+                                  {imageCount(item.design)} image{imageCount(item.design) === 1 ? "" : "s"}
+                                </span>
+                              </>
+                            ) : (
+                              <span className="rounded-md bg-muted px-2 py-0.5">Size: {sizeLabel(item.size)}</span>
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={`Remove ${item.name}`}
+                          title="Remove"
+                          onClick={() => remove(item)}
+                          className="shrink-0 rounded-lg p-2 text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600"
+                        >
+                          <Trash2 className="size-4" />
+                        </button>
+                      </div>
+
+                      <div className="mt-auto flex flex-wrap items-end justify-between gap-3 pt-4">
+                        {isCustom ? (
+                          <Link
+                            href={`/jersey-designer?edit=${encodeURIComponent(item.cartItemId)}`}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium hover:bg-muted"
+                          >
+                            <Pencil className="size-3.5" /> Edit design & players
+                          </Link>
+                        ) : (
+                          <div>
+                            <div className="flex h-9 w-fit items-center rounded-lg border bg-background">
+                              <button
+                                type="button"
+                                aria-label="Decrease quantity"
+                                disabled={item.quantity <= 1}
+                                onClick={() => updateQuantity(item.productId, item.size, item.quantity - 1)}
+                                className="flex h-full w-9 items-center justify-center rounded-l-lg hover:bg-muted disabled:opacity-30"
+                              >
+                                <Minus className="size-3.5" />
+                              </button>
+                              <span className="w-9 text-center text-sm font-semibold tabular-nums">{item.quantity}</span>
+                              <button
+                                type="button"
+                                aria-label="Increase quantity"
+                                disabled={item.quantity >= item.stock}
+                                onClick={() => updateQuantity(item.productId, item.size, item.quantity + 1)}
+                                className="flex h-full w-9 items-center justify-center rounded-r-lg hover:bg-muted disabled:opacity-30"
+                              >
+                                <Plus className="size-3.5" />
+                              </button>
+                            </div>
+                            {item.quantity >= item.stock && <p className="mt-1 text-[11px] text-amber-600">Max available: {item.stock}</p>}
+                          </div>
+                        )}
+                        <div className="text-right">
+                          <p className="text-xs text-muted-foreground">
+                            {money(line.unitPrice)} × {line.quantity}
+                          </p>
+                          <p className="font-heading text-2xl font-bold leading-tight">{money(line.total)}</p>
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <Link href="/products" className="inline-flex items-center gap-1.5 text-sm font-medium hover:underline">
+                  <ArrowLeft className="size-4" /> Continue shopping
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (window.confirm("Remove everything from your cart?")) clearCart();
+                  }}
+                  className="text-sm text-muted-foreground hover:text-red-600"
+                >
+                  Clear cart
+                </button>
+              </div>
+            </div>
+
+            {/* Summary */}
+            <aside className="space-y-4 lg:sticky lg:top-24">
+              <div className="overflow-hidden rounded-2xl border bg-card shadow-sm">
+                <div className="bg-ink px-5 py-4 text-ink-foreground">
+                  <h2 className="font-heading text-2xl font-bold uppercase">Order summary</h2>
+                </div>
+                <dl className="space-y-3 p-5 text-sm">
+                  <div className="flex justify-between">
+                    <dt className="text-muted-foreground">
+                      Items ({pieces})
+                    </dt>
+                    <dd className="font-medium">{money(total)}</dd>
+                  </div>
+                  <div className="flex justify-between">
+                    <dt className="text-muted-foreground">Shipping</dt>
+                    <dd className="text-muted-foreground">At checkout</dd>
+                  </div>
+                  <div className="flex items-end justify-between border-t pt-4">
+                    <dt className="font-semibold">Total</dt>
+                    <dd className="font-heading text-3xl font-extrabold leading-none">{money(total)}</dd>
+                  </div>
+                </dl>
+                <div className="space-y-3 px-5 pb-5">
+                  <Button variant="brand" size="lg" className="h-12 w-full text-base" nativeButton={false} render={<Link href="/checkout" />}>
+                    Checkout <ArrowRight className="size-5" />
+                  </Button>
+                  <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+                    <Lock className="size-3" /> Secure payment with Billplz
+                  </p>
+                </div>
+              </div>
+
+              <ul className="space-y-2 rounded-2xl border bg-card p-5 text-sm">
+                {[
+                  { icon: Truck, text: "Shipped with tracking" },
+                  { icon: Check, text: "Order updates in My Account" },
+                  { icon: Sparkles, text: "Custom designs can be edited after ordering" },
+                ].map((perk) => (
+                  <li key={perk.text} className="flex items-center gap-2.5">
+                    <perk.icon className="size-4 shrink-0 text-brand-strong" />
+                    {perk.text}
+                  </li>
+                ))}
+              </ul>
+            </aside>
+          </div>
         )}
-      </main>
-    </div>
+      </div>
+    </main>
   );
 }
