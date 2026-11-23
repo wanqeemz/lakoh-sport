@@ -1001,22 +1001,6 @@ function DesignerWorkspace({
               {activePlayer.number ? ` #${activePlayer.number}` : ""} · Size {activePlayer.size}
             </p>
           )}
-          {/* Required credit for the CC BY 4.0 models (round neck and polo). */}
-          <p className="text-center text-[11px] leading-4 text-muted-foreground/80">
-            3D models:{" "}
-            <a href="https://sketchfab.com/3d-models/2w-merchandise-short-sleeve-trail-jersey-add81090351b446898a8e6f9b7a1ac18" target="_blank" rel="noreferrer" className="underline">
-              “2W Merchandise Short Sleeve Trail Jersey”
-            </a>{" "}
-            by Tineli and{" "}
-            <a href="https://sketchfab.com/3d-models/collar-t-shirt-model-eb08263e5eea447385625574adad1ff5" target="_blank" rel="noreferrer" className="underline">
-              “collar T-shirt model”
-            </a>{" "}
-            by Grapxly, licensed under{" "}
-            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer" className="underline">
-              CC BY 4.0
-            </a>{" "}
-            (recoloured and re-mapped).
-          </p>
         </div>
       </section>
 
