@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowLeft, CreditCard, History, ImageOff, Landmark, Loader2, Lock, LogIn, MapPin, Pencil, ShieldCheck, ShoppingBag, UserRound } from "lucide-react";
 
@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toast";
 import { sizeLabel } from "@/lib/api/products";
 import { createOrder, getMyOrders, OrderApiError } from "@/lib/api/orders";
+import { formatKg, getShippingRates, quoteShipping, type ShippingQuote, type ShippingRates } from "@/lib/api/shipping";
 import type { Order } from "@/lib/types/order";
 import { assetUrl, cartLine, cartSubtotal, summarizeSizes } from "@/lib/custom-jersey";
 import { designForRequest, designStyle, imageCount, styleLabel } from "@/lib/jersey-design";
@@ -103,6 +104,7 @@ export default function CheckoutPage() {
     handleSubmit,
     setValue,
     getValues,
+    control,
     formState: { errors, isSubmitting },
   } = useForm<CheckoutFormData>({
     resolver: zodResolver(checkoutSchema),
@@ -150,8 +152,40 @@ export default function CheckoutPage() {
   }
 
   const cartItems = isClient ? items : [];
-  const total = cartSubtotal(cartItems);
+  const subtotal = cartSubtotal(cartItems);
   const pieces = cartItems.reduce((sum, item) => sum + cartLine(item, cartItems).quantity, 0);
+
+  // Delivery charge for the chosen state (the server works it out, same as when ordering).
+  const chosenState = useWatch({ control, name: "state" });
+  const cartKey = JSON.stringify(cartItems.map((item) => (item.type === "CUSTOM_JERSEY" ? item.players.length : [item.productId, item.quantity])));
+  const [shipping, setShipping] = useState<{ key: string; quote: ShippingQuote | null; error: boolean } | null>(null);
+  const shippingKey = `${chosenState}|${cartKey}`;
+  useEffect(() => {
+    if (!chosenState || !cartItems.length) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      quoteShipping(chosenState, cartItems, controller.signal)
+        .then((quote) => setShipping({ key: shippingKey, quote, error: false }))
+        .catch(() => {
+          if (!controller.signal.aborted) setShipping({ key: shippingKey, quote: null, error: true });
+        });
+    }, 150);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- cartKey stands for the cart contents
+  }, [chosenState, cartKey]);
+  const current = shipping?.key === shippingKey ? shipping : null;
+  const shippingQuoteNow = chosenState ? current?.quote ?? null : null;
+  const shippingLoading = !!chosenState && !current;
+  const total = subtotal + (shippingQuoteNow?.fee ?? 0);
+
+  const [rates, setRates] = useState<ShippingRates | null>(null);
+  useEffect(() => {
+    getShippingRates().then(setRates).catch(() => {});
+  }, []);
+  const freeGap = rates?.freeShippingMin != null && subtotal < rates.freeShippingMin ? rates.freeShippingMin - subtotal : null;
 
   const onSubmit = async (data: CheckoutFormData) => {
     const token = localStorage.getItem("customerToken");
@@ -436,12 +470,36 @@ export default function CheckoutPage() {
                 <dl className="space-y-2.5 border-t bg-muted/30 px-5 py-4 text-sm">
                   <div className="flex justify-between">
                     <dt className="text-muted-foreground">Subtotal ({pieces} item{pieces === 1 ? "" : "s"})</dt>
-                    <dd>{money(total)}</dd>
+                    <dd>{money(subtotal)}</dd>
                   </div>
-                  <div className="flex justify-between">
-                    <dt className="text-muted-foreground">Delivery</dt>
-                    <dd className="text-muted-foreground">Calculated later</dd>
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-muted-foreground">
+                      Delivery
+                      {shippingQuoteNow && (
+                        <span className="block text-xs">
+                          {shippingQuoteNow.zoneLabel} · {formatKg(shippingQuoteNow.grams)}
+                        </span>
+                      )}
+                    </dt>
+                    <dd className="text-right">
+                      {!chosenState ? (
+                        <span className="text-muted-foreground">Choose your state</span>
+                      ) : shippingLoading ? (
+                        <Loader2 className="inline size-4 animate-spin text-muted-foreground" />
+                      ) : current?.error ? (
+                        <span className="text-destructive">Unavailable</span>
+                      ) : shippingQuoteNow?.free || shippingQuoteNow?.fee === 0 ? (
+                        <span className="font-semibold text-brand-strong">Free</span>
+                      ) : (
+                        money(shippingQuoteNow?.fee ?? 0)
+                      )}
+                    </dd>
                   </div>
+                  {freeGap !== null && (
+                    <p className="rounded-md bg-brand/15 px-2.5 py-1.5 text-xs">
+                      Add <span className="font-semibold">{money(freeGap)}</span> more for free delivery.
+                    </p>
+                  )}
                   <div className="flex items-end justify-between border-t pt-3">
                     <dt className="font-semibold">Total</dt>
                     <dd className="font-heading text-3xl font-extrabold leading-none">{money(total)}</dd>
@@ -454,11 +512,17 @@ export default function CheckoutPage() {
                       {submitError}
                     </p>
                   )}
-                  <Button type="submit" variant="brand" size="lg" className="h-12 w-full text-base" disabled={isSubmitting}>
+                  <Button type="submit" variant="brand" size="lg" className="h-12 w-full text-base" disabled={isSubmitting || shippingLoading}>
                     {isSubmitting ? <Loader2 className="size-5 animate-spin" /> : <Lock className="size-4" />}
-                    {isSubmitting ? "Placing order…" : `Place order · ${money(total)}`}
+                    {isSubmitting ? "Placing order…" : chosenState ? `Place order · ${money(total)}` : "Place order"}
                   </Button>
-                  <p className="text-center text-xs text-muted-foreground">By placing your order, you agree to our terms and conditions.</p>
+                  <p className="text-center text-xs text-muted-foreground">
+                    By placing your order, you agree to our{" "}
+                    <Link href="/terms" target="_blank" className="underline underline-offset-4 hover:text-foreground">
+                      terms and conditions
+                    </Link>
+                    .
+                  </p>
                 </div>
               </div>
 

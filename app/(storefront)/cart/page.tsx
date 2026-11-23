@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -24,6 +24,7 @@ import { CheckoutSteps } from "@/components/shop/checkout-steps";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { sizeLabel } from "@/lib/api/products";
+import { getShippingRates, type ShippingRates } from "@/lib/api/shipping";
 import {
   assetUrl,
   cartLine,
@@ -54,6 +55,11 @@ export default function CartPage() {
   const removeItem = useCartStore((state) => state.removeItem);
   const removeCustomJersey = useCartStore((state) => state.removeCustomJersey);
   const clearCart = useCartStore((state) => state.clearCart);
+
+  const [rates, setRates] = useState<ShippingRates | null>(null);
+  useEffect(() => {
+    getShippingRates().then(setRates).catch(() => {});
+  }, []);
 
   const cartItems = isClient ? items : [];
   const total = cartSubtotal(cartItems);
@@ -280,11 +286,25 @@ export default function CartPage() {
                     <dd className="font-medium">{money(total)}</dd>
                   </div>
                   <div className="flex justify-between">
-                    <dt className="text-muted-foreground">Shipping</dt>
-                    <dd className="text-muted-foreground">At checkout</dd>
+                    <dt className="text-muted-foreground">
+                      Delivery
+                      <span className="block text-xs">By state and weight, at checkout</span>
+                    </dt>
+                    <dd className="text-right text-muted-foreground">
+                      {rates
+                        ? rates.freeShippingMin !== null && total >= rates.freeShippingMin
+                          ? <span className="font-semibold text-brand-strong">Free</span>
+                          : `From ${money(Math.min(rates.westFirstKg, rates.eastFirstKg))}`
+                        : "At checkout"}
+                    </dd>
                   </div>
+                  {rates?.freeShippingMin != null && total < rates.freeShippingMin && (
+                    <p className="rounded-md bg-brand/15 px-2.5 py-1.5 text-xs">
+                      Add <span className="font-semibold">{money(rates.freeShippingMin - total)}</span> more for free delivery.
+                    </p>
+                  )}
                   <div className="flex items-end justify-between border-t pt-4">
-                    <dt className="font-semibold">Total</dt>
+                    <dt className="font-semibold">Items total</dt>
                     <dd className="font-heading text-3xl font-extrabold leading-none">{money(total)}</dd>
                   </div>
                 </dl>

@@ -444,7 +444,22 @@ export default function OrderDetailPage() {
                 </div>
               )}
 
-              <div className="mt-6 flex items-center justify-between border-t pt-4">
+              <div className="mt-6 space-y-1.5 border-t pt-4 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Items</span>
+                  <span>{formatCurrency(String(Number(order.total) - Number(order.shippingFee ?? 0)))}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">
+                    Delivery
+                    {order.shippingZone ? ` · ${order.shippingZone === "EAST" ? "Sabah/Sarawak/Labuan" : "Peninsular"}` : ""}
+                    {order.shippingWeight ? ` · ${(order.shippingWeight / 1000).toFixed(1)} kg` : ""}
+                  </span>
+                  <span>{Number(order.shippingFee ?? 0) > 0 ? formatCurrency(String(order.shippingFee)) : "Free"}</span>
+                </div>
+              </div>
+
+              <div className="mt-3 flex items-center justify-between border-t pt-4">
                 <span className="font-semibold">Order Total</span>
                 <span className="text-xl font-bold">
                   {formatCurrency(order.total)}

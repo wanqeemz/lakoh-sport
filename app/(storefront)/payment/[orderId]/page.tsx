@@ -227,6 +227,11 @@ async function handlePayment() {
             <p className="mt-2 text-3xl font-bold">
               RM {Number(order.total).toFixed(2)}
             </p>
+            {Number(order.shippingFee ?? 0) > 0 && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                Includes delivery RM {Number(order.shippingFee).toFixed(2)}
+              </p>
+            )}
           </div>
 
           {returned && !isPaid && (

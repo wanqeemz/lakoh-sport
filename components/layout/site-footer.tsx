@@ -52,6 +52,9 @@ export function SiteFooter() {
         <div className="flex flex-wrap justify-between gap-3 border-t border-white/10 pt-6 text-[11px] uppercase tracking-wider text-ink-muted">
           <p>Lakoh Sport · Your game. Your identity.</p>
           <span className="flex gap-4">
+            <Link className="hover:text-ink-foreground" href="/terms">
+              Terms
+            </Link>
             <Link className="hover:text-ink-foreground" href="/credits">
               Credits
             </Link>

@@ -82,6 +82,9 @@ export interface AdminOrder {
   trackingNumber: string | null;
   shippedAt: string | null;
   deliveredAt: string | null;
+  shippingFee?: string;
+  shippingZone?: "WEST" | "EAST" | null;
+  shippingWeight?: number | null;
   shippingName?: string | null;
   shippingPhone?: string | null;
   orderNotes?: string | null;

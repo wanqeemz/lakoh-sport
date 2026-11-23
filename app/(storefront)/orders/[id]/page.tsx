@@ -489,10 +489,11 @@ export default function OrderDetailsPage() {
   <div className="mt-3 flex items-center justify-between">
     <span className="text-sm text-muted-foreground">
       Delivery
+      {order.shippingWeight ? ` · ${(order.shippingWeight / 1000).toFixed(1)} kg` : ""}
     </span>
 
     <span className="font-medium">
-      RM 0.00
+      {Number(order.shippingFee ?? 0) > 0 ? `RM ${Number(order.shippingFee).toFixed(2)}` : "Free"}
     </span>
   </div>
 

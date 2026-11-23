@@ -93,6 +93,11 @@ export type Order = {
   deliveredAt: string | null;
   paymentStatus: "UNPAID" | "PAID" | "FAILED" | "REFUNDED";
 
+  // Delivery charge (included in total; 0 for orders placed before delivery charges)
+  shippingFee?: string;
+  shippingZone?: "WEST" | "EAST" | null;
+  shippingWeight?: number | null;
+
   // Delivery (orders placed before these existed may have nulls)
   shippingName?: string | null;
   shippingPhone?: string | null;
