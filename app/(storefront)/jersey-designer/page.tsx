@@ -164,7 +164,7 @@ function EditOrderJersey({ orderId, itemId }: { orderId: number; itemId: number 
   if (state.status === "error") {
     return (
       <Message title="Unable to edit this jersey">
-        {state.message} <Link href="/orders" className="underline">Back to my orders</Link>
+        {state.message} <Link href="/profile/orders" className="underline">Back to my orders</Link>
       </Message>
     );
   }

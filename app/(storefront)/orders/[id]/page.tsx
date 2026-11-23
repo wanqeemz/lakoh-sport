@@ -131,7 +131,7 @@ export default function OrderDetailsPage() {
             variant="ghost"
             className="mb-6 -ml-3"
             >
-            <Link href="/orders">
+            <Link href="/profile/orders">
                 <ArrowLeft className="mr-2 h-4 w-4" />
                 Back to Orders
             </Link>
@@ -148,7 +148,7 @@ export default function OrderDetailsPage() {
             </p>
 
             <Button className="mt-6">
-                <Link href="/orders">
+                <Link href="/profile/orders">
                 Return to My Orders
                 </Link>
             </Button>
@@ -169,7 +169,7 @@ export default function OrderDetailsPage() {
         className="mb-6 -ml-3"
         >
         <Link
-            href="/orders"
+            href="/profile/orders"
             className="flex items-center"
         >
             <ArrowLeft className="mr-2 h-4 w-4" />

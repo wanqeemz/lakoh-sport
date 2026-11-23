@@ -11,10 +11,10 @@ export default async function ProductsPage() {
       <section className="bg-stadium flex flex-col justify-between gap-6 rounded-2xl p-6 sm:flex-row sm:items-end sm:p-10">
         <div>
           <p className="mb-3 flex items-center gap-2 text-sm font-semibold uppercase tracking-[.18em] text-brand">
-            <Shirt className="size-5" /> The collection
+            <Shirt className="size-5" /> Lakoh Sport store
           </p>
-          <h1 className="text-display text-5xl font-extrabold sm:text-6xl">Jerseys</h1>
-          <p className="mt-4 max-w-xl text-ink-muted">Explore our latest sports jerseys, or design one that is all yours.</p>
+          <h1 className="text-display text-5xl font-extrabold sm:text-6xl">Shop</h1>
+          <p className="mt-4 max-w-xl text-ink-muted">Ready-made jerseys you can buy now, or design one that is all yours.</p>
         </div>
         <Link
           href="/jersey-designer"

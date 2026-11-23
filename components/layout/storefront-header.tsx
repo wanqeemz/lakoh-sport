@@ -13,13 +13,9 @@ import { cn } from "@/lib/utils";
 
 const NAV = [
   { href: "/", label: "Home" },
-  { href: "/products", label: "Jerseys" },
+  { href: "/products", label: "Shop" },
   { href: "/jersey-designer", label: "Customize" },
   { href: "/facilities", label: "Facilities" },
-];
-const ACCOUNT_NAV = [
-  { href: "/bookings", label: "My Bookings" },
-  { href: "/orders", label: "My Orders" },
 ];
 
 export function StorefrontHeader() {
@@ -45,7 +41,7 @@ export function StorefrontHeader() {
     setIsLoggedIn(!!localStorage.getItem("customerToken"));
   }, []);
 
-  const links = isLoggedIn ? [...NAV, ...ACCOUNT_NAV] : NAV;
+  const links = NAV;
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
   return (
@@ -87,11 +83,16 @@ export function StorefrontHeader() {
             {isLoggedIn && (
               <Link
                 href="/profile"
-                aria-label="My Profile"
-                title="My Profile"
-                className="inline-flex size-9 items-center justify-center rounded-md text-ink-muted hover:bg-white/10 hover:text-ink-foreground"
+                aria-label="My Account"
+                title="My Account (orders, bookings, profile)"
+                aria-current={pathname.startsWith("/profile") ? "page" : undefined}
+                className={cn(
+                  "inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-ink-muted hover:bg-white/10 hover:text-ink-foreground",
+                  pathname.startsWith("/profile") && "bg-white/10 text-ink-foreground"
+                )}
               >
                 <UserRound className="size-5" />
+                <span className="hidden md:inline">My Account</span>
               </Link>
             )}
             <Button
@@ -127,7 +128,7 @@ export function StorefrontHeader() {
           aria-label="Mobile customer navigation"
           className="flex gap-1 overflow-x-auto whitespace-nowrap border-t border-white/10 px-3 py-2 text-sm font-medium lg:hidden"
         >
-          {[...links, ...(isLoggedIn ? [{ href: "/profile", label: "My Profile" }] : [])].map((link) => (
+          {links.map((link) => (
             <Link
               key={link.href}
               href={link.href}

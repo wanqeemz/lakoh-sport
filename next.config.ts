@@ -1,7 +1,15 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // My Orders and My Bookings live in the account area now. The query string is kept,
+  // so Billplz returns (/bookings?returned=1&bookingId=…) still verify the payment.
+  async redirects() {
+    return [
+      { source: "/orders", destination: "/profile/orders", permanent: false },
+      { source: "/bookings", destination: "/profile/bookings", permanent: false },
+      { source: "/shop", destination: "/products", permanent: false },
+    ];
+  },
   images: {
     remotePatterns: [
       {

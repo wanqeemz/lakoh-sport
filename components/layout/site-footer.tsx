@@ -4,7 +4,7 @@ const COLUMNS = [
   {
     title: "Explore",
     links: [
-      { href: "/products", label: "Shop Jerseys" },
+      { href: "/products", label: "Shop" },
       { href: "/jersey-designer", label: "Customize Your Kit" },
       { href: "/facilities", label: "Football Facilities" },
     ],
@@ -13,8 +13,9 @@ const COLUMNS = [
     title: "Your Account",
     links: [
       { href: "/login", label: "Sign In" },
-      { href: "/orders", label: "My Orders" },
-      { href: "/bookings", label: "My Bookings" },
+      { href: "/profile", label: "My Account" },
+      { href: "/profile/orders", label: "My Orders" },
+      { href: "/profile/bookings", label: "My Bookings" },
     ],
   },
 ];

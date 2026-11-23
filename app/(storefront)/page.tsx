@@ -108,7 +108,7 @@ export default function HomePage() {
                 Design your kit <ArrowUpRight className="size-4" />
               </Link>
               <Link href="/products" className={ghostLink}>
-                Shop jerseys
+                Visit the shop
               </Link>
             </div>
             <dl className="mt-12 grid max-w-md grid-cols-3 gap-4 border-t border-white/10 pt-6">
@@ -194,7 +194,7 @@ export default function HomePage() {
             <h2 className="text-display text-5xl font-extrabold sm:text-6xl">Find your match.</h2>
           </div>
           <Link href="/products" className="inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors hover:bg-ink hover:text-ink-foreground">
-            Shop the collection <ArrowUpRight className="size-4" />
+            Go to Shop <ArrowUpRight className="size-4" />
           </Link>
         </div>
         {error ? (
