@@ -766,9 +766,21 @@ router.patch(
         existingOrder.shippingStatus !== "SHIPPED" &&
         shippingStatus === "SHIPPED";
 
-      const updatedOrder = await prisma.order.update({
+      // A delivered order is finished: mark it COMPLETED too (and record it in
+      // the status history), so it can't be left "PENDING" or cancelled after delivery.
+      const completeOnDelivery =
+        shippingStatus === "DELIVERED" &&
+        existingOrder.status !== "COMPLETED" &&
+        existingOrder.status !== "CANCELLED";
+
+      const updatedOrder = await prisma.$transaction(async (tx) => {
+        if (completeOnDelivery) {
+          await tx.orderStatusHistory.create({ data: { orderId, status: "COMPLETED" } });
+        }
+        return tx.order.update({
         where: { id: orderId },
         data: {
+          ...(completeOnDelivery ? { status: "COMPLETED" as const } : {}),
           shippingStatus,
           courierName:
             shippingStatus === "NOT_SHIPPED" ? null : courierName ?? null,
@@ -793,6 +805,7 @@ router.patch(
             },
           },
         },
+      });
       });
 
       if (shouldNotifyShipped) {
