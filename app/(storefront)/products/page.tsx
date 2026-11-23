@@ -1,66 +1,63 @@
 import Link from "next/link";
+import { ArrowUpRight, Shirt, Sparkles } from "lucide-react";
 import { getProducts } from "@/lib/api/products";
-import { Button } from "@/components/ui/button";
 
 export default async function ProductsPage() {
   const result = await getProducts();
   const products = result.data;
 
   return (
-    <div className="min-h-screen bg-background">
-
-      <main className="mx-auto max-w-7xl px-6 py-10">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold">
-            Jerseys
-          </h1>
-
-          <p className="mt-2 text-muted-foreground">
-            Explore our latest sports jerseys.
+    <main className="mx-auto w-full max-w-7xl space-y-10 px-6 py-10">
+      <section className="bg-stadium flex flex-col justify-between gap-6 rounded-2xl p-6 sm:flex-row sm:items-end sm:p-10">
+        <div>
+          <p className="mb-3 flex items-center gap-2 text-sm font-semibold uppercase tracking-[.18em] text-brand">
+            <Shirt className="size-5" /> The collection
           </p>
+          <h1 className="text-display text-5xl font-extrabold sm:text-6xl">Jerseys</h1>
+          <p className="mt-4 max-w-xl text-ink-muted">Explore our latest sports jerseys, or design one that is all yours.</p>
         </div>
+        <Link
+          href="/jersey-designer"
+          className="inline-flex h-11 w-fit shrink-0 items-center gap-2 rounded-lg bg-brand px-5 text-sm font-semibold text-brand-foreground transition-colors hover:bg-brand/85"
+        >
+          <Sparkles className="size-4" /> Design your own
+        </Link>
+      </section>
 
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {products.map((product: any) => (
-            <div
-              key={product.id}
-              className="overflow-hidden rounded-lg border bg-background"
-            >
-              <div className="aspect-square bg-muted">
-                {product.image ? (
-                  <img
-                    src={`${process.env.NEXT_PUBLIC_API_URL}${product.image}`}
-                    alt={product.name}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-                    No image
-                  </div>
-                )}
-              </div>
-
-              <div className="p-4">
-                <h2 className="font-semibold">
-                  {product.name}
-                </h2>
-
-                <p className="mt-2 font-bold">
-                  RM {Number(product.price).toFixed(2)}
-                </p>
-
-                <Button
-                  className="mt-4 w-full"
-                >
-                  <Link href={`/products/${product.id}`}>
-                    View Product
-                  </Link>
-                </Button>
-              </div>
+      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+        {products.map((product: any) => (
+          <Link
+            key={product.id}
+            href={`/products/${product.id}`}
+            className="group overflow-hidden rounded-xl border bg-card transition-all hover:-translate-y-1 hover:border-brand-strong/40 hover:shadow-xl hover:shadow-ink/10"
+          >
+            <div className="relative aspect-square bg-white">
+              {product.image ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={`${process.env.NEXT_PUBLIC_API_URL}${product.image}`}
+                  alt={product.name}
+                  className="h-full w-full object-contain p-3 transition-transform duration-500 group-hover:scale-105"
+                />
+              ) : (
+                <div className="flex h-full items-center justify-center text-sm text-muted-foreground">No image</div>
+              )}
+              <span className="absolute bottom-3 right-3 flex size-9 items-center justify-center rounded-full bg-ink text-ink-foreground transition-colors group-hover:bg-brand group-hover:text-brand-foreground">
+                <ArrowUpRight className="size-4" />
+              </span>
             </div>
-          ))}
-        </div>
-      </main>
-    </div>
+
+            <div className="flex items-end justify-between gap-3 border-t p-4">
+              <div className="min-w-0">
+                <h2 className="truncate font-heading text-xl font-bold uppercase">{product.name}</h2>
+                <p className="text-xs text-muted-foreground">Teamwear / Jersey</p>
+              </div>
+              <p className="shrink-0 font-bold">RM {Number(product.price).toFixed(2)}</p>
+            </div>
+          </Link>
+        ))}
+      </div>
+    </main>
   );
 }

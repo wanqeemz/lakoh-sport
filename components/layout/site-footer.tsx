@@ -1,0 +1,62 @@
+import Link from "next/link";
+
+const COLUMNS = [
+  {
+    title: "Explore",
+    links: [
+      { href: "/products", label: "Shop Jerseys" },
+      { href: "/jersey-designer", label: "Customize Your Kit" },
+      { href: "/facilities", label: "Football Facilities" },
+    ],
+  },
+  {
+    title: "Your Account",
+    links: [
+      { href: "/login", label: "Sign In" },
+      { href: "/orders", label: "My Orders" },
+      { href: "/bookings", label: "My Bookings" },
+    ],
+  },
+];
+
+export function SiteFooter() {
+  return (
+    <footer className="mt-auto bg-ink text-ink-foreground">
+      <div className="mx-auto max-w-7xl px-6 pb-7 pt-14 lg:px-8">
+        <div className="grid gap-10 pb-12 sm:grid-cols-[2fr_1fr_1fr]">
+          <div>
+            <Link href="/" className="font-heading text-3xl font-extrabold uppercase tracking-tight">
+              Lakoh <span className="text-brand">Sport</span>
+            </Link>
+            <p className="mt-4 max-w-xs text-sm leading-6 text-ink-muted">
+              For the players. For the teams.
+              <br />
+              For the love of the game.
+            </p>
+          </div>
+          {COLUMNS.map((column) => (
+            <div key={column.title}>
+              <h3 className="text-[11px] font-semibold uppercase tracking-[.18em] text-brand">{column.title}</h3>
+              <div className="mt-5 flex flex-col items-start gap-3 text-sm text-ink-muted">
+                {column.links.map((link) => (
+                  <Link key={link.href} className="transition-colors hover:text-ink-foreground" href={link.href}>
+                    {link.label}
+                  </Link>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="flex flex-wrap justify-between gap-3 border-t border-white/10 pt-6 text-[11px] uppercase tracking-wider text-ink-muted">
+          <p>Lakoh Sport · Your game. Your identity.</p>
+          <span className="flex gap-4">
+            <Link className="hover:text-ink-foreground" href="/credits">
+              Credits
+            </Link>
+            <span>Malaysia / MYR</span>
+          </span>
+        </div>
+      </div>
+    </footer>
+  );
+}

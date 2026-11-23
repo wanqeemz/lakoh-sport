@@ -1,3 +1,4 @@
+import { SiteFooter } from "@/components/layout/site-footer";
 import { StorefrontHeader } from "@/components/layout/storefront-header";
 
 export default function StorefrontLayout({
@@ -8,7 +9,8 @@ export default function StorefrontLayout({
   return (
     <>
       <StorefrontHeader />
-      {children}
+      <div className="flex flex-1 flex-col">{children}</div>
+      <SiteFooter />
     </>
   );
 }

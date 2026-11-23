@@ -2,154 +2,148 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
-import { ShoppingCart, LogOut, UserRound } from "lucide-react";
+import { LogOut, ShoppingCart, Sparkles, UserRound } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { CartSheet } from "@/components/cart/cart-sheet";
 import { useCartStore } from "@/lib/store/cart-store";
+import { cn } from "@/lib/utils";
+
+const NAV = [
+  { href: "/", label: "Home" },
+  { href: "/products", label: "Jerseys" },
+  { href: "/jersey-designer", label: "Customize" },
+  { href: "/facilities", label: "Facilities" },
+];
+const ACCOUNT_NAV = [
+  { href: "/bookings", label: "My Bookings" },
+  { href: "/orders", label: "My Orders" },
+];
 
 export function StorefrontHeader() {
+  const pathname = usePathname();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
 
-  const cartItems = useCartStore(
-    (state) => state.items
-  );
-
+  const cartItems = useCartStore((state) => state.items);
   const cartCount = cartItems.reduce(
-    (total, item) =>
-      total + (item.type === "CUSTOM_JERSEY" ? item.players.length : item.quantity),
+    (total, item) => total + (item.type === "CUSTOM_JERSEY" ? item.players.length : item.quantity),
     0
   );
 
   const handleLogout = () => {
     localStorage.removeItem("customerToken");
     localStorage.removeItem("customer");
-
     setIsLoggedIn(false);
     window.location.href = "/";
   };
 
   useEffect(() => {
-    const token = localStorage.getItem(
-      "customerToken"
-    );
-
-    setIsLoggedIn(!!token);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- login state lives in localStorage
+    setIsLoggedIn(!!localStorage.getItem("customerToken"));
   }, []);
+
+  const links = isLoggedIn ? [...NAV, ...ACCOUNT_NAV] : NAV;
+  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
   return (
     <>
-      <header className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 lg:px-8">
-          {/* Logo */}
-          <Link
-            href="/"
-            className="text-xl font-bold tracking-tight"
-          >
-            LAKOH SPORT
+      <header className="sticky top-0 z-50 border-b border-white/10 bg-ink/95 text-ink-foreground backdrop-blur supports-[backdrop-filter]:bg-ink/85">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 lg:px-8">
+          <Link href="/" className="flex items-center gap-2" aria-label="Lakoh Sport home">
+            <span className="flex size-8 items-center justify-center rounded-md bg-brand font-heading text-lg font-extrabold text-brand-foreground">
+              LS
+            </span>
+            <span className="font-heading text-2xl font-extrabold uppercase tracking-tight">
+              Lakoh<span className="text-brand"> Sport</span>
+            </span>
           </Link>
 
-          {/* Navigation */}
-          <nav className="hidden items-center gap-4 xl:gap-6 lg:flex">
-            <Link
-              href="/"
-              className="text-sm font-medium hover:text-primary"
-            >
-              Home
-            </Link>
-
-            <Link
-              href="/products"
-              className="text-sm font-medium hover:text-primary"
-            >
-              Jerseys
-            </Link>
-
-            <Link
-              href="/jersey-designer"
-              className="text-sm font-medium hover:text-primary"
-            >
-              Customize Jersey
-            </Link>
-
-            <Link
-              href="/facilities"
-              className="text-sm font-medium hover:text-primary"
-            >
-              Facilities
-            </Link>
-
-            {isLoggedIn && <Link href="/bookings" className="text-sm font-medium hover:text-primary">My Bookings</Link>}
-
-            {/* <Link
-              href="/promotions"
-              className="text-sm font-medium hover:text-primary"
-            >
-              Promotions
-            </Link> */}
-
-            {isLoggedIn && (
+          <nav className="hidden items-center gap-1 lg:flex">
+            {links.map((link) => (
               <Link
-                href="/orders"
-                className="text-sm font-medium hover:text-primary"
+                key={link.href}
+                href={link.href}
+                aria-current={isActive(link.href) ? "page" : undefined}
+                className={cn(
+                  "rounded-md px-3 py-2 text-sm font-medium text-ink-muted transition-colors hover:text-ink-foreground",
+                  isActive(link.href) && "bg-white/10 text-ink-foreground"
+                )}
               >
-                My Orders
+                {link.label}
               </Link>
-            )}
-
+            ))}
           </nav>
 
-          {/* Actions */}
-          <div className="flex items-center gap-2">
-            {isLoggedIn && <Link href="/profile" aria-label="My Profile" title="My Profile" className="inline-flex size-8 items-center justify-center rounded-md hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2"><UserRound className="size-5" /></Link>}
+          <div className="flex items-center gap-1.5">
+            <Link
+              href="/jersey-designer"
+              className="hidden h-9 items-center gap-2 rounded-lg bg-brand px-3.5 text-sm font-semibold text-brand-foreground transition-colors hover:bg-brand/85 sm:inline-flex"
+            >
+              <Sparkles className="size-4" /> Design your kit
+            </Link>
+            {isLoggedIn && (
+              <Link
+                href="/profile"
+                aria-label="My Profile"
+                title="My Profile"
+                className="inline-flex size-9 items-center justify-center rounded-md text-ink-muted hover:bg-white/10 hover:text-ink-foreground"
+              >
+                <UserRound className="size-5" />
+              </Link>
+            )}
             <Button
               variant="ghost"
-              size="icon"
-              className="relative"
+              size="icon-lg"
+              className="relative text-ink-muted hover:bg-white/10 hover:text-ink-foreground"
               onClick={() => setCartOpen(true)}
               aria-label="Shopping cart"
             >
-              <ShoppingCart className="h-5 w-5" />
-
+              <ShoppingCart className="size-5" />
               {cartCount > 0 && (
-                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs text-primary-foreground">
+                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1 text-xs font-bold text-brand-foreground">
                   {cartCount}
                 </span>
               )}
             </Button>
-
-            
-          {isLoggedIn ? (
-          <Button
-            variant="ghost"
-            onClick={handleLogout}
-          >
-            <LogOut className="mr-2 h-4 w-4" />
-            Logout
-          </Button>
-        ) : (
-          <Button variant="ghost">
-            <Link href="/login">Login</Link>
-          </Button>
-        )}
-
+            {isLoggedIn ? (
+              <Button variant="ghost" className="text-ink-muted hover:bg-white/10 hover:text-ink-foreground" onClick={handleLogout}>
+                <LogOut className="size-4" />
+                <span className="hidden sm:inline">Logout</span>
+              </Button>
+            ) : (
+              <Link
+                href="/login"
+                className="inline-flex h-9 items-center rounded-lg border border-white/20 px-3 text-sm font-medium hover:bg-white/10"
+              >
+                Login
+              </Link>
+            )}
           </div>
         </div>
-        <nav aria-label="Mobile customer navigation" className="flex gap-5 overflow-x-auto whitespace-nowrap border-t px-4 py-3 text-sm font-medium lg:hidden">
-          <Link href="/">Home</Link>
-          <Link href="/products">Jerseys</Link>
-          <Link href="/jersey-designer">Customize Jersey</Link>
-          <Link href="/facilities">Facilities</Link>
-          {isLoggedIn && <><Link href="/profile">My Profile</Link><Link href="/bookings">My Bookings</Link><Link href="/orders">My Orders</Link></>}
+        <nav
+          aria-label="Mobile customer navigation"
+          className="flex gap-1 overflow-x-auto whitespace-nowrap border-t border-white/10 px-3 py-2 text-sm font-medium lg:hidden"
+        >
+          {[...links, ...(isLoggedIn ? [{ href: "/profile", label: "My Profile" }] : [])].map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              aria-current={isActive(link.href) ? "page" : undefined}
+              className={cn(
+                "rounded-md px-3 py-1.5 text-ink-muted",
+                isActive(link.href) && "bg-brand text-brand-foreground"
+              )}
+            >
+              {link.label}
+            </Link>
+          ))}
         </nav>
       </header>
 
-      <CartSheet
-        open={cartOpen}
-        onOpenChange={setCartOpen}
-      />
+      <CartSheet open={cartOpen} onOpenChange={setCartOpen} />
     </>
   );
 }

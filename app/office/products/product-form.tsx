@@ -63,7 +63,7 @@ export function ProductForm() {
 
       <button
         type="submit"
-        className="rounded-md bg-black px-4 py-2 text-white"
+        className="rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground hover:bg-primary/85"
       >
         Add Product
       </button>
@@ -311,7 +311,7 @@ export function ProductForm({ product,onSuccess, }: ProductFormProps) {
 
       <button
         type="submit"
-        className="rounded-md bg-black px-4 py-2 text-white disabled:cursor-not-allowed disabled:opacity-50"
+        className="rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground hover:bg-primary/85 disabled:cursor-not-allowed disabled:opacity-50"
         disabled={isSubmitting}
       >
         {isSubmitting

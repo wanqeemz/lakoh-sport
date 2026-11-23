@@ -193,6 +193,8 @@ export function CartSheet({
             </div>
 
             <Button
+              variant="brand"
+              size="lg"
               className="mt-4 w-full"
             >
               <Link

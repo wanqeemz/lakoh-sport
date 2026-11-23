@@ -98,7 +98,7 @@ export default function CartPage() {
                 </span>
               </div>
 
-              <Button className="mt-6 w-full">
+              <Button variant="brand" size="lg" className="mt-6 w-full">
                 Proceed to Checkout
               </Button>
             </div>

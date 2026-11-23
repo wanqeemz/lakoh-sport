@@ -312,13 +312,10 @@ function DesignerWorkspace({
   const showPart = (piece: JerseyPiece) => setView((current) => ({ piece, nonce: current.nonce + 1 }));
 
   // Keep unsaved work on a new jersey (not on first open, so visitors don't leave drafts).
-  const draftReady = useRef(false);
+  const opened = useRef({ design, players });
   useEffect(() => {
     if (mode.kind !== "new") return;
-    if (!draftReady.current) {
-      draftReady.current = true;
-      return;
-    }
+    if (design === opened.current.design && players === opened.current.players) return;
     const timer = window.setTimeout(
       () => writeDraft(design, players.map(({ name, number, size }) => ({ name, number, size }))),
       600
@@ -742,12 +739,12 @@ function DesignerWorkspace({
   // --- Render -------------------------------------------------------------------
   return (
     <main className="mx-auto max-w-[1400px] space-y-6 px-4 py-10 lg:px-8">
-      <div className="space-y-2">
-        <p className="text-sm font-medium uppercase tracking-[0.2em] text-muted-foreground">Lakoh Sport Custom Lab</p>
-        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+      <div className="bg-stadium space-y-3 rounded-2xl p-6 sm:p-10">
+        <p className="text-sm font-semibold uppercase tracking-[0.2em] text-brand">Lakoh Sport Custom Lab</p>
+        <h1 className="text-display text-5xl font-extrabold sm:text-6xl">
           {mode.kind === "new" ? "Design Your Jersey" : "Edit Your Jersey"}
         </h1>
-        <p className="max-w-3xl text-muted-foreground">
+        <p className="max-w-3xl text-ink-muted">
           Design each part of the jersey on the template: upload your artwork, logos and sponsors, drag them into place,
           and pick colours for the collar, cuffs and waist. The 3D view shows the result.
         </p>
@@ -798,7 +795,7 @@ function DesignerWorkspace({
             <span className="font-medium">Log in to upload your design.</span>{" "}
             <span className="text-muted-foreground">You can still try colours and lettering.</span>
           </p>
-          <Button onClick={goToLogin}>Log in to start designing</Button>
+          <Button variant="brand" size="lg" onClick={goToLogin}>Log in to start designing</Button>
         </div>
       )}
 
@@ -1334,7 +1331,7 @@ function DesignerWorkspace({
             </p>
           )}
         </div>
-        <Button type="button" size="lg" className="w-full" onClick={handleSave} disabled={adding || uploading}>
+        <Button type="button" variant="brand" size="lg" className="h-11 w-full text-base" onClick={handleSave} disabled={adding || uploading}>
           {adding ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" /> Saving your design...

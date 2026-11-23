@@ -157,19 +157,19 @@ useEffect(() => {
         </div>
       </div> */}
 
-      <div className="flex h-12 items-center gap-2 px-4">
+      <div className="flex h-16 items-center gap-2 border-b border-sidebar-border px-4">
         {/* Logo */}
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-          <Shirt className="size-5" />
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary font-heading text-base font-extrabold text-sidebar-primary-foreground">
+          LS
         </div>
 
         {/* Brand */}
         <div className="min-w-0 group-data-[collapsible=icon]:hidden">
-          <h1 className="truncate text-sm font-semibold">
-            Lakoh Sport
+          <h1 className="truncate font-heading text-lg font-extrabold uppercase leading-tight">
+            Lakoh <span className="text-sidebar-primary">Sport</span>
           </h1>
 
-          <p className="truncate text-xs text-muted-foreground">
+          <p className="truncate text-xs text-sidebar-foreground/60">
             Management System
           </p>
         </div>
@@ -194,13 +194,13 @@ useEffect(() => {
         item.roles.some((role) => role === adminRole)
     )
     .map((item) => {
-                const isActive = pathname === item.url;
+                const isActive = pathname === item.url || pathname.startsWith(`${item.url}/`);
 
                 return (
                   <SidebarMenuItem key={item.title}>
                     <SidebarMenuButton
                       isActive={isActive}
-                      className="h-10 px-3"
+                      className="h-10 px-3 data-active:bg-sidebar-primary data-active:font-semibold data-active:text-sidebar-primary-foreground"
                     >
                       <Link
                         href={item.url}

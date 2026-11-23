@@ -407,6 +407,7 @@ export default function CheckoutPage() {
                 <Button
                 disabled={isSubmitting}
                 type="submit"
+                variant="brand"
                 className="mt-6 w-full"
                 size="lg"
                 >

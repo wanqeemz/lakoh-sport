@@ -144,7 +144,9 @@ export function ProductPurchase({
       {/* Add to Cart */}
       <Button
         type="button"
-        className="w-full md:w-fit"
+        variant="brand"
+        size="lg"
+        className="w-full px-6 md:w-fit"
         disabled={!selectedVariant}
         onClick={() => {
             if (!selectedVariant) return;
