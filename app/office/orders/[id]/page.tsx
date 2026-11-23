@@ -230,9 +230,15 @@ export default function OrderDetailPage() {
             );
 
             setSelectedShippingStatus(result.data.shippingStatus);
+            setSelectedStatus(result.data.status);
             setCourierName(result.data.courierName ?? "");
             setTrackingNumber(result.data.trackingNumber ?? "");
-            setNotice("Shipping information updated successfully.");
+            // Marking an order delivered also completes it (done by the server).
+            setNotice(
+              result.data.status === "COMPLETED" && order.status !== "COMPLETED"
+                ? "Marked as delivered. The order is now Completed."
+                : "Shipping information updated successfully."
+            );
         } catch (err) {
             setError(
             err instanceof Error
