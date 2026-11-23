@@ -116,10 +116,14 @@ model Order {
   payments      Payment[]
 
 
+  shippingName      String?
+  shippingPhone     String?
   shippingAddress   String? @db.Text
   shippingPostcode  String?
   shippingCity      String?
   shippingState     String?
+  // Customer note for the order (delivery instructions, needed-by date, ...).
+  orderNotes        String? @db.Text
 
   @@index([customerId])
   @@index([shippingStatus])

@@ -178,10 +178,21 @@ const customJerseyOrderItemSchema = z.object({
 export const editCustomJerseySchema = z.object(customJerseyDesignShape).strict();
 
 const shippingAddressSchema = z.object({
+  // Who receives the parcel (the courier calls this number).
+  name: z.string().trim().min(2, "Recipient name is required").max(100),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^\+?[0-9][0-9 -]*$/, "Phone number can only contain digits, spaces, - and +")
+    .refine((value) => {
+      const digits = value.replace(/\D/g, "").length;
+      return digits >= 9 && digits <= 13;
+    }, "Enter a valid phone number"),
   address: z.string().trim().min(5).max(500),
   postcode: z.string().trim().min(4).max(10),
   city: z.string().trim().min(2).max(100),
   state: z.string().trim().min(2).max(100),
+  notes: z.string().trim().max(500, "Notes must not exceed 500 characters").optional(),
 });
 
 export const createOrderSchema = z.object({

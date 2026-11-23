@@ -69,6 +69,9 @@ router.post(
       const items = req.body.items as OrderRequestItem[];
 
       const shipping = req.body.shipping as {
+        name: string;
+        phone: string;
+        notes?: string;
         address: string;
         postcode: string;
         city: string;
@@ -170,6 +173,9 @@ router.post(
             total,
 
             // Shipping address
+            shippingName: shipping.name,
+            shippingPhone: shipping.phone,
+            orderNotes: shipping.notes || null,
             shippingAddress: shipping.address,
             shippingPostcode: shipping.postcode,
             shippingCity: shipping.city,
