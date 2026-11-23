@@ -170,6 +170,13 @@
     background-size: auto, auto, 48px 48px, 48px 48px;
     color: var(--ink-foreground);
   }
+  /* Horizontal tab rows that scroll on phones without a visible scrollbar. */
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
   .text-display {
     font-family: var(--font-heading);
     text-transform: uppercase;

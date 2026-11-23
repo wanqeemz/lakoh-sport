@@ -126,7 +126,7 @@ export function AccountShell({ children }: { children: ReactNode }) {
           </nav>
 
           {/* Mobile menu */}
-          <nav aria-label="My account" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:hidden">
+          <nav aria-label="My account" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:hidden">
             {ALL_LINKS.map((link) => (
               <Link
                 key={link.href}

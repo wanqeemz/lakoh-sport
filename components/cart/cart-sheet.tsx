@@ -13,6 +13,7 @@ import {
 import { useCartStore } from "@/lib/store/cart-store";
 import { assetUrl, cartLine, cartSubtotal, summarizeSizes } from "@/lib/custom-jersey";
 import { designStyle, imageCount, styleLabel } from "@/lib/jersey-design";
+import { sizeLabel } from "@/lib/api/products";
 import { Minus, Pencil, Plus, Trash2 } from "lucide-react";
 
 type CartSheetProps = {
@@ -130,7 +131,7 @@ export function CartSheet({
                       <p className="font-medium">{item.name}</p>
 
                       <p className="text-sm text-muted-foreground">
-                        Size: {item.size}
+                        Size: {sizeLabel(item.size)}
                       </p>
 
                       <p className="mt-1 text-sm font-semibold">

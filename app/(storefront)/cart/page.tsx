@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import { useCartStore } from "@/lib/store/cart-store";
+import { sizeLabel } from "@/lib/api/products";
 import { assetUrl, cartLine, cartSubtotal, summarizeSizes } from "@/lib/custom-jersey";
 
 export default function CartPage() {
@@ -61,7 +62,7 @@ export default function CartPage() {
                     <p className="mt-1 text-sm text-muted-foreground">
                       {item.type === "CUSTOM_JERSEY"
                         ? `${item.players.length} players · ${summarizeSizes(item.players.map((player) => player.size))}`
-                        : `Size: ${item.size}`}
+                        : `Size: ${sizeLabel(item.size)}`}
                     </p>
 
                     <p className="mt-2 font-medium">

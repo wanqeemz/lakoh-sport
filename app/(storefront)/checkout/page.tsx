@@ -14,6 +14,7 @@ import { createOrder, OrderApiError } from "@/lib/api/orders";
 import { useRouter } from "next/navigation";
 import { toast } from "@/components/ui/toast"
 
+import { sizeLabel } from "@/lib/api/products";
 import {
   checkoutSchema,
   type CheckoutFormData,
@@ -353,7 +354,7 @@ export default function CheckoutPage() {
                           </div>
                         ) : (
                           <p className="mt-1 text-sm text-muted-foreground">
-                            Size: {item.size}
+                            Size: {sizeLabel(item.size)}
                           </p>
                         )}
 

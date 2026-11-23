@@ -1,7 +1,7 @@
 export type ProductVariant = {
   id: number;
   productId: number;
-  size: "XS" | "S" | "M" | "L" | "XL" | "XXL";
+  size: "XS" | "S" | "M" | "L" | "XL" | "XXL" | "FREE";
   stock: number;
   createdAt: string;
   updatedAt: string;
@@ -10,6 +10,8 @@ export type ProductVariant = {
 export type Product = {
   id: number;
   name: string;
+  category: "JERSEY" | "PANTS" | "SOCKS" | "ACCESSORY";
+  description: string | null;
   price: string;
   image: string | null;
   createdAt: string;
@@ -52,6 +54,9 @@ export type UploadProductImageResponse = {
 
 export type ProductInput = {
   name: string;
+  category: Product["category"];
+  description?: string | null;
   price: number;
   image?: string;
+  variants: { size: ProductVariant["size"]; stock: number }[];
 };

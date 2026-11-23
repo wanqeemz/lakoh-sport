@@ -7,7 +7,9 @@ export type JerseySize =
   | "M"
   | "L"
   | "XL"
-  | "XXL";
+  | "XXL"
+  // One size (socks, accessories). Shop products only.
+  | "FREE";
 
 // Existing normal product
 export type ProductCartItem = {

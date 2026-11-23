@@ -4,11 +4,12 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useCartStore } from "@/lib/store/cart-store";
 import { toast } from "@/components/ui/toast"
+import { sizeLabel, type ProductSize } from "@/lib/api/products";
 
 type ProductVariant = {
   id: number;
   productId: number;
-  size: "XS" | "S" | "M" | "L" | "XL" | "XXL";
+  size: ProductSize;
   stock: number;
 };
 
@@ -69,6 +70,9 @@ export function ProductPurchase({
         <p className="mb-3 text-sm font-medium">
           Size
         </p>
+        {!availableVariants.length && (
+          <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">Sold out in every size.</p>
+        )}
 
         <div className="flex flex-wrap gap-2">
           {variants.map((variant) => {
@@ -80,6 +84,8 @@ export function ProductPurchase({
               <Button
                 key={variant.id}
                 type="button"
+                size="lg"
+                className="min-w-12 px-4"
                 variant={
                   isSelected
                     ? "default"
@@ -91,7 +97,7 @@ export function ProductPurchase({
                   setQuantity(1);
                 }}
               >
-                {variant.size}
+                {sizeLabel(variant.size)}
               </Button>
             );
           })}
@@ -163,7 +169,7 @@ export function ProductPurchase({
 
             toast.add({
                 title: "Added to cart",
-                description: `${name} - Size ${selectedVariant.size} × ${quantity}`,
+                description: `${name} - Size ${sizeLabel(selectedVariant.size)} × ${quantity}`,
                 type: "success",
             });
 

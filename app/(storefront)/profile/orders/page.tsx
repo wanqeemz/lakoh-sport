@@ -165,7 +165,7 @@ function OrdersView() {
     <div className="space-y-4">
       {/* Tabs */}
       <div className="overflow-hidden rounded-2xl border bg-card shadow-sm">
-        <nav aria-label="Order status" className="flex overflow-x-auto">
+        <nav aria-label="Order status" className="no-scrollbar flex overflow-x-auto">
           {ORDER_TABS.map((item) => {
             const active = item.key === tab;
             return (

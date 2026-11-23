@@ -1,14 +1,12 @@
 import { z } from "zod";
 
+import { PRODUCT_CATEGORIES, PRODUCT_SIZES } from "@/lib/api/products";
+
 const productVariantSchema = z.object({
-  size: z.enum([
-    "XS",
-    "S",
-    "M",
-    "L",
-    "XL",
-    "XXL",
-  ]),
+  size: z.enum(PRODUCT_SIZES),
+
+  // Only sizes that are ticked are sent.
+  offered: z.boolean(),
 
   stock: z
     .number({
@@ -21,8 +19,13 @@ const productVariantSchema = z.object({
 export const productSchema = z.object({
   name: z
     .string()
+    .trim()
     .min(3, "Product name must be at least 3 characters")
     .max(100, "Product name must not exceed 100 characters"),
+
+  category: z.enum(PRODUCT_CATEGORIES),
+
+  description: z.string().trim().max(2000, "Description must not exceed 2000 characters"),
 
   price: z
     .number({
@@ -32,7 +35,7 @@ export const productSchema = z.object({
 
   variants: z
     .array(productVariantSchema)
-    .min(1, "At least one product size is required"),
+    .refine((variants) => variants.some((variant) => variant.offered), "Tick at least one size"),
 });
 
 export type ProductFormData = z.infer<typeof productSchema>;

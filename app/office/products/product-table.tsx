@@ -5,6 +5,7 @@ import { ProductDeleteDialog } from "./product-delete-dialog";
 import { API_URL } from "@/lib/config";
 import type { Product } from "@/lib/types/product";
 
+import { CATEGORY_LABEL_ONE, sizeLabel } from "@/lib/api/products";
 import {
   Table,
   TableBody,
@@ -28,6 +29,8 @@ export function ProductTable({
           <TableHead>Image</TableHead>
           <TableHead>ID</TableHead>
           <TableHead>Product Name</TableHead>
+          <TableHead>Category</TableHead>
+          <TableHead>Stock</TableHead>
           <TableHead>Price</TableHead>
           <TableHead className="text-right">Action</TableHead>
         </TableRow>
@@ -37,7 +40,7 @@ export function ProductTable({
         {products.length === 0 ? (
           <TableRow>
             <TableCell
-              colSpan={5}
+              colSpan={7}
               className="h-24 text-center"
             >
               No products found.
@@ -66,6 +69,22 @@ export function ProductTable({
 
               <TableCell className="min-w-[180px] font-medium">
                 {product.name}
+              </TableCell>
+
+              <TableCell>
+                <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">
+                  {CATEGORY_LABEL_ONE[product.category] ?? product.category}
+                </span>
+              </TableCell>
+
+              <TableCell className="whitespace-nowrap text-sm">
+                {(() => {
+                  const stock = product.variants.reduce((sum, variant) => sum + variant.stock, 0);
+                  return stock ? stock : <span className="font-medium text-red-600">Sold out</span>;
+                })()}
+                <span className="block text-xs text-muted-foreground">
+                  {product.variants.map((variant) => sizeLabel(variant.size)).join(", ")}
+                </span>
               </TableCell>
 
               <TableCell className="whitespace-nowrap font-medium">
