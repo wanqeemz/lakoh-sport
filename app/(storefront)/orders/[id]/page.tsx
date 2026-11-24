@@ -16,6 +16,8 @@ import { Badge } from "@/components/ui/badge";
 
 import { OrderCancelDialog } from "@/components/orders/order-cancel-dialog";
 import { OrderStatusTimeline } from "@/components/orders/order-status-timeline";
+import { CustomJerseyProgress } from "@/components/orders/custom-jersey-progress";
+import { PRODUCTION_LOCKED } from "@/lib/production";
 import { DeliveryDetails } from "@/components/orders/delivery-details";
 import { CustomJerseyDetails, isCustomDesignItem } from "@/components/orders/custom-jersey-details";
 
@@ -158,6 +160,12 @@ export default function OrderDetailsPage() {
 
     
 
+  const customItem = order.items.find((item) => isCustomDesignItem(item));
+  const designEditable =
+    (order.status === "PENDING" || order.status === "CONFIRMED") &&
+    order.paymentStatus !== "REFUNDED" &&
+    !(order.productionStage && PRODUCTION_LOCKED.includes(order.productionStage));
+
   return (
     <main className="min-h-screen bg-muted/30">
         <div className="mx-auto max-w-5xl px-4 py-10 lg:px-8">
@@ -209,13 +217,17 @@ export default function OrderDetailsPage() {
 
         <div className="rounded-2xl border bg-background p-6 shadow-sm">
   <h2 className="mb-6 text-lg font-semibold">
-    Order Progress
+    {customItem && order.status !== "CANCELLED" ? "Custom Jersey Progress" : "Order Progress"}
   </h2>
-  
-  <OrderStatusTimeline
-    status={order.status}
-    statusHistory={order.statusHistory ?? []}
-  />
+
+  {customItem && order.status !== "CANCELLED" ? (
+    <CustomJerseyProgress order={order} editHref={designEditable ? `/jersey-designer?order=${order.id}&item=${customItem.id}` : null} />
+  ) : (
+    <OrderStatusTimeline
+      status={order.status}
+      statusHistory={order.statusHistory ?? []}
+    />
+  )}
 </div>  
 
 {/* Delivery address */}
@@ -376,9 +388,7 @@ export default function OrderDetailsPage() {
 
                 {isCustomDesignItem(item) && <CustomJerseyDetails item={item} />}
 
-                {isCustomDesignItem(item) &&
-                  (order.status === "PENDING" || order.status === "CONFIRMED") &&
-                  order.paymentStatus !== "REFUNDED" && (
+                {isCustomDesignItem(item) && designEditable && (
                     <div className="mt-3 rounded-lg border bg-muted/30 p-3 text-sm">
                       <Link
                         href={`/jersey-designer?order=${order.id}&item=${item.id}`}

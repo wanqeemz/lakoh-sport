@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { CalendarDays, KeyRound, LogOut, Package, Pencil, Star, UserRound } from "lucide-react";
+import { Bell, CalendarDays, KeyRound, LogOut, Package, Pencil, Star, UserRound } from "lucide-react";
 
 import { assetUrl } from "@/lib/custom-jersey";
 import { cn } from "@/lib/utils";
@@ -96,6 +96,7 @@ const GROUPS = [
     links: [
       { href: "/profile", label: "Profile", icon: UserRound },
       { href: "/profile/password", label: "Change Password", icon: KeyRound },
+      { href: "/profile/notifications", label: "Notifications", icon: Bell },
       { href: "/profile/review", label: "My Review", icon: Star },
     ],
   },

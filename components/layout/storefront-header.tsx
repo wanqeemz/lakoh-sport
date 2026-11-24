@@ -13,6 +13,7 @@ import { CartSheet } from "@/components/cart/cart-sheet";
 import { useCartStore } from "@/lib/store/cart-store";
 import { BrandLogo } from "@/components/layout/brand-logo";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { NotificationBell } from "@/components/notifications/notification-bell";
 import { signOutCustomer } from "@/lib/customer-session";
 import { cn } from "@/lib/utils";
 
@@ -106,6 +107,14 @@ export function StorefrontHeader() {
                 />
                 <span className="hidden max-w-[9rem] truncate md:inline">{customer.name?.trim().split(/\s+/)[0] || "My Account"}</span>
               </Link>
+            )}
+            {isLoggedIn && (
+              <NotificationBell
+                key={customer.email ?? "customer"}
+                audience="customer"
+                allHref="/profile/notifications"
+                className="text-ink-muted hover:bg-white/10 hover:text-ink-foreground [&>span]:ring-ink"
+              />
             )}
             <ThemeToggle className="text-ink-muted hover:bg-white/10 hover:text-ink-foreground" />
             <Button

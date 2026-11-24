@@ -1,6 +1,7 @@
 import type { CustomJerseyDesign, OrderItemPlayer } from "@/lib/types/order";
 
 import { API_URL } from "@/lib/config";
+import type { ProductionStage, StageHistory } from "@/lib/production";
 
 export type OrderStatus =
   | "PENDING"
@@ -97,6 +98,10 @@ export interface AdminOrder {
   shippingPostcode?: string | null;
   shippingCity?: string | null;
   shippingState?: string | null;
+  productionStage?: ProductionStage | null;
+  productionNote?: string | null;
+  stageHistory?: StageHistory[];
+  statusHistory?: { id: number; status: OrderStatus; createdAt: string }[];
 }
 
 export interface AdminOrderListResponse {
@@ -210,6 +215,24 @@ export async function updateOrderStatus(
   );
 }
 
+
+/**
+ * Move a paid custom jersey order to another design / production stage.
+ * A revision request needs a note for the customer.
+ */
+export async function updateProductionStage(
+  token: string,
+  orderId: number,
+  stage: ProductionStage,
+  note?: string
+): Promise<ApiResponse<AdminOrder>> {
+  const response = await fetch(`${API_URL}/api/admin/orders/${orderId}/production`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ stage, note: note?.trim() || undefined }),
+  });
+  return handleResponse<ApiResponse<AdminOrder>>(response);
+}
 
 /**
  * Update order shipping information.

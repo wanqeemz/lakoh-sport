@@ -15,6 +15,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { DeliveryDetails } from "@/components/orders/delivery-details";
+import { ProductionCard } from "./production-card";
 
 import {
   getAdminOrder,
@@ -152,6 +153,23 @@ export default function OrderDetailPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- loads data from the API
     void loadOrder();
   }, [loadOrder]);
+
+  // After a production stage change: reload quietly (no full-page spinner).
+  async function handleProductionChanged(message: string) {
+    try {
+      const token = localStorage.getItem("adminToken");
+      if (token) {
+        const result = await getAdminOrder(token, orderId);
+        setOrder(result.data);
+        setSelectedStatus(result.data.status);
+        setSelectedShippingStatus(result.data.shippingStatus);
+      }
+    } catch {
+      // The change itself was saved; a manual refresh shows it.
+    }
+    setError("");
+    setNotice(message);
+  }
 
   async function handleSaveStatus() {
     if (!order || selectedStatus === order.status) return;
@@ -325,6 +343,9 @@ export default function OrderDetailPage() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
+          {order.items.some((item) => isCustomDesignItem(item)) && (
+            <ProductionCard order={order} onChanged={handleProductionChanged} />
+          )}
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">

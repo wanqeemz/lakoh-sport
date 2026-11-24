@@ -1,3 +1,5 @@
+import type { ProductionStage, StageHistory } from "@/lib/production";
+
 import type { TemplateDesign } from "@/lib/jersey-design";
 
 export type OrderStatus =
@@ -83,6 +85,10 @@ export type Order = {
   updatedAt: string;
   items: OrderItem[];
   statusHistory: OrderStatusHistory[];
+  // Custom jersey flow (null until a custom order is paid, and for shop-only orders).
+  productionStage?: ProductionStage | null;
+  productionNote?: string | null;
+  stageHistory?: StageHistory[];
 
   // Shipping information
   shippingStatus:

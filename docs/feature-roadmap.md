@@ -27,12 +27,12 @@ Status: **Done** = already in the site · **Partly** = some of it exists · **To
 | 6c | Customer reviews on Home | Done | "What teams say" section: overall rating + up to 6 chosen reviews. |
 | 7 | Subtle cursor glow in the theme colours | To do | Must respect reduced-motion and touch devices. |
 | 8 | Reviews: customers rate + comment, admin approves, selected ones on Home | Done | Profile › My Review; Office › Reviews (approve, reject, show on Home, delete). |
-| 9 | Notifications: bell icon, in-site + email on status change, admin alerts; new custom-jersey status flow | Partly | Email is sent when an order ships. No bell, no in-site notifications, no admin alerts. New flow: Order Received → Payment Confirmed → Design Submitted → Design Under Review → Design Approved → Sent to Production → Production in Progress → Production Completed → Ready for Delivery/Collection → Completed. |
-| 10 | Admin order management: full details, status updates, approve design / request revision, download production template | Partly | Order details, files, players, notes and status updates exist; no design approval / revision step; template download depends on #2c. |
+| 9 | Notifications: bell icon, in-site + email on status change, admin alerts; new custom-jersey status flow | Done | Bell in the store and office headers (unread badge, mark read). Customers: order received, payment, every design/production stage, shipped, completed, cancelled, booking confirmed, review published (most also by email). Office: new order, payment, design edited, customer cancel, new review, new booking. Custom orders follow the 10-step flow on the order page. |
+| 10 | Admin order management: full details, status updates, approve design / request revision, download production template | Partly | Office › Order › Custom Jersey Production: start review, approve, request revision (note to customer), production stages, stage history. Template download still depends on #2c. |
 | 11a | Profile picture + username in header | Done | |
 | 11b | Order history | Done | Profile › My Orders. |
 | 11c | Saved designs in profile | To do | |
-| 11d | Notifications in profile | To do | Depends on #9. |
+| 11d | Notifications in profile | Done | Profile › Notifications. |
 
 ## Suggested order
 
