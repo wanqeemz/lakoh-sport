@@ -22,11 +22,11 @@ Status: **Done** = already in the site · **Partly** = some of it exists · **To
 | 5a | Facility status: Available / Fully booked / Closed / Under maintenance | Partly | Slots show available/taken; no facility-level status or maintenance mode. |
 | 5b | Block unavailable slots | Done | Taken and past slots cannot be booked (server checks too). |
 | 5c | Company holiday / closure dates shown to customers | To do | — |
-| 6a | Home "Find your match" cards less square, more attractive | To do | — |
-| 6b | Simplify "Design your kit" section to the essential CTA | To do | — |
-| 6c | Customer reviews on Home | To do | Depends on #8. |
+| 6a | Home "Find your match" cards less square, more attractive | Done | Rounded cards with a light photo stage, lime corner, category and sold-out tags, hover lift. |
+| 6b | Simplify "Design your kit" section to the essential CTA | Done | Feature boxes turned into a plain list; one "Start customizing" button. |
+| 6c | Customer reviews on Home | Done | "What teams say" section: overall rating + up to 6 chosen reviews. |
 | 7 | Subtle cursor glow in the theme colours | To do | Must respect reduced-motion and touch devices. |
-| 8 | Reviews: customers rate + comment, admin approves, selected ones on Home | To do | — |
+| 8 | Reviews: customers rate + comment, admin approves, selected ones on Home | Done | Profile › My Review; Office › Reviews (approve, reject, show on Home, delete). |
 | 9 | Notifications: bell icon, in-site + email on status change, admin alerts; new custom-jersey status flow | Partly | Email is sent when an order ships. No bell, no in-site notifications, no admin alerts. New flow: Order Received → Payment Confirmed → Design Submitted → Design Under Review → Design Approved → Sent to Production → Production in Progress → Production Completed → Ready for Delivery/Collection → Completed. |
 | 10 | Admin order management: full details, status updates, approve design / request revision, download production template | Partly | Order details, files, players, notes and status updates exist; no design approval / revision step; template download depends on #2c. |
 | 11a | Profile picture + username in header | Done | |

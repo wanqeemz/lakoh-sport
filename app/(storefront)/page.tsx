@@ -21,7 +21,8 @@ import {
   Trophy,
   Users,
 } from "lucide-react";
-import { getProducts, type Product } from "@/lib/api/products";
+import { CATEGORY_LABEL_ONE, getProducts, totalStock, type Product } from "@/lib/api/products";
+import { HomeReviews } from "@/components/reviews/home-reviews";
 import { BOOKING_DAYS_AHEAD, MAX_BOOKING_HOURS } from "@/lib/api/facilities";
 import { API_URL } from "@/lib/config";
 
@@ -274,33 +275,53 @@ export default function HomePage() {
             </Link>
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-x-5 gap-y-9 lg:grid-cols-4">
-            {products.map((product) => (
-              <Link key={product.id} href={`/products/${product.id}`} className="group min-w-0">
-                <div className="relative flex aspect-[4/5] items-center justify-center overflow-hidden rounded-xl border bg-gradient-to-b from-card to-secondary">
-                  {product.image ? (
-                    <Image
-                      src={imageUrl(product.image)}
-                      alt={product.name}
-                      fill
-                      unoptimized
-                      sizes="(max-width: 1024px) 45vw, 290px"
-                      className="object-contain p-4 transition-transform duration-500 group-hover:scale-105 sm:p-6"
-                    />
-                  ) : (
-                    <Shirt className="size-20 stroke-[.7] text-muted-foreground/50" />
-                  )}
-                  <span className="absolute bottom-3 right-3 flex size-9 items-center justify-center rounded-full bg-ink text-ink-foreground transition-colors group-hover:bg-brand group-hover:text-brand-foreground">
-                    <ArrowUpRight className="size-4" />
-                  </span>
-                </div>
-                <div className="mt-4 flex flex-col justify-between gap-1 sm:flex-row sm:gap-3">
-                  <h3 className="text-sm font-medium group-hover:underline group-hover:underline-offset-4">{product.name}</h3>
-                  <p className="shrink-0 text-sm font-bold">{money(product.price)}</p>
-                </div>
-                <p className="mt-1.5 text-xs text-muted-foreground">Teamwear / Jersey</p>
-              </Link>
-            ))}
+          <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
+            {products.map((product, index) => {
+              const soldOut = totalStock(product) === 0;
+              return (
+                <Link
+                  key={product.id}
+                  href={`/products/${product.id}`}
+                  className="group relative flex min-w-0 flex-col overflow-hidden rounded-[1.75rem] border bg-card shadow-sm transition-all duration-300 hover:-translate-y-1.5 hover:border-brand-strong/50 hover:shadow-2xl hover:shadow-brand/15 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+                >
+                  {/* Photo stage: product photos have white backgrounds, so the stage stays light in both themes. */}
+                  <div className="relative aspect-[4/5] overflow-hidden bg-[radial-gradient(circle_at_50%_38%,#ffffff_0%,#eef2f7_62%,#dde3ec_100%)]">
+                    <div aria-hidden className="absolute -right-12 -top-12 size-28 rotate-45 bg-brand transition-transform duration-500 group-hover:scale-125" />
+                    <span aria-hidden className="absolute bottom-2 left-3 font-heading text-6xl font-extrabold leading-none text-ink/[.06] sm:text-7xl">
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
+                    <div aria-hidden className="absolute inset-x-[18%] bottom-[9%] h-5 rounded-[50%] bg-ink/20 blur-md transition-all duration-500 group-hover:inset-x-[24%] group-hover:bg-ink/15" />
+                    {product.image ? (
+                      <Image
+                        src={imageUrl(product.image)}
+                        alt={product.name}
+                        fill
+                        unoptimized
+                        sizes="(max-width: 1024px) 45vw, 290px"
+                        className="object-contain p-5 mix-blend-multiply transition-transform duration-500 group-hover:-translate-y-2 group-hover:scale-[1.06] group-hover:-rotate-2 motion-reduce:transition-none sm:p-7"
+                      />
+                    ) : (
+                      <Shirt className="absolute inset-0 m-auto size-20 stroke-[.7] text-ink/30" />
+                    )}
+                    <span className="absolute left-3 top-3 rounded-full bg-ink px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-ink-foreground">
+                      {CATEGORY_LABEL_ONE[product.category]}
+                    </span>
+                    {soldOut && (
+                      <span className="absolute right-3 top-3 rounded-full bg-red-600 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">Sold out</span>
+                    )}
+                  </div>
+                  <div className="flex flex-1 items-end justify-between gap-2 p-4 sm:gap-3 sm:p-5">
+                    <div className="min-w-0">
+                      <h3 className="truncate font-heading text-lg font-bold uppercase leading-tight sm:text-xl">{product.name}</h3>
+                      <p className="mt-1 text-sm font-semibold text-muted-foreground">{money(product.price)}</p>
+                    </div>
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-ink text-ink-foreground transition-all duration-300 group-hover:rotate-45 group-hover:bg-brand group-hover:text-brand-foreground dark:bg-white/10">
+                      <ArrowUpRight className="size-4" />
+                    </span>
+                  </div>
+                </Link>
+              );
+            })}
           </div>
         )}
       </section>
@@ -360,9 +381,10 @@ export default function HomePage() {
           </div>
 
           <div className="relative z-20 mt-auto pt-8">
-            <ul className="grid grid-cols-2 gap-2 sm:max-w-md">
+            {/* Plain list (not boxes) so the only thing that looks clickable is the button. */}
+            <ul className="grid grid-cols-2 gap-x-5 gap-y-2 text-xs font-medium text-ink-foreground/90 sm:max-w-md">
               {DESIGN_PERKS.map((perk) => (
-                <li key={perk.label} className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium backdrop-blur">
+                <li key={perk.label} className="flex items-center gap-2">
                   <perk.icon className="size-4 shrink-0 text-brand" />
                   {perk.label}
                 </li>
@@ -446,6 +468,8 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      <HomeReviews />
 
       {/* Features */}
       <section className="border-t bg-card">
