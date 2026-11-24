@@ -38,14 +38,15 @@ model Product {
 }
 
 model Customer {
-  id           Int      @id @default(autoincrement())
-  name         String
-  email        String   @unique
-  passwordHash String
-  phone        String?
-  avatarUrl    String?  @db.VarChar(255)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id              Int             @id @default(autoincrement())
+  name            String
+  email           String          @unique
+  passwordHash    String
+  phone           String?
+  avatarUrl       String?         @db.VarChar(255)
+  themePreference ThemePreference @default(SYSTEM)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
 
   orders              Order[]
   facilityBookings    FacilityBooking[]
@@ -263,14 +264,22 @@ enum AdminRole {
   SALES_ADMIN
 }
 
+/// Light / dark / follow the device. Each account (customer or admin) has its own.
+enum ThemePreference {
+  LIGHT
+  DARK
+  SYSTEM
+}
+
 model Admin {
-  id           Int       @id @default(autoincrement())
-  name         String
-  email        String    @unique
-  passwordHash String
-  role         AdminRole @default(ADMIN)
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id              Int             @id @default(autoincrement())
+  name            String
+  email           String          @unique
+  passwordHash    String
+  role            AdminRole       @default(ADMIN)
+  themePreference ThemePreference @default(SYSTEM)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
 
   jerseyTemplates JerseyTemplate[]
   notifications   Notification[]
@@ -361,19 +370,21 @@ model Payment {
 }
 
 model JerseyDesign {
-  id            Int      @id @default(autoincrement())
-  customerId    Int
-  name          String   @default("My Jersey Design")
-  jerseyColor   String   @default("#173B72")
-  patternColor  String   @default("#FFFFFF")
-  jerseyPattern String   @default("plain")
-  playerName    String   @default("")
-  playerNumber  String   @default("10")
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id              Int      @id @default(autoincrement())
+  customerId      Int
+  name            String   @db.VarChar(60)
+  /// Designer format v3, with each image layer's file details filled in.
+  design          Json
+  /// Player list ({ name, number, size }[]) saved with the design.
+  players         Json
+  /// 3D snapshot shown on the "My Designs" card.
+  previewImageUrl String   @db.VarChar(255)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
 
+  // Saved designs (profile › My Designs).
   @@index([customerId, updatedAt])
   @@map("jersey_designs")
 }

@@ -12,6 +12,7 @@ import { authorizeAdmin } from "../middleware/authorizeAdmin";
 import { changeOrderStatus } from "../utils/order-stock";
 import { cancelBillplzBills } from "../utils/billplz";
 import { adminLoginLimit } from "../middleware/rate-limit";
+import { fromTheme, themeBodySchema, toTheme, type Theme } from "../utils/theme";
 import { notifyStageChanged, notifyStatusChanged, PRODUCTION_LOCKED, STAGE_ORDER } from "../services/order-notifications";
 
 import {
@@ -132,6 +133,32 @@ router.get(
   }
 );
 
+// GET / PUT /api/admin/me/theme — this admin's own light / dark theme for the office.
+router.get("/me/theme", authenticateAdmin, async (req: AdminAuthRequest, res) => {
+  if (typeof req.adminId !== "number") return res.status(401).json({ success: false, message: "Admin authentication required" });
+  try {
+    const admin = await prisma.admin.findUnique({ where: { id: req.adminId }, select: { themePreference: true } });
+    if (!admin) return res.status(404).json({ success: false, message: "Admin not found" });
+    return res.json({ success: true, data: { theme: toTheme(admin.themePreference) } });
+  } catch (error) {
+    console.error("Failed to fetch admin theme:", error);
+    return res.status(500).json({ success: false, message: "Unable to load your theme" });
+  }
+});
+
+router.put("/me/theme", authenticateAdmin, validate(themeBodySchema), async (req: AdminAuthRequest, res) => {
+  if (typeof req.adminId !== "number") return res.status(401).json({ success: false, message: "Admin authentication required" });
+  const { theme } = req.body as { theme: Theme };
+  try {
+    await prisma.admin.update({ where: { id: req.adminId }, data: { themePreference: fromTheme(theme) } });
+    return res.json({ success: true, data: { theme } });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") return res.status(404).json({ success: false, message: "Admin not found" });
+    console.error("Failed to save admin theme:", error);
+    return res.status(500).json({ success: false, message: "Unable to save your theme" });
+  }
+});
+
 router.post(
   "/login",
   adminLoginLimit,
@@ -178,6 +205,7 @@ router.post(
             name: admin.name,
             email: admin.email,
             role: admin.role,
+            theme: toTheme(admin.themePreference),
           },
           token,
         },

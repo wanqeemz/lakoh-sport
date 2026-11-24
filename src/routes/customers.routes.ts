@@ -20,6 +20,7 @@ import prisma from "../config/prisma";
 import { Prisma } from "../generated/prisma/client";
 import { generateToken } from "../utils/jwt";
 import { escapeHtml } from "../utils/html";
+import { fromTheme, themeBodySchema, toTheme, type Theme } from "../utils/theme";
 import { sendEmail } from "../services/email.service";
 import {
   authenticate,
@@ -139,6 +140,7 @@ router.post(
             email: customer.email,
             phone: customer.phone,
             avatarUrl: customer.avatarUrl,
+            theme: toTheme(customer.themePreference),
             },
             token,
         },
@@ -226,6 +228,32 @@ router.patch("/me", authenticate, async (req: AuthRequest, res) => {
     return res.status(500).json({ success: false, message: "Unable to update your profile" });
   }
 });
+// GET / PUT /api/customers/me/theme — this customer's own light / dark theme.
+router.get("/me/theme", authenticate, async (req: AuthRequest, res) => {
+  if (typeof req.customerId !== "number") return res.status(401).json({ success: false, message: "Authentication required" });
+  try {
+    const customer = await prisma.customer.findUnique({ where: { id: req.customerId }, select: { themePreference: true } });
+    if (!customer) return res.status(404).json({ success: false, message: "Customer not found" });
+    return res.json({ success: true, data: { theme: toTheme(customer.themePreference) } });
+  } catch (error) {
+    console.error("Failed to fetch customer theme:", error);
+    return res.status(500).json({ success: false, message: "Unable to load your theme" });
+  }
+});
+
+router.put("/me/theme", authenticate, validate(themeBodySchema), async (req: AuthRequest, res) => {
+  if (typeof req.customerId !== "number") return res.status(401).json({ success: false, message: "Authentication required" });
+  const { theme } = req.body as { theme: Theme };
+  try {
+    await prisma.customer.update({ where: { id: req.customerId }, data: { themePreference: fromTheme(theme) } });
+    return res.json({ success: true, data: { theme } });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") return res.status(404).json({ success: false, message: "Customer not found" });
+    console.error("Failed to save customer theme:", error);
+    return res.status(500).json({ success: false, message: "Unable to save your theme" });
+  }
+});
+
 // POST /api/customers/me/avatar  (multipart: file) — set or replace the profile picture.
 router.post("/me/avatar", authenticate, (req: AuthRequest, res) => {
   avatarUpload(req, res, async (uploadError: unknown) => {

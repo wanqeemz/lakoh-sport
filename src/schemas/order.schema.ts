@@ -195,6 +195,19 @@ const customJerseyOrderItemSchema = z.object({
 // PATCH /api/orders/:id/items/:itemId/custom-design
 export const editCustomJerseySchema = z.object(customJerseyDesignShape).strict();
 
+// POST/PUT /api/jersey-designs: a design saved to the customer's profile.
+export const SAVED_DESIGN_NAME_MAX = 60;
+const savedDesignName = z
+  .string()
+  .trim()
+  .min(1, "Give your design a name")
+  .max(SAVED_DESIGN_NAME_MAX, `The name must not exceed ${SAVED_DESIGN_NAME_MAX} characters`);
+
+export const savedDesignSchema = z.object({ name: savedDesignName, ...customJerseyDesignShape }).strict();
+
+// PATCH /api/jersey-designs/:id (rename only).
+export const renameDesignSchema = z.object({ name: savedDesignName }).strict();
+
 const shippingAddressSchema = z.object({
   // Who receives the parcel (the courier calls this number).
   name: z.string().trim().min(2, "Recipient name is required").max(100),
