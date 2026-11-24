@@ -147,7 +147,7 @@ export function renderMockup(
 ) {
   const pad = 2.5;
   const gap = 3;
-  const labelSpace = 2.6;
+  const labelSpace = 3.8; // room for a two-line label (narrow parts)
   const box = (key: JerseyPiece) => {
     const piece = template.pieces[key]!;
     return { key, piece, w: piece.bbox.x1 - piece.bbox.x0, h: piece.bbox.y1 - piece.bbox.y0 };
@@ -202,10 +202,30 @@ export function renderMockup(
     ctx.restore();
     ctx.save();
     ctx.fillStyle = options.labelColor ?? "#5b6170";
-    ctx.font = `600 ${Math.max(11, Math.round(1.1 * scale))}px system-ui, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "bottom";
-    ctx.fillText(pieceLabel(item.key, template.style).toUpperCase(), (x + item.w / 2) * scale, (y - 0.6) * scale);
+    // Narrow parts (side panels) have little room: wrap the label onto two
+    // lines, then shrink it if needed, so neighbouring labels never overlap.
+    const label = pieceLabel(item.key, template.style).toUpperCase();
+    const room = (item.w + gap * 0.8) * scale;
+    let size = Math.max(11, Math.round(1.1 * scale));
+    const setFont = () => (ctx.font = `600 ${size}px system-ui, sans-serif`);
+    setFont();
+    let lines = [label];
+    if (ctx.measureText(label).width > room && label.includes(" ")) {
+      const words = label.split(" ");
+      const cut = Math.ceil(words.length / 2);
+      lines = [words.slice(0, cut).join(" "), words.slice(cut).join(" ")];
+    }
+    const widest = () => Math.max(...lines.map((line) => ctx.measureText(line).width));
+    while (widest() > room && size > 8) {
+      size -= 1;
+      setFont();
+    }
+    const lineHeight = size * 1.15;
+    lines.forEach((line, index) => {
+      ctx.fillText(line, (x + item.w / 2) * scale, (y - 0.6) * scale - (lines.length - 1 - index) * lineHeight);
+    });
     ctx.restore();
   };
 
