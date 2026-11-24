@@ -211,7 +211,7 @@ export default function PaymentsPage() {
           role="status"
           className="flex items-start gap-2 rounded-lg border border-green-600/20 bg-green-600/5 p-4 text-sm"
         >
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-600" />
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-600 dark:text-green-400" />
           <span>{notice}</span>
         </div>
       )}

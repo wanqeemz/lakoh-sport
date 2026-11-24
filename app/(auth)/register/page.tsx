@@ -2,12 +2,16 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 
 import { registerCustomer } from "@/lib/api/auth";
+import { passwordProblem } from "@/lib/password-policy";
+import { loginUrl } from "@/lib/login-handoff";
+import { PasswordChecklist } from "@/components/account/password-checklist";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -33,10 +37,10 @@ const registerSchema = z.object({
     .trim()
     .email("Please enter a valid email address"),
 
-  password: z
-    .string()
-    .min(8, "Password must be at least 8 characters")
-    .refine((value) => new TextEncoder().encode(value).length <= 72, "Password must not exceed 72 characters"),
+  password: z.string().superRefine((value, ctx) => {
+    const problem = passwordProblem(value);
+    if (problem) ctx.addIssue({ code: "custom", message: problem });
+  }),
 
   phone: z
     .string()
@@ -50,23 +54,26 @@ type RegisterForm = z.infer<typeof registerSchema>;
 export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState("");
+  const router = useRouter();
 
   const {
     register,
     handleSubmit,
+    control,
     formState: { errors, isSubmitting },
   } = useForm<RegisterForm>({
     resolver: zodResolver(registerSchema),
   });
+  const password = useWatch({ control, name: "password" }) ?? "";
 
   const onSubmit = async (data: RegisterForm) => {
     setServerError("");
 
     try {
-      const result = await registerCustomer(data);
-
-      console.log("Registration successful:", result);
-      
+      await registerCustomer(data);
+      // Straight to sign-in with a "created" message, so it's clear the account exists.
+      const redirect = new URLSearchParams(window.location.search).get("redirect");
+      router.replace(loginUrl("created", { email: data.email, redirect }));
     } catch (error) {
       setServerError(
         error instanceof Error
@@ -81,7 +88,7 @@ export default function RegisterPage() {
       <Card className="w-full max-w-md shadow-2xl shadow-black/40">
         <CardHeader className="space-y-3 text-center">
           <Link href="/" aria-label="Lakoh Sport home" className="mx-auto">
-            <BrandLogo tone="dark" priority className="h-16" />
+            <BrandLogo tone="auto" priority className="h-16" />
           </Link>
 
           <div>
@@ -171,7 +178,7 @@ export default function RegisterPage() {
                 <Input
                   id="password"
                   type={showPassword ? "text" : "password"}
-                  placeholder="Minimum 8 characters"
+                  placeholder="e.g. Lakoh@2026"
                   autoComplete="new-password"
                   className="pr-10"
                   {...register("password")}
@@ -196,6 +203,8 @@ export default function RegisterPage() {
                   )}
                 </button>
               </div>
+
+              <PasswordChecklist password={password} />
 
               {errors.password && (
                 <p className="text-sm text-destructive">

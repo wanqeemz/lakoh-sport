@@ -21,11 +21,11 @@ export const STAGE_LABEL: Record<OrderStage, string> = {
 };
 
 export const STAGE_STYLE: Record<OrderStage, string> = {
-  "to-pay": "bg-amber-100 text-amber-800",
-  processing: "bg-blue-100 text-blue-800",
-  shipped: "bg-violet-100 text-violet-800",
-  completed: "bg-brand/30 text-ink",
-  cancelled: "bg-red-100 text-red-700",
+  "to-pay": "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300",
+  processing: "bg-blue-100 text-blue-800 dark:bg-blue-500/15 dark:text-blue-300",
+  shipped: "bg-violet-100 text-violet-800 dark:bg-violet-500/15 dark:text-violet-300",
+  completed: "bg-brand/30 text-ink dark:bg-brand/15 dark:text-brand",
+  cancelled: "bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300",
 };
 
 export function orderStage(order: Pick<Order, "status" | "paymentStatus" | "shippingStatus">): OrderStage {

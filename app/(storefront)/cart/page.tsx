@@ -145,7 +145,7 @@ export default function CartPage() {
                         {cartItems.some((item) => item.type === "CUSTOM_JERSEY" && (item.fabric?.surcharge ?? 0) > 0) && " + fabric"}
                       </p>
                       {nextTier && (
-                        <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-white">
+                        <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-background">
                           <div className="h-full rounded-full bg-brand-strong" style={{ width: `${Math.min(100, (customCount / nextTier.minQuantity) * 100)}%` }} />
                         </div>
                       )}
@@ -217,7 +217,7 @@ export default function CartPage() {
                           aria-label={`Remove ${item.name}`}
                           title="Remove"
                           onClick={() => remove(item)}
-                          className="shrink-0 rounded-lg p-2 text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600"
+                          className="shrink-0 rounded-lg p-2 text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10 dark:hover:text-red-400"
                         >
                           <Trash2 className="size-4" />
                         </button>
@@ -254,7 +254,7 @@ export default function CartPage() {
                                 <Plus className="size-3.5" />
                               </button>
                             </div>
-                            {item.quantity >= item.stock && <p className="mt-1 text-[11px] text-amber-600">Max available: {item.stock}</p>}
+                            {item.quantity >= item.stock && <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-400">Max available: {item.stock}</p>}
                           </div>
                         )}
                         <div className="text-right">
@@ -278,7 +278,7 @@ export default function CartPage() {
                   onClick={() => {
                     if (window.confirm("Remove everything from your cart?")) clearCart();
                   }}
-                  className="text-sm text-muted-foreground hover:text-red-600"
+                  className="text-sm text-muted-foreground hover:text-red-600 dark:hover:text-red-400"
                 >
                   Clear cart
                 </button>

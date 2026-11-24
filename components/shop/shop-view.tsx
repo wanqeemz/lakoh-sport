@@ -262,7 +262,7 @@ export function ShopView() {
             <Sparkles className="size-4 text-brand" /> Design your own
           </Link>
         </div>
-        <form onSubmit={submitSearch} role="search" className="mt-7 flex max-w-2xl items-center gap-2 rounded-xl bg-white p-1.5 shadow-xl shadow-black/20">
+        <form onSubmit={submitSearch} role="search" className="mt-7 flex max-w-2xl items-center gap-2 rounded-xl bg-background p-1.5 shadow-xl shadow-black/20">
           <Search className="ml-2.5 size-5 shrink-0 text-muted-foreground" />
           <input
             type="search"

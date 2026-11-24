@@ -9,6 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { ShippingRatesCard } from "./shipping-rates-card";
 import { FabricsCard } from "./fabrics-card";
+import { passwordProblem } from "@/lib/password-policy";
+import { PasswordChecklist } from "@/components/account/password-checklist";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 function Feedback({ error, success }: { error: string; success: string }) {
@@ -62,7 +64,8 @@ export default function SettingsPage() {
     event.preventDefault(); if (savingPassword) return;
     setPasswordError(""); setPasswordSuccess("");
     if (password.newPassword !== password.confirmPassword) { setPasswordError("New passwords do not match."); return; }
-    if (new TextEncoder().encode(password.newPassword).length > 72) { setPasswordError("Password must not exceed 72 UTF-8 bytes."); return; }
+    const problem = passwordProblem(password.newPassword);
+    if (problem) { setPasswordError(`${problem}.`); return; }
     setSavingPassword(true);
     try {
       await changeOfficePassword({ currentPassword: password.currentPassword, newPassword: password.newPassword });
@@ -86,9 +89,9 @@ export default function SettingsPage() {
             <div className="flex gap-2"><Button type="submit" disabled={savingProfile || !dirty}>{savingProfile && <Loader2 className="mr-2 size-4 animate-spin" />}{savingProfile ? "Saving..." : "Save Profile"}</Button><Button type="button" variant="outline" disabled={savingProfile || !dirty} onClick={() => { setProfile({ name: settings.profile.name, email: settings.profile.email, currentPassword: "" }); setProfileError(""); setProfileSuccess(""); }}>Cancel</Button></div>
           </form>
         </CardContent></Card>
-        <Card><CardHeader><CardTitle className="flex items-center gap-2"><LockKeyhole className="size-5" />Change Password</CardTitle><p className="text-sm text-muted-foreground">Use a unique password with at least 8 characters.</p></CardHeader><CardContent><form onSubmit={savePassword} className="space-y-4">
+        <Card><CardHeader><CardTitle className="flex items-center gap-2"><LockKeyhole className="size-5" />Change Password</CardTitle><p className="text-sm text-muted-foreground">Use a unique password: 8+ characters with upper and lower case letters, a number and a symbol.</p></CardHeader><CardContent><form onSubmit={savePassword} className="space-y-4">
           <div className="space-y-2"><Label htmlFor="current-password">Current Password</Label><Input id="current-password" type="password" autoComplete="current-password" required maxLength={1000} disabled={savingPassword} value={password.currentPassword} onChange={event => setPassword({ ...password, currentPassword: event.target.value })} /></div>
-          <div className="space-y-2"><Label htmlFor="new-password">New Password</Label><Input id="new-password" type="password" autoComplete="new-password" required minLength={8} maxLength={72} disabled={savingPassword} value={password.newPassword} onChange={event => setPassword({ ...password, newPassword: event.target.value })} /></div>
+          <div className="space-y-2"><Label htmlFor="new-password">New Password</Label><Input id="new-password" type="password" autoComplete="new-password" required minLength={8} maxLength={72} disabled={savingPassword} value={password.newPassword} onChange={event => setPassword({ ...password, newPassword: event.target.value })} /><PasswordChecklist password={password.newPassword} /></div>
           <div className="space-y-2"><Label htmlFor="confirm-password">Confirm New Password</Label><Input id="confirm-password" type="password" autoComplete="new-password" required minLength={8} maxLength={72} disabled={savingPassword} value={password.confirmPassword} onChange={event => setPassword({ ...password, confirmPassword: event.target.value })} /></div>
           <Feedback error={passwordError} success={passwordSuccess} />
           <Button type="submit" disabled={savingPassword}>{savingPassword && <Loader2 className="mr-2 size-4 animate-spin" />}{savingPassword ? "Updating..." : "Update Password"}</Button>

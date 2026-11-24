@@ -1,13 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { CheckCircle2, Eye, EyeOff, Loader2 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { loginCustomer } from "@/lib/api/auth";
 import { safeRedirect } from "@/lib/safe-redirect";
+import { claimShopperData } from "@/lib/customer-session";
+import { isLoginNotice, LOGIN_NOTICES, takeLoginEmail } from "@/lib/login-handoff";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -34,6 +37,22 @@ const loginSchema = z.object({
 
 type LoginForm = z.infer<typeof loginSchema>;
 
+/** Green "account created" / "password changed" message after register or reset. */
+function LoginNoticeBanner() {
+  const notice = useSearchParams().get("notice");
+  if (!isLoginNotice(notice)) return null;
+  const { title, body } = LOGIN_NOTICES[notice];
+  return (
+    <div role="status" className="flex items-start gap-3 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm">
+      <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+      <div>
+        <p className="font-semibold text-emerald-700 dark:text-emerald-300">{title}</p>
+        <p className="text-muted-foreground">{body}</p>
+      </div>
+    </div>
+  );
+}
+
 export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState("");
@@ -41,10 +60,20 @@ export default function LoginPage() {
   const {
     register,
     handleSubmit,
+    setValue,
+    setFocus,
     formState: { errors, isSubmitting },
   } = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
   });
+
+  // Coming from register: fill in the new email and jump to the password box.
+  useEffect(() => {
+    const email = takeLoginEmail();
+    if (!email) return;
+    setValue("email", email);
+    setFocus("password");
+  }, [setValue, setFocus]);
 
   const onSubmit = async (data: LoginForm) => {
     setServerError("");
@@ -57,6 +86,8 @@ export default function LoginPage() {
         "customer",
         JSON.stringify(result.data.customer)
         );
+      // A different customer's jersey draft and cart must not carry over on a shared browser.
+      claimShopperData(result.data.customer.id);
       // Only go back to a page on this site ("/\evil.com" and "//evil.com" would leave it).
       const requested = new URLSearchParams(window.location.search).get("redirect");
       window.location.assign(safeRedirect(requested));
@@ -75,7 +106,7 @@ export default function LoginPage() {
       <Card className="w-full max-w-md shadow-2xl shadow-black/40">
         <CardHeader className="space-y-3 text-center">
           <Link href="/" aria-label="Lakoh Sport home" className="mx-auto">
-            <BrandLogo tone="dark" priority className="h-16" />
+            <BrandLogo tone="auto" priority className="h-16" />
           </Link>
 
           <div>
@@ -94,6 +125,10 @@ export default function LoginPage() {
             onSubmit={handleSubmit(onSubmit)}
             className="space-y-5"
           >
+            <Suspense fallback={null}>
+              <LoginNoticeBanner />
+            </Suspense>
+
             {serverError && (
               <div className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
                 {serverError}

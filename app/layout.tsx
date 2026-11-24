@@ -3,6 +3,7 @@ import { Barlow_Condensed, Geist_Mono, Inter } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import { Toaster } from "@/components/ui/toast";
+import { ThemeProvider } from "@/components/theme-provider";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
 
@@ -25,9 +26,13 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={cn("h-full", "antialiased", inter.variable, display.variable, geistMono.variable, "font-sans")}>
-      <body className="min-h-full flex flex-col">{children}</body>
-      <Toaster />
+    <html lang="en" suppressHydrationWarning className={cn("h-full", "antialiased", inter.variable, display.variable, geistMono.variable, "font-sans")}>
+      <body className="min-h-full flex flex-col">
+        <ThemeProvider>
+          {children}
+          <Toaster />
+        </ThemeProvider>
+      </body>
     </html>
   );
 }

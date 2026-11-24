@@ -67,7 +67,7 @@ export function ProductPurchase({ productId, name, image, price, variants }: Pro
           <p className="text-sm font-semibold uppercase tracking-wider">
             Size{selected && <span className="ml-2 font-normal normal-case tracking-normal text-muted-foreground">{sizeLabel(selected.size)}</span>}
           </p>
-          {soldOut && <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700">Sold out</span>}
+          {soldOut && <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700 dark:bg-red-500/15 dark:text-red-300">Sold out</span>}
         </div>
         <div className="flex flex-wrap gap-2">
           {sorted.map((variant) => {
@@ -134,7 +134,7 @@ export function ProductPurchase({ productId, name, image, price, variants }: Pro
           </div>
           <div className="min-w-40 flex-1 pt-6">
             {maxQuantity <= LOW_STOCK ? (
-              <p className="text-sm font-semibold text-amber-600">Only {maxQuantity} left in this size. Order soon!</p>
+              <p className="text-sm font-semibold text-amber-600 dark:text-amber-400">Only {maxQuantity} left in this size. Order soon!</p>
             ) : (
               <p className="flex items-center gap-1.5 text-sm font-medium text-brand-strong">
                 <span className="size-2 rounded-full bg-brand-strong" /> In stock · {maxQuantity} available

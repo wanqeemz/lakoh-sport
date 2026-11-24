@@ -7,6 +7,7 @@ import { CalendarDays, KeyRound, LogOut, Package, Pencil, UserRound } from "luci
 
 import { assetUrl } from "@/lib/custom-jersey";
 import { cn } from "@/lib/utils";
+import { signOutCustomer } from "@/lib/customer-session";
 
 /**
  * "My Account" area, laid out like a marketplace account page: a sidebar with
@@ -118,8 +119,7 @@ export function AccountShell({ children }: { children: ReactNode }) {
   }, [pathname, router]);
 
   function logout() {
-    localStorage.removeItem("customerToken");
-    localStorage.removeItem("customer");
+    signOutCustomer();
     window.location.href = "/";
   }
 

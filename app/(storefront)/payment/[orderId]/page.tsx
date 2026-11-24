@@ -250,9 +250,9 @@ async function handlePayment() {
 
           {isPaid ? (
   <div className="space-y-3 text-center">
-    <ShieldCheck className="mx-auto h-10 w-10 text-green-600" />
+    <ShieldCheck className="mx-auto h-10 w-10 text-green-600 dark:text-green-400" />
 
-    <p className="font-semibold text-green-600">
+    <p className="font-semibold text-green-600 dark:text-green-400">
       Payment Successful!
     </p>
 

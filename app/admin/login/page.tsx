@@ -74,7 +74,7 @@ export default function AdminLoginPage() {
       <Card className="w-full max-w-md shadow-2xl shadow-black/40">
         <CardHeader className="space-y-3 text-center">
           <div className="mx-auto flex flex-col items-center gap-2">
-            <BrandLogo tone="dark" priority className="h-16" />
+            <BrandLogo tone="auto" priority className="h-16" />
             <span className="inline-flex items-center gap-1 rounded-full bg-ink px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-brand">
               <ShieldCheck className="size-3.5" /> Office
             </span>

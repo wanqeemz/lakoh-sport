@@ -12,6 +12,8 @@ import { getCustomerProfile } from "@/lib/api/customer-profile";
 import { CartSheet } from "@/components/cart/cart-sheet";
 import { useCartStore } from "@/lib/store/cart-store";
 import { BrandLogo } from "@/components/layout/brand-logo";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { signOutCustomer } from "@/lib/customer-session";
 import { cn } from "@/lib/utils";
 
 const NAV = [
@@ -34,8 +36,7 @@ export function StorefrontHeader() {
   );
 
   const handleLogout = () => {
-    localStorage.removeItem("customerToken");
-    localStorage.removeItem("customer");
+    signOutCustomer();
     setIsLoggedIn(false);
     window.location.href = "/";
   };
@@ -106,6 +107,7 @@ export function StorefrontHeader() {
                 <span className="hidden max-w-[9rem] truncate md:inline">{customer.name?.trim().split(/\s+/)[0] || "My Account"}</span>
               </Link>
             )}
+            <ThemeToggle className="text-ink-muted hover:bg-white/10 hover:text-ink-foreground" />
             <Button
               variant="ghost"
               size="icon-lg"

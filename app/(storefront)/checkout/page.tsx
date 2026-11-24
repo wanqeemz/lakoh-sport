@@ -280,7 +280,7 @@ export default function CheckoutPage() {
           <form onSubmit={handleSubmit(onSubmit)} className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
             <div className="space-y-5">
               {!loggedIn && (
-                <div className="flex flex-col gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-500/40 dark:bg-amber-500/10 sm:flex-row sm:items-center sm:justify-between">
                   <p className="text-sm">
                     <span className="font-semibold">Log in to place your order.</span> Your cart stays here while you sign in.
                   </p>

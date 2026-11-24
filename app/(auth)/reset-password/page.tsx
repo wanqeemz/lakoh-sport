@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Suspense, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { CheckCircle2, Eye, EyeOff, Loader2 } from "lucide-react";
 
 import { BrandLogo } from "@/components/layout/brand-logo";
@@ -11,8 +11,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { resetPassword } from "@/lib/api/auth";
-
-const byteLength = (value: string) => new TextEncoder().encode(value).length;
+import { loginUrl } from "@/lib/login-handoff";
+import { passwordProblem } from "@/lib/password-policy";
+import { PasswordChecklist } from "@/components/account/password-checklist";
 
 function ResetPasswordForm() {
   const token = useSearchParams().get("token") ?? "";
@@ -22,21 +23,24 @@ function ResetPasswordForm() {
   const [show, setShow] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState("");
+  const [done, setDone] = useState(false);
+  const router = useRouter();
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
-    if (password.length < 8) return setError("Use at least 8 characters.");
-    if (byteLength(password) > 72) return setError("Password must not exceed 72 characters.");
+    const problem = passwordProblem(password);
+    if (problem) return setError(`${problem}.`);
     if (password !== confirm) return setError("The two passwords don't match.");
     setSaving(true);
     setError("");
     try {
-      setDone(await resetPassword(token, password));
+      await resetPassword(token, password);
+      // Straight to sign-in with a "password changed" message.
+      setDone(true);
+      router.replace(loginUrl("reset"));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to reset your password. Please try again.");
-    } finally {
       setSaving(false);
     }
   }
@@ -45,8 +49,8 @@ function ResetPasswordForm() {
     return (
       <div role="status" className="space-y-4 text-center">
         <CheckCircle2 className="mx-auto size-10 text-brand-strong" />
-        <p className="text-sm">{done}</p>
-        <Button className="w-full" nativeButton={false} render={<Link href="/login" />}>
+        <p className="text-sm">Password changed. Taking you to sign in...</p>
+        <Button className="w-full" nativeButton={false} render={<Link href={loginUrl("reset")} />}>
           Sign in
         </Button>
       </div>
@@ -99,7 +103,7 @@ function ResetPasswordForm() {
             {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </button>
         </div>
-        <p className="text-xs text-muted-foreground">At least 8 characters.</p>
+        <PasswordChecklist password={password} />
       </div>
       <div className="space-y-2">
         <Label htmlFor="confirm-password">Confirm new password</Label>
@@ -127,7 +131,7 @@ export default function ResetPasswordPage() {
       <Card className="w-full max-w-md shadow-2xl shadow-black/40">
         <CardHeader className="space-y-3 text-center">
           <Link href="/" aria-label="Lakoh Sport home" className="mx-auto">
-            <BrandLogo tone="dark" priority className="h-16" />
+            <BrandLogo tone="auto" priority className="h-16" />
           </Link>
           <div>
             <CardTitle className="text-2xl">Choose a new password</CardTitle>

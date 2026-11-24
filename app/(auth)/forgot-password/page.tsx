@@ -36,7 +36,7 @@ export default function ForgotPasswordPage() {
       <Card className="w-full max-w-md shadow-2xl shadow-black/40">
         <CardHeader className="space-y-3 text-center">
           <Link href="/" aria-label="Lakoh Sport home" className="mx-auto">
-            <BrandLogo tone="dark" priority className="h-16" />
+            <BrandLogo tone="auto" priority className="h-16" />
           </Link>
           <div>
             <CardTitle className="text-2xl">Forgot your password?</CardTitle>

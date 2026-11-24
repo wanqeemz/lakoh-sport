@@ -20,7 +20,8 @@ export async function registerCustomer(data: {
   const result = await response.json();
 
   if (!response.ok) {
-    throw new Error(result.message || "Registration failed");
+    // Validation replies carry the real reason in errors[0] (e.g. which password rule failed).
+    throw new Error(result.errors?.[0]?.message || result.message || "Registration failed");
   }
 
   return result;

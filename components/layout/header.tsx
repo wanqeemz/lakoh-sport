@@ -7,6 +7,7 @@ import { LogOut, Menu, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
 
 interface AdminUser {
   id: number;
@@ -79,6 +80,7 @@ export function Header() {
         <Separator orientation="vertical" className="h-8" />
 
         <div className="flex items-center gap-2">
+          <ThemeToggle className="text-muted-foreground hover:bg-muted hover:text-foreground" />
           <div className="flex h-9 w-9 items-center justify-center rounded-full bg-muted">
             <User className="h-4 w-4" />
           </div>

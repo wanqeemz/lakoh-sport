@@ -80,7 +80,7 @@ export function ProductTable({
               <TableCell className="whitespace-nowrap text-sm">
                 {(() => {
                   const stock = product.variants.reduce((sum, variant) => sum + variant.stock, 0);
-                  return stock ? stock : <span className="font-medium text-red-600">Sold out</span>;
+                  return stock ? stock : <span className="font-medium text-red-600 dark:text-red-400">Sold out</span>;
                 })()}
                 <span className="block text-xs text-muted-foreground">
                   {product.variants.map((variant) => sizeLabel(variant.size)).join(", ")}

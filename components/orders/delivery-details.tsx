@@ -70,8 +70,8 @@ export function DeliveryDetails({
         </p>
       )}
       {order.orderNotes && (
-        <div className={cn("flex items-start gap-2.5 rounded-lg p-3", compact ? "border border-black" : "bg-amber-50 text-amber-900")}>
-          <MessageSquareText className={cn("mt-0.5 size-4 shrink-0", compact ? "text-black" : "text-amber-700")} />
+        <div className={cn("flex items-start gap-2.5 rounded-lg p-3", compact ? "border border-black" : "bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200")}>
+          <MessageSquareText className={cn("mt-0.5 size-4 shrink-0", compact ? "text-black" : "text-amber-700 dark:text-amber-400")} />
           <span>
             <span className="block text-xs font-semibold uppercase tracking-wide">Customer note</span>
             <span className="whitespace-pre-line">{order.orderNotes}</span>

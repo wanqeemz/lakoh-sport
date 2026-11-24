@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { changeCustomerPassword, CustomerProfileError } from "@/lib/api/customer-profile";
+import { passwordProblem } from "@/lib/password-policy";
+import { PasswordChecklist } from "@/components/account/password-checklist";
 
 const FIELDS = [
   { key: "current", label: "Current password", autoComplete: "current-password" },
@@ -32,8 +34,9 @@ export default function ChangePasswordPage() {
       setError("New passwords do not match.");
       return;
     }
-    if (new TextEncoder().encode(password.next).length > 72) {
-      setError("Password must not exceed 72 UTF-8 bytes.");
+    const problem = passwordProblem(password.next);
+    if (problem) {
+      setError(`${problem}.`);
       return;
     }
     setSaving(true);
@@ -77,6 +80,7 @@ export default function ChangePasswordPage() {
             </div>
           ))}
           <div className="space-y-4 sm:pl-[166px]">
+            <PasswordChecklist password={password.next} />
             <Feedback error={error} success={success} />
             <Button type="submit" variant="brand" size="lg" className="px-6" disabled={saving}>
               {saving && <Loader2 className="size-4 animate-spin" />}
@@ -88,8 +92,8 @@ export default function ChangePasswordPage() {
           <ShieldCheck className="mb-3 size-7 text-brand-strong" />
           <p className="font-semibold">Tips for a strong password</p>
           <ul className="mt-2 list-disc space-y-1 pl-4 text-muted-foreground">
-            <li>At least 8 characters</li>
-            <li>Mix letters, numbers and symbols</li>
+            <li>At least 8 characters, no spaces</li>
+            <li>Upper and lower case letters, a number and a symbol</li>
             <li>Don’t reuse a password from another site</li>
           </ul>
         </div>
