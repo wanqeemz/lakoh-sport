@@ -6,7 +6,7 @@ import { Prisma } from "../generated/prisma/client";
 import { authenticate, type AuthRequest } from "../middleware/auth";
 import { authenticateAdmin, type AdminAuthRequest } from "../middleware/admin-auth";
 import { authorizeAdmin } from "../middleware/authorizeAdmin";
-import { facilitySchema, bookingSchema, idSchema, pageSchema, bookingDay, bookingWindow } from "../utils/booking";
+import { facilitySchema, bookingSchema, idSchema, pageSchema, bookingDay, bookingWindow, BOOKING_DAYS_AHEAD } from "../utils/booking";
 import { cancelBillplzBills } from "../utils/billplz";
 
 export const facilitiesRouter = Router();
@@ -25,7 +25,7 @@ function failure(res: import("express").Response, error: unknown) {
     NOT_FOUND: [404, "Facility or booking not found"], UNAVAILABLE: [409, "This facility is not available for booking"],
     SLOT_TAKEN: [409, "That time has just been booked. Please choose another slot."],
     INVALID_DATE: [400, "Enter a valid date"], OUTSIDE_HOURS: [400, "Booking must fit within the facility opening hours"],
-    INVALID_BOOKING_TIME: [400, "Choose a future time within the next 90 days"],
+    INVALID_BOOKING_TIME: [400, `Choose a future time within the next ${BOOKING_DAYS_AHEAD} days`],
     CANNOT_CANCEL: [409, "Only upcoming, unpaid bookings can be cancelled online. Contact the facility for assistance."],
     INVALID_TRANSITION: [409, "This action is not available for the current booking status"],
   };
@@ -44,7 +44,7 @@ facilitiesRouter.get("/:id/availability", async (req, res) => {
   try {
     const day = bookingDay(req.query.date);
     const end = new Date(day.getTime() + 86400000);
-    if (end < new Date() || day.getTime() > Date.now() + 90 * 86400000) throw new Error("INVALID_BOOKING_TIME");
+    if (end < new Date() || day.getTime() > Date.now() + BOOKING_DAYS_AHEAD * 86400000) throw new Error("INVALID_BOOKING_TIME");
     const facility = await prisma.facility.findFirst({ where: { id: id.data, isActive: true } });
     if (!facility) throw new Error("NOT_FOUND");
     const slots = await prisma.facilityBookingSlot.findMany({ where: { facilityId: id.data, startsAt: { gte: day, lt: end }, booking: { OR: [{ status: "CONFIRMED" }, { status: "COMPLETED" }, { status: "PENDING", expiresAt: { gt: new Date() } }] } }, select: { startsAt: true } });
