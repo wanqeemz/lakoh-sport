@@ -14,6 +14,8 @@ import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toast";
 import { sizeLabel } from "@/lib/api/products";
 import { createOrder, getMyOrders, OrderApiError } from "@/lib/api/orders";
+import { PromoCodeField } from "@/components/shop/promo-code-field";
+import type { PromoCheck } from "@/lib/api/promo";
 import { formatKg, getShippingRates, quoteShipping, type ShippingQuote, type ShippingRates } from "@/lib/api/shipping";
 import type { Order } from "@/lib/types/order";
 import { assetUrl, cartLine, cartSubtotal, summarizeSizes } from "@/lib/custom-jersey";
@@ -179,7 +181,10 @@ export default function CheckoutPage() {
   const current = shipping?.key === shippingKey ? shipping : null;
   const shippingQuoteNow = chosenState ? current?.quote ?? null : null;
   const shippingLoading = !!chosenState && !current;
-  const total = subtotal + (shippingQuoteNow?.fee ?? 0);
+  // Promo code: money off the items only (the server checks it again when the order is placed).
+  const [promo, setPromo] = useState<PromoCheck | null>(null);
+  const discount = promo ? Math.min(promo.discount, subtotal) : 0;
+  const total = subtotal - discount + (shippingQuoteNow?.fee ?? 0);
 
   const [rates, setRates] = useState<ShippingRates | null>(null);
   useEffect(() => {
@@ -216,7 +221,7 @@ export default function CheckoutPage() {
         postcode: data.postcode,
         city: data.city,
         state: data.state,
-      });
+      }, promo?.code);
 
       if (!Number.isSafeInteger(order?.data?.id) || order.data.id <= 0) {
         throw new Error("The server returned an invalid order. Please check your order history before trying again.");
@@ -504,6 +509,12 @@ export default function CheckoutPage() {
                       )}
                     </dd>
                   </div>
+                  {discount > 0 && promo && (
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">Discount ({promo.code})</dt>
+                      <dd className="font-semibold text-brand-strong">− {money(discount)}</dd>
+                    </div>
+                  )}
                   {freeGap !== null && (
                     <p className="rounded-md bg-brand/15 px-2.5 py-1.5 text-xs">
                       Add <span className="font-semibold">{money(freeGap)}</span> more for free delivery.
@@ -516,6 +527,7 @@ export default function CheckoutPage() {
                 </dl>
 
                 <div className="space-y-3 p-5">
+                  <PromoCodeField subtotal={subtotal} applied={promo} onChange={setPromo} disabled={isSubmitting} />
                   {submitError && (
                     <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive" role="alert">
                       {submitError}

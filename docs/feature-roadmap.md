@@ -18,7 +18,7 @@ Status: **Done** = already in the site · **Partly** = some of it exists · **To
 | 2h | Multiple jersey colours | Done | Colours step. |
 | 2i | Collar own colour, both cuffs one colour, waist own colour | Done | Trim colour groups. |
 | 3 | Bulk order of existing (shop) jerseys with per-player size, name, number, logo, notes | To do | Shop products are ordered by size and quantity only. |
-| 4 | Promo codes (field before payment, auto discount, admin management) | To do | — |
+| 4 | Promo codes (field before payment, auto discount, admin management) | Done | Checkout promo field; % or RM off items, min spend, cap, dates, total and per-customer limits; Office › Promo Codes. |
 | 5a | Facility status: Available / Fully booked / Closed / Under maintenance | Partly | Slots show available/taken; no facility-level status or maintenance mode. |
 | 5b | Block unavailable slots | Done | Taken and past slots cannot be booked (server checks too). |
 | 5c | Company holiday / closure dates shown to customers | To do | — |

@@ -83,7 +83,8 @@ export type CreateOrderShipping = {
 export async function createOrder(
   token: string,
   items: CreateOrderItem[],
-  shipping: CreateOrderShipping
+  shipping: CreateOrderShipping,
+  promoCode?: string
 ) {
   const response = await fetch(`${API_URL}/api/orders`, {
     method: "POST",
@@ -94,6 +95,7 @@ export async function createOrder(
     body: JSON.stringify({
       items,
       shipping,
+      ...(promoCode ? { promoCode } : {}),
     }),
   });
 

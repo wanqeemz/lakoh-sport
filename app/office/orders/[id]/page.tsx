@@ -448,8 +448,14 @@ export default function OrderDetailPage() {
               <div className="mt-6 space-y-1.5 border-t pt-4 text-sm">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Items</span>
-                  <span>{formatCurrency(String(Number(order.total) - Number(order.shippingFee ?? 0)))}</span>
+                  <span>{formatCurrency(String(Number(order.total) - Number(order.shippingFee ?? 0) + Number(order.discount ?? 0)))}</span>
                 </div>
+                {Number(order.discount ?? 0) > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Promo code{order.promoCode ? ` · ${order.promoCode}` : ""}</span>
+                    <span className="font-medium text-brand-strong">− {formatCurrency(String(order.discount))}</span>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">
                     Delivery

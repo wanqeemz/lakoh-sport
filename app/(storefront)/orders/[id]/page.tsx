@@ -483,6 +483,13 @@ export default function OrderDetailsPage() {
     </span>
   </div>
 
+  {Number(order.discount ?? 0) > 0 && (
+    <div className="mt-3 flex items-center justify-between">
+      <span className="text-sm text-muted-foreground">Discount{order.promoCode ? ` (${order.promoCode})` : ""}</span>
+      <span className="font-medium text-brand-strong">− RM {Number(order.discount).toFixed(2)}</span>
+    </div>
+  )}
+
   <div className="mt-3 flex items-center justify-between">
     <span className="text-sm text-muted-foreground">
       Delivery

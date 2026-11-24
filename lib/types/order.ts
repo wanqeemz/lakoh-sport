@@ -98,6 +98,9 @@ export type Order = {
 
   // Delivery charge (included in total; 0 for orders placed before delivery charges)
   shippingFee?: string;
+  // Promo code used and the money it took off the items (total already includes it).
+  promoCode?: string | null;
+  discount?: string;
   shippingZone?: "WEST" | "EAST" | null;
   shippingWeight?: number | null;
 

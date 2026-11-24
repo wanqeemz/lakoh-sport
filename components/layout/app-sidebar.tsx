@@ -15,7 +15,8 @@ import {
   CreditCard,
   CalendarDays,
   Trophy,
-  MessageSquareQuote
+  MessageSquareQuote,
+  TicketPercent
 } from "lucide-react";
 
 import { BrandLogo } from "@/components/layout/brand-logo";
@@ -63,6 +64,7 @@ const menuItems = [
   },
   { title: "Facilities", url: "/office/facilities", icon: Trophy, roles: ["ADMIN"] },
   { title: "Facility Bookings", url: "/office/facility-bookings", icon: CalendarDays, roles: ["ADMIN"] },
+  { title: "Promo Codes", url: "/office/promo-codes", icon: TicketPercent, roles: ["ADMIN"] },
   { title: "Reviews", url: "/office/reviews", icon: MessageSquareQuote, roles: ["ADMIN", "SALES_ADMIN"] },
   {
     title: "Settings",

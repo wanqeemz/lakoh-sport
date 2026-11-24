@@ -233,6 +233,11 @@ async function handlePayment() {
                 Includes delivery RM {Number(order.shippingFee).toFixed(2)}
               </p>
             )}
+            {Number(order.discount ?? 0) > 0 && (
+              <p className="mt-1 text-xs font-medium text-brand-strong">
+                Promo {order.promoCode} saved you RM {Number(order.discount).toFixed(2)}
+              </p>
+            )}
           </div>
 
           {returned && !isPaid && (

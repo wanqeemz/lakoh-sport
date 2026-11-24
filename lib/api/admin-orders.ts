@@ -85,6 +85,9 @@ export interface AdminOrder {
   shippedAt: string | null;
   deliveredAt: string | null;
   shippingFee?: string;
+  // Promo code used and the money it took off the items (total already includes it).
+  promoCode?: string | null;
+  discount?: string;
   shippingZone?: "WEST" | "EAST" | null;
   shippingWeight?: number | null;
   shippingName?: string | null;
