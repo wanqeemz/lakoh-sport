@@ -197,8 +197,10 @@ type DesignBody = {
   layers: DesignLayer[];
   /** false = plain jerseys without player names and numbers (missing = with). */
   printNames?: boolean;
-  /** The customer's extra requirements for our team (fabric, deadline, special requests...). */
+  /** The customer's extra requirements for our team (deadline, special requests...). */
   notes?: string;
+  /** Fabric code (see /api/jersey-fabrics). Missing on older designs. */
+  fabric?: string;
 };
 
 export type JerseyDesign = DesignBody & {

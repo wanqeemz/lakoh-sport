@@ -59,6 +59,8 @@ customDesign?: CustomJerseyDesign | null;
 players?: OrderItemPlayer[];
 designVersion?: number;
 designUpdatedAt?: string | null;
+fabricName?: string | null;
+fabricSurcharge?: string | number | null;
 }
 
 export interface AdminOrder {

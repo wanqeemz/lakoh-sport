@@ -196,6 +196,13 @@ function JerseyPage({
         <DeliveryDetails order={order} fallback={{ name: order.customer.name, phone: order.customer.phone }} compact className="text-[12px]" />
       </div>
 
+      {item.fabricName && (
+        <p className="mt-3 rounded-lg border-2 border-neutral-900 p-2.5 text-[15px]">
+          <span className="text-[12px] font-bold uppercase tracking-wide">Fabric: </span>
+          <span className="font-black uppercase">{item.fabricName}</span>
+        </p>
+      )}
+
       {isTemplateDesign(design) && (
         <>
           {design.notes?.trim() && (

@@ -41,6 +41,9 @@ export type OrderItem = {
   players?: OrderItemPlayer[];
   designVersion?: number;
   designUpdatedAt?: string | null;
+  // Custom jersey fabric, copied when ordered.
+  fabricName?: string | null;
+  fabricSurcharge?: string | number | null;
 };
 
 export type OrderItemPlayer = {

@@ -447,6 +447,12 @@ export default function CheckoutPage() {
                               <p>
                                 {styleLabel(designStyle(item.design))} · {imageCount(item.design)} image{imageCount(item.design) === 1 ? "" : "s"}
                               </p>
+                              {item.fabric && (
+                                <p>
+                                  Fabric: <span className="font-medium text-foreground">{item.fabric.name}</span>
+                                  {item.fabric.surcharge > 0 && ` (+RM ${item.fabric.surcharge.toFixed(2)} each)`}
+                                </p>
+                              )}
                               <p>{summarizeSizes(item.players.map((player) => player.size))}</p>
                               <p className="line-clamp-2">
                                 {printsNames(item.design)

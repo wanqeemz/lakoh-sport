@@ -57,6 +57,7 @@ import { TemplateEditor, type EditorSelection } from "@/components/jersey/templa
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { uploadCustomJerseyImage, CustomJerseyUploadError } from "@/lib/api/custom-jersey";
+import { getJerseyFabrics, surchargeLabel, type JerseyFabric } from "@/lib/api/fabrics";
 import { OrderApiError, updateCustomJerseyDesign } from "@/lib/api/orders";
 import { useCartStore } from "@/lib/store/cart-store";
 import {
@@ -125,6 +126,7 @@ const STUDIO_KEY = "lakoh-3d-studio";
 
 const DESIGN_STEPS = [
   { id: "style", label: "Style" },
+  { id: "fabric", label: "Fabric" },
   { id: "artwork", label: "Artwork" },
   { id: "colours", label: "Colours" },
   { id: "lettering", label: "Name & number" },
@@ -362,7 +364,33 @@ function DesignerWorkspace({
             : cartItems
         );
   const totalQuantity = inCart + players.length;
-  const unitPrice = customJerseyUnitPrice(totalQuantity);
+
+  // Fabric: chosen by the customer; new designs start on the first fabric on offer.
+  // After payment it stays as ordered (it set the price paid).
+  const fabricLocked = lockedQuantity !== null;
+  const [fabrics, setFabrics] = useState<JerseyFabric[] | null>(null);
+  const [fabricsError, setFabricsError] = useState("");
+  const [fabricsReload, setFabricsReload] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    getJerseyFabrics(controller.signal)
+      .then((list) => {
+        setFabrics(list);
+        setFabricsError("");
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setFabricsError(error instanceof Error ? error.message : "Unable to load fabrics");
+      });
+    return () => controller.abort();
+  }, [fabricsReload]);
+  const chosenFabric = fabrics?.find((fabric) => fabric.code === design.fabric) ?? null;
+  // The design's fabric was withdrawn since it was chosen (only matters while it can still change).
+  const fabricWithdrawn = !!fabrics && !!design.fabric && !chosenFabric;
+  const selectedFabric = chosenFabric ?? (design.fabric || fabricLocked ? null : fabrics?.[0] ?? null);
+  const fabricSurcharge = selectedFabric?.surcharge ?? 0;
+
+  const tierPrice = customJerseyUnitPrice(totalQuantity);
+  const unitPrice = tierPrice + fabricSurcharge;
   const nextTier = nextPriceTier(totalQuantity);
 
   // Turn the 3D view to a part of the jersey.
@@ -780,10 +808,17 @@ function DesignerWorkspace({
       toast.add({ title: `This paid order must keep ${lockedQuantity} jerseys`, type: "error" });
       return;
     }
+    if (!fabricLocked && (fabricWithdrawn || (fabrics?.length && !selectedFabric))) {
+      toast.add({ title: "Please choose a fabric", description: "The fabric you picked is no longer available.", type: "error" });
+      document.getElementById("fabric")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
     if (!captureRef.current) {
       toast.add({ title: "The 3D preview is still loading", description: "Please wait a moment.", type: "error" });
       return;
     }
+    // The fabric goes with the design (paid orders keep theirs as it was).
+    const savedDesign: JerseyDesign = fabricLocked || !selectedFabric ? design : { ...design, fabric: selectedFabric.code };
 
     setAdding(true);
     try {
@@ -795,7 +830,7 @@ function DesignerWorkspace({
 
       if (mode.kind === "order") {
         await updateCustomJerseyDesign(token, mode.orderId, mode.itemId, {
-          design: designForRequest(design),
+          design: designForRequest(savedDesign),
           previewUploadId: preview.id,
           players: cleanPlayers,
         });
@@ -810,8 +845,11 @@ function DesignerWorkspace({
         name: "Custom Jersey",
         image: preview.fileUrl,
         previewUploadId: preview.id,
-        design: { ...design, notes: design.notes?.trim() || undefined },
+        design: { ...savedDesign, notes: savedDesign.notes?.trim() || undefined },
         players: cleanPlayers,
+        ...(selectedFabric
+          ? { fabric: { code: selectedFabric.code, name: selectedFabric.name, surcharge: selectedFabric.surcharge } }
+          : {}),
       };
 
       if (mode.kind === "cart") {
@@ -987,11 +1025,75 @@ function DesignerWorkspace({
           </div>
         </section>
 
+        {/* Fabric */}
+        <section id="fabric" className="scroll-mt-24 space-y-4 rounded-2xl border bg-card p-5 shadow-sm">
+          <StepTitle
+            step={2}
+            title="Fabric"
+            hint={fabricLocked ? "This order is paid, so the fabric stays as ordered." : "Pick the material your jerseys are made from."}
+          />
+          {fabricsError ? (
+            <p className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+              {fabricsError}
+              <Button type="button" size="sm" variant="outline" onClick={() => setFabricsReload((value) => value + 1)}>
+                Try again
+              </Button>
+            </p>
+          ) : !fabrics ? (
+            <p role="status" className="text-sm text-muted-foreground">
+              <Loader2 className="mr-2 inline h-4 w-4 animate-spin" />
+              Loading fabrics...
+            </p>
+          ) : !fabrics.length ? (
+            <p className="text-sm text-muted-foreground">Our team will confirm the fabric with you.</p>
+          ) : (
+            <>
+              {fabricWithdrawn && !fabricLocked && (
+                <p className="flex items-start gap-2 rounded-lg bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> The fabric you chose is no longer available. Please pick another one.
+                </p>
+              )}
+              <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Fabric">
+                {fabrics.map((fabric) => {
+                  const selected = selectedFabric?.code === fabric.code;
+                  return (
+                    <button
+                      key={fabric.code}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      disabled={fabricLocked && !selected}
+                      onClick={() => !fabricLocked && setDesign({ ...design, fabric: fabric.code })}
+                      className={`flex gap-3 rounded-xl border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                        selected ? "border-brand-strong bg-brand/10 ring-2 ring-brand-strong" : "hover:border-primary/50"
+                      }`}
+                    >
+                      <FabricSwatch code={fabric.code} />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                          <span className="font-semibold">{fabric.name}</span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                              fabric.surcharge > 0 ? "bg-ink text-brand" : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                            }`}
+                          >
+                            {surchargeLabel(fabric.surcharge)}
+                          </span>
+                        </span>
+                        <span className="mt-1 block text-xs leading-5 text-muted-foreground">{fabric.description}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </section>
 
         {/* Template editor */}
         <div id="artwork" className="scroll-mt-24 space-y-3 rounded-2xl border bg-card p-4 shadow-sm sm:p-5">
           <div className="flex flex-wrap items-center gap-2">
-            <StepTitle step={2} title="Artwork" hint="Click a part to colour it or add images" className="mr-auto w-full sm:w-auto" />
+            <StepTitle step={3} title="Artwork" hint="Click a part to colour it or add images" className="mr-auto w-full sm:w-auto" />
             <Button type="button" size="icon" variant="outline" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!history.past.length} onClick={() => dispatch({ type: "undo" })}>
               <Undo2 className="h-4 w-4" />
             </Button>
@@ -1145,7 +1247,7 @@ function DesignerWorkspace({
           <div className="grid gap-6 2xl:grid-cols-2">
         {/* Colours */}
         <div id="colours" className="scroll-mt-24 space-y-5 rounded-2xl border bg-card p-5 shadow-sm">
-          <StepTitle step={3} title="Colours" />
+          <StepTitle step={4} title="Colours" />
           <ColorField label="Main colour (body and sleeves)" value={pieceColor(design, "FRONT")} onChange={(hex) => setPieceColors(MAIN_PIECES, hex)} />
           {/* Collar, cuffs and waist band each have their own colour; both cuffs always match. */}
           {TRIM_COLOR_GROUPS.filter((group) => group.pieces.some((piece) => pieces.includes(piece))).map((group) => (
@@ -1186,7 +1288,7 @@ function DesignerWorkspace({
 
         {/* Lettering */}
         <div id="lettering" className="scroll-mt-24 space-y-5 rounded-2xl border bg-card p-5 shadow-sm">
-          <StepTitle step={4} title="Name & number" />
+          <StepTitle step={5} title="Name & number" />
           <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Names and numbers">
             {([
               { on: true, title: "With name & number", hint: "Each player's name and number printed" },
@@ -1314,7 +1416,7 @@ function DesignerWorkspace({
         {/* Players */}
         <div id="players" className="scroll-mt-24 space-y-3 rounded-2xl border bg-card p-5 shadow-sm">
           <StepTitle
-            step={5}
+            step={6}
             title="Players"
             hint={
               <>
@@ -1548,7 +1650,7 @@ function DesignerWorkspace({
         {/* Notes for the team */}
         <div id="notes" className="scroll-mt-24 space-y-3 rounded-2xl border bg-card p-5 shadow-sm">
           <StepTitle
-            step={6}
+            step={7}
             title="Jersey notes"
             hint="Optional. Anything our team should know: fabric, collar details, sock or shorts matching, event date, special requests."
           />
@@ -1687,14 +1789,20 @@ function DesignerWorkspace({
               {[...CUSTOM_JERSEY_PRICE_TIERS].reverse().map((tier, index, tiers) => {
                 const upper = tiers[index + 1]?.minQuantity;
                 return (
-                  <div key={tier.minQuantity} className={`rounded-lg border p-2 ${unitPrice === tier.unitPrice ? "border-ink bg-ink text-ink-foreground" : ""}`}>
-                    <p className={unitPrice === tier.unitPrice ? "text-ink-muted" : "text-muted-foreground"}>{upper ? `${tier.minQuantity}–${upper - 1}` : `${tier.minQuantity}+`} pcs</p>
+                  <div key={tier.minQuantity} className={`rounded-lg border p-2 ${tierPrice === tier.unitPrice ? "border-ink bg-ink text-ink-foreground" : ""}`}>
+                    <p className={tierPrice === tier.unitPrice ? "text-ink-muted" : "text-muted-foreground"}>{upper ? `${tier.minQuantity}–${upper - 1}` : `${tier.minQuantity}+`} pcs</p>
                     <p className="font-semibold">{money(tier.unitPrice)}</p>
                   </div>
                 );
               })}
             </div>
             <div className="space-y-1 text-sm">
+              {selectedFabric && (
+                <div className="flex justify-between gap-2 text-xs">
+                  <span className="text-muted-foreground">Fabric · {selectedFabric.name}</span>
+                  <span className="font-medium">{surchargeLabel(selectedFabric.surcharge)}</span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-muted-foreground">
                   {players.length} jersey{players.length > 1 ? "s" : ""} × {money(unitPrice)}
@@ -1709,7 +1817,7 @@ function DesignerWorkspace({
               )}
               {nextTier && (
                 <p className="rounded-md bg-brand/20 px-2.5 py-1.5 text-xs font-medium">
-                  Add {nextTier.minQuantity - totalQuantity} more to pay {money(nextTier.unitPrice)} each.
+                  Add {nextTier.minQuantity - totalQuantity} more to pay {money(nextTier.unitPrice + fabricSurcharge)} each.
                 </p>
               )}
             </div>
@@ -2195,5 +2303,30 @@ function ImportReview({
         </Button>
       </div>
     </div>
+  );
+}
+
+/** Texture hints for the fabrics we know; other fabrics get a plain knit swatch. */
+const FABRIC_TEXTURES: Record<string, string> = {
+  // Smooth, fine sheen.
+  MICROFIBER: "linear-gradient(135deg, rgba(255,255,255,.35), rgba(255,255,255,0) 55%)",
+  // Fine double-knit ribs.
+  DRIFIT_INTERLOCK: "repeating-linear-gradient(90deg, rgba(255,255,255,.22) 0 1.5px, transparent 1.5px 4px)",
+  // Little air holes.
+  HONEYCOMB: "radial-gradient(circle at 50% 50%, rgba(10,20,40,.55) 0 1.6px, transparent 2px) 0 0 / 6px 6px",
+  // Woven pattern.
+  JACQUARD:
+    "repeating-linear-gradient(45deg, rgba(255,255,255,.25) 0 2px, transparent 2px 7px), repeating-linear-gradient(-45deg, rgba(255,255,255,.15) 0 2px, transparent 2px 7px)",
+  // Thick, firm, matt.
+  MILANO: "repeating-linear-gradient(0deg, rgba(0,0,0,.18) 0 1px, transparent 1px 3px)",
+};
+
+function FabricSwatch({ code }: { code: string }) {
+  return (
+    <span
+      aria-hidden
+      className="size-12 shrink-0 rounded-lg border border-black/10 bg-[#2457C5] shadow-inner"
+      style={{ background: `${FABRIC_TEXTURES[code] ?? "repeating-linear-gradient(90deg, rgba(255,255,255,.15) 0 1px, transparent 1px 3px)"}, #2457C5` }}
+    />
   );
 }

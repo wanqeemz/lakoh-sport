@@ -122,10 +122,10 @@ export function customJerseyQuantity(items: CartItem[]): number {
   );
 }
 
-/** Unit price and line total for any cart item, using the current bulk tier. */
+/** Unit price and line total for any cart item: custom jerseys use the current bulk tier plus their fabric surcharge. */
 export function cartLine(item: CartItem, items: CartItem[]) {
   if (item.type === "CUSTOM_JERSEY") {
-    const unitPrice = customJerseyUnitPrice(customJerseyQuantity(items));
+    const unitPrice = customJerseyUnitPrice(customJerseyQuantity(items)) + (item.fabric?.surcharge ?? 0);
     return { unitPrice, quantity: item.players.length, total: unitPrice * item.players.length };
   }
   return { unitPrice: item.price, quantity: item.quantity, total: item.price * item.quantity };

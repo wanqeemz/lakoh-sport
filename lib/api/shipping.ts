@@ -39,11 +39,17 @@ export async function getShippingRates(): Promise<ShippingRates> {
 export async function quoteShipping(state: string, items: CartItem[], signal?: AbortSignal): Promise<ShippingQuote> {
   const products = items.flatMap((item) => (item.type === "CUSTOM_JERSEY" ? [] : [{ productId: item.productId, quantity: item.quantity }]));
   const customJerseys = items.reduce((sum, item) => sum + (item.type === "CUSTOM_JERSEY" ? item.players.length : 0), 0);
+  // Jerseys per fabric, so fabric surcharges count towards free delivery.
+  const perFabric = new Map<string, number>();
+  for (const item of items) {
+    if (item.type === "CUSTOM_JERSEY" && item.fabric) perFabric.set(item.fabric.code, (perFabric.get(item.fabric.code) ?? 0) + item.players.length);
+  }
+  const fabrics = [...perFabric].map(([code, quantity]) => ({ code, quantity }));
   return read(
     await fetch(`${API_URL}/api/shipping/quote`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ state, products, customJerseys }),
+      body: JSON.stringify({ state, products, customJerseys, fabrics }),
       signal,
     })
   );

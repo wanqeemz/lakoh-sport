@@ -18,7 +18,10 @@ import {
   type TemplateDesign,
 } from "@/lib/jersey-design";
 
-type CustomJerseyFields = Pick<OrderItem, "previewImageUrl" | "customDesign" | "players" | "designVersion" | "designUpdatedAt">;
+type CustomJerseyFields = Pick<
+  OrderItem,
+  "previewImageUrl" | "customDesign" | "players" | "designVersion" | "designUpdatedAt" | "fabricName" | "fabricSurcharge"
+>;
 
 /** True for jerseys designed by the customer (not old admin templates). */
 export function isCustomDesignItem(item: CustomJerseyFields) {
@@ -36,8 +39,17 @@ export function CustomJerseyDetails({ item, showFiles = false }: { item: CustomJ
   const withNames = !design || !isTemplateDesign(design) || printsNames(design);
   const notes = design && isTemplateDesign(design) ? design.notes?.trim() : "";
 
+  const surcharge = Number(item.fabricSurcharge ?? 0);
+
   return (
     <div className="mt-3 space-y-4">
+      {item.fabricName && (
+        <p className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-muted-foreground">Fabric:</span>
+          <span className="rounded-full bg-ink px-2.5 py-0.5 text-xs font-semibold text-brand">{item.fabricName}</span>
+          {surcharge > 0 && <span className="text-xs text-muted-foreground">+RM {surcharge.toFixed(2)} per jersey</span>}
+        </p>
+      )}
       {notes && (
         <div className="rounded-lg border border-brand-strong/40 bg-brand/10 p-3 text-sm">
           <p className="flex items-center gap-1.5 font-semibold">

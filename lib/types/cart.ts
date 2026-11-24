@@ -39,6 +39,9 @@ export type CustomJerseyCartItem = {
 
   design: JerseyDesign;
   players: JerseyPlayer[];
+  // Fabric chosen in the designer (its surcharge is added to each jersey's price).
+  // The server uses the fabric's current surcharge when the order is placed.
+  fabric?: { code: string; name: string; surcharge: number };
 };
 
 // Both item types share the same cart

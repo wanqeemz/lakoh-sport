@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { ShippingRatesCard } from "./shipping-rates-card";
+import { FabricsCard } from "./fabrics-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 function Feedback({ error, success }: { error: string; success: string }) {
@@ -95,6 +96,7 @@ export default function SettingsPage() {
         <Card><CardHeader><CardTitle className="flex items-center gap-2"><CreditCard className="size-5" />Billplz Sandbox</CardTitle><p className="text-sm text-muted-foreground">Payment configuration status for sandbox testing.</p></CardHeader><CardContent className="space-y-4"><Status label="API key" ready={settings.connections.billplz.apiKeyConfigured} /><Status label="Collection ID" ready={settings.connections.billplz.collectionConfigured} /><Status label="Signature key" ready={settings.connections.billplz.signatureConfigured} /><Status label="Public HTTPS callback URL" ready={settings.connections.billplz.callbackReady} /><p className="border-t pt-4 text-xs text-muted-foreground">Configure payment credentials and BACKEND_PUBLIC_URL in the backend environment file, then restart the backend. A public HTTPS callback URL is required. These indicators check configuration, not connectivity or credential validity.</p></CardContent></Card>
         <Card><CardHeader><CardTitle className="flex items-center gap-2"><Mail className="size-5" />Email & System</CardTitle><p className="text-sm text-muted-foreground">Check the configuration used for store email.</p></CardHeader><CardContent className="space-y-4"><Status label="SMTP host" ready={settings.connections.email.hostConfigured} /><Status label="SMTP username" ready={settings.connections.email.userConfigured} /><Status label="SMTP password" ready={settings.connections.email.passwordConfigured} /><div className="flex items-center justify-between border-t pt-4 text-sm"><span>Office API</span><Badge>Connected</Badge></div><div className="flex items-center justify-between text-sm"><span>Store currency</span><span className="font-medium">MYR (RM)</span></div><p className="text-xs text-muted-foreground">Email credentials are managed in the backend environment file. Save changes there and restart the backend to apply them.</p></CardContent></Card>
         <ShippingRatesCard />
+        <FabricsCard />
       </div>
     </>}
   </div>;

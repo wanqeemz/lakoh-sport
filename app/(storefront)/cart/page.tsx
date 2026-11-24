@@ -142,6 +142,7 @@ export default function CartPage() {
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {customCount} custom jersey{customCount === 1 ? "" : "s"} in your cart · now {money(tierPrice ?? 0)} each
+                        {cartItems.some((item) => item.type === "CUSTOM_JERSEY" && (item.fabric?.surcharge ?? 0) > 0) && " + fabric"}
                       </p>
                       {nextTier && (
                         <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-white">
@@ -186,6 +187,12 @@ export default function CartPage() {
                             {isCustom ? (
                               <>
                                 <span className="rounded-md bg-muted px-2 py-0.5">{styleLabel(designStyle(item.design))}</span>
+                                {item.fabric && (
+                                  <span className="rounded-md bg-ink px-2 py-0.5 font-medium text-brand">
+                                    {item.fabric.name}
+                                    {item.fabric.surcharge > 0 && ` +RM ${item.fabric.surcharge.toFixed(2)}`}
+                                  </span>
+                                )}
                                 <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5">
                                   <Users className="size-3" /> {item.players.length} player{item.players.length === 1 ? "" : "s"}
                                 </span>
