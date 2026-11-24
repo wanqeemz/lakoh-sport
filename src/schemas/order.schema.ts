@@ -214,6 +214,7 @@ export const createOrderSchema = z.object({
   )
   .min(1, "Order must contain at least one item"),
   shipping: shippingAddressSchema,
+  promoCode: z.string().trim().max(40).optional(),
 });
 
 export const updateOrderStatusSchema = z.object({

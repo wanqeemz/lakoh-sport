@@ -148,7 +148,15 @@ model Order {
   // Customer note for the order (delivery instructions, needed-by date, ...).
   orderNotes        String? @db.Text
 
+  // Promo code used (code kept as typed, in case the promo is deleted later) and the
+  // discount taken off the items. total = items - discount + shippingFee.
+  promoCodeId       Int?
+  promoCode         String? @db.VarChar(40)
+  discount          Decimal @default(0) @db.Decimal(10, 2)
+  promo             PromoCode? @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
+
   @@index([customerId])
+  @@index([promoCodeId])
   @@index([shippingStatus])
   @@map("orders")
 }
@@ -468,4 +476,37 @@ model Review {
 
   @@index([status, featured])
   @@map("reviews")
+}
+
+enum PromoType {
+  PERCENT
+  FIXED
+}
+
+/// Discount code typed at checkout. Takes money off the items (not delivery).
+/// Uses are counted from orders that are not cancelled.
+model PromoCode {
+  id               Int       @id @default(autoincrement())
+  code             String    @unique @db.VarChar(40)
+  description      String?   @db.VarChar(200)
+  type             PromoType
+  /// PERCENT: 1-100 (% off). FIXED: RM off.
+  value            Decimal   @db.Decimal(10, 2)
+  /// Cap for a percentage discount (RM); null = no cap.
+  maxDiscount      Decimal?  @db.Decimal(10, 2)
+  /// Items must add up to at least this (RM).
+  minSubtotal      Decimal   @default(0) @db.Decimal(10, 2)
+  startsAt         DateTime?
+  endsAt           DateTime?
+  /// Total uses across all customers; null = unlimited.
+  usageLimit       Int?
+  /// Uses per customer; null = unlimited.
+  perCustomerLimit Int?      @default(1)
+  isActive         Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  orders Order[]
+
+  @@map("promo_codes")
 }

@@ -25,6 +25,7 @@ import { adminShippingRouter, shippingRouter } from "./routes/shipping.routes";
 import { expireUnpaidBookings, facilityPaymentsRouter } from "./routes/facility-payments.routes";
 import { adminFabricsRouter, fabricsRouter } from "./routes/fabrics.routes";
 import { adminReviewsRouter, reviewsRouter } from "./routes/reviews.routes";
+import { adminPromoRouter, promoRouter } from "./routes/promo.routes";
 
 const app = express();
 
@@ -55,6 +56,8 @@ app.use("/api/admin/jersey-fabrics", adminFabricsRouter);
 app.use("/api/jersey-fabrics", fabricsRouter);
 app.use("/api/admin/reviews", adminReviewsRouter);
 app.use("/api/reviews", reviewsRouter);
+app.use("/api/admin/promo-codes", adminPromoRouter);
+app.use("/api/promo-codes", promoRouter);
 app.use("/api/shipping", shippingRouter);
 app.use("/api/admin/dashboard", adminDashboardRouter);
 app.use(/^\/api\/admin(?=\/(?:facilities|facility-bookings)(?:\/|$))/, adminFacilitiesRouter);

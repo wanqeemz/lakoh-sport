@@ -34,6 +34,7 @@ import {
 import { categoryGrams, getShippingSettings, parcelGrams, shippingQuote } from "../utils/shipping";
 import { resolveFabric, withSurcharge } from "../utils/fabrics";
 import { sendEmail } from "../services/email.service";
+import { PromoError, reapplyPromo, redeemPromo } from "../utils/promo";
 
 const router = Router();
 
@@ -79,6 +80,7 @@ router.post(
         city: string;
         state: string;
       };
+      const promoCode = typeof req.body.promoCode === "string" && req.body.promoCode.trim() ? (req.body.promoCode as string) : null;
 
       const order = await prisma.$transaction(async (tx) => {
         const productItems = items.filter(
@@ -177,6 +179,10 @@ router.post(
         // Take stock for ready-made products; rolls back with the transaction.
         await reserveStock(tx, productOrderItems);
 
+        // Promo code: money off the items (not delivery), checked and locked here.
+        const redeemed = promoCode ? await redeemPromo(tx, { code: promoCode, customerId, subtotal: total, lock: true }) : null;
+        const discount = redeemed?.discount ?? new Prisma.Decimal(0);
+
         // Delivery charge by zone and parcel weight (added to the total).
         const shippingSettings = await getShippingSettings(tx);
         const itemGrams =
@@ -192,8 +198,11 @@ router.post(
           data: {
             orderNumber: "",
             customerId,
-            total: total.plus(quote.fee),
+            total: total.minus(discount).plus(quote.fee),
             shippingFee: quote.fee,
+            promoCodeId: redeemed?.promo.id ?? null,
+            promoCode: redeemed?.promo.code ?? null,
+            discount,
             shippingZone: quote.zone,
             shippingWeight: quote.grams,
 
@@ -253,6 +262,9 @@ router.post(
         data: order,
       });
     } catch (error) {
+      if (error instanceof PromoError) {
+        return res.status(400).json({ success: false, message: error.message, code: "PROMO_INVALID" });
+      }
       if (error instanceof Error) {
         if (error.message === "INVALID_PRODUCTS") {
           return res.status(400).json({
@@ -729,10 +741,12 @@ router.patch(
             shippingFee = quote.fee;
             shippingWeight = quote.grams;
           }
-          const total = itemsTotal.plus(shippingFee);
+          // A promo on the order is worked out again on the new items total.
+          const discount = await reapplyPromo(tx, order, itemsTotal);
+          const total = itemsTotal.minus(discount).plus(shippingFee);
 
           if (!total.equals(order.total)) {
-            await tx.order.update({ where: { id: orderId }, data: { total, shippingFee, shippingWeight } });
+            await tx.order.update({ where: { id: orderId }, data: { total, shippingFee, shippingWeight, discount } });
 
             // Old bills carry the old amount: retire them so paying one can no
             // longer mark the order as paid. A new bill is made at checkout.
