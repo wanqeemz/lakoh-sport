@@ -36,6 +36,7 @@ import { ColorField } from "@/components/jersey/color-field";
 import { useDesignAssets } from "@/components/jersey/template/design-images";
 import {
   createDefaultDesign,
+  defaultNameLayer,
   defaultNumberLayer,
   fillPiece,
   placeNewImage,
@@ -69,6 +70,10 @@ import {
 import {
   COLLAR_LABELS,
   COLLAR_STYLES,
+  DESIGN_NOTES_MAX,
+  TRIM_COLOR_GROUPS,
+  colorGroupOf,
+  printsNames,
   LETTERING_FONTS,
   LETTERING_FONT_LABELS,
   MAX_DESIGN_LAYERS,
@@ -93,7 +98,6 @@ import {
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const NAME_PATTERN = /^[A-Za-z .'-]*$/;
 const MAIN_PIECES: JerseyPiece[] = ["FRONT", "BACK", "SLEEVE_LEFT", "SLEEVE_RIGHT", "SIDE_LEFT", "SIDE_RIGHT", "PLACKET"];
-const TRIM_PIECES: JerseyPiece[] = ["COLLAR", "CUFF_LEFT", "CUFF_RIGHT", "WAIST"];
 const COLLAR_HINTS: Record<JerseyStyle["collar"], string> = {
   ROUND: "Crew neck, raglan sleeves, side panels",
   RETRO: "V-neck with fold-down collar and cuffs",
@@ -122,6 +126,7 @@ const DESIGN_STEPS = [
   { id: "colours", label: "Colours" },
   { id: "lettering", label: "Name & number" },
   { id: "players", label: "Players" },
+  { id: "notes", label: "Notes" },
 ];
 
 /** Numbered heading for each design step. */
@@ -335,6 +340,8 @@ function DesignerWorkspace({
   const style = design.style;
   const pieces = template.pieceKeys;
   const frontNumber = design.layers.find((layer) => layer.kind === "number" && layer.piece === "FRONT");
+  const withNames = printsNames(design);
+  const playerGrid = withNames ? "grid-cols-[28px_1fr_56px_72px_32px]" : "grid-cols-[28px_1fr_88px_32px]";
 
   // Bulk price uses this design's players plus other custom jerseys (cart or order).
   const inCart =
@@ -487,7 +494,29 @@ function DesignerWorkspace({
     showPart(piece);
   }
 
-  function setPieceColors(pieces: JerseyPiece[], color: string) {
+  // Names and numbers on or off. Turning them off keeps their positions so turning back on restores them.
+  const hiddenLettering = useRef<{ template: JerseyTemplate; layers: DesignLayer[] } | null>(null);
+  function setPrintNames(on: boolean) {
+    if (on === printsNames(design)) return;
+    if (!on) {
+      hiddenLettering.current = { template, layers: design.layers.filter((layer) => layer.kind !== "image") };
+      setDesign({ ...design, printNames: false, layers: design.layers.filter((layer) => layer.kind === "image") });
+      if (selectedLayer && selectedLayer.kind !== "image") setSelection({ type: "piece", piece: selectedLayer.piece });
+      return;
+    }
+    // Saved positions only fit the style they were placed on.
+    const saved = hiddenLettering.current;
+    const restore =
+      saved && saved.template === template && saved.layers.length
+        ? saved.layers
+        : [defaultNameLayer(template), defaultNumberLayer(template, "BACK")];
+    hiddenLettering.current = null;
+    const { printNames: _off, ...rest } = design;
+    void _off;
+    setDesign({ ...rest, layers: [...design.layers, ...restore] });
+  }
+
+  function setPieceColors(pieces: readonly JerseyPiece[], color: string) {
     setDesign({ ...design, colors: { ...design.colors, ...Object.fromEntries(pieces.map((piece) => [piece, color])) } });
   }
 
@@ -694,7 +723,8 @@ function DesignerWorkspace({
   async function handleSave() {
     if (!token) return goToLogin();
 
-    const invalid = players.find((player) => !NAME_PATTERN.test(player.name) || !/^\d{0,2}$/.test(player.number));
+    const invalid =
+      withNames && players.find((player) => !NAME_PATTERN.test(player.name) || !/^\d{0,2}$/.test(player.number));
     if (invalid) {
       toast.add({
         title: "Please check the player list",
@@ -720,7 +750,9 @@ function DesignerWorkspace({
     try {
       const previewBlob = await captureRef.current();
       const preview = await uploadCustomJerseyImage(token, previewBlob, "PREVIEW", "jersey-preview.png");
-      const cleanPlayers = players.map(({ name, number, size }) => ({ name: name.trim().toUpperCase(), number, size }));
+      const cleanPlayers = players.map(({ name, number, size }) =>
+        withNames ? { name: name.trim().toUpperCase(), number, size } : { name: "", number: "", size }
+      );
 
       if (mode.kind === "order") {
         await updateCustomJerseyDesign(token, mode.orderId, mode.itemId, {
@@ -739,7 +771,7 @@ function DesignerWorkspace({
         name: "Custom Jersey",
         image: preview.fileUrl,
         previewUploadId: preview.id,
-        design,
+        design: { ...design, notes: design.notes?.trim() || undefined },
         players: cleanPlayers,
       };
 
@@ -1059,9 +1091,9 @@ function DesignerWorkspace({
                   </label>
                 )}
                 <ColorField
-                  label={`${pieceLabel(selectedPiece, style)} colour`}
+                  label={colorGroupOf(selectedPiece).length > 1 ? "Cuffs colour (left & right)" : `${pieceLabel(selectedPiece, style)} colour`}
                   value={pieceColor(design, selectedPiece)}
-                  onChange={(hex) => setPieceColors([selectedPiece], hex)}
+                  onChange={(hex) => setPieceColors(colorGroupOf(selectedPiece), hex)}
                 />
               </div>
             ) : (
@@ -1076,10 +1108,24 @@ function DesignerWorkspace({
         <div id="colours" className="scroll-mt-24 space-y-5 rounded-2xl border bg-card p-5 shadow-sm">
           <StepTitle step={3} title="Colours" />
           <ColorField label="Main colour (body and sleeves)" value={pieceColor(design, "FRONT")} onChange={(hex) => setPieceColors(MAIN_PIECES, hex)} />
-          <ColorField label={style.sleeves === "SLEEVELESS" ? "Trim colour (collar, armholes)" : "Trim colour (collar, cuffs, waist, buttons)"} value={pieceColor(design, "COLLAR")} onChange={(hex) => setPieceColors(TRIM_PIECES, hex)} />
+          {/* Collar, cuffs and waist band each have their own colour; both cuffs always match. */}
+          {TRIM_COLOR_GROUPS.filter((group) => group.pieces.some((piece) => pieces.includes(piece))).map((group) => (
+            <ColorField
+              key={group.key}
+              label={`${
+                group.key === "collar" && style.sleeves === "SLEEVELESS"
+                  ? "Collar & armholes"
+                  : group.key === "collar" && style.collar === "BUTTON"
+                    ? "Collar & buttons"
+                    : group.label
+              } colour`}
+              value={pieceColor(design, group.pieces[0])}
+              onChange={(hex) => setPieceColors(group.pieces, hex)}
+            />
+          ))}
           <p className="text-xs text-muted-foreground">To colour one part only, click it on the template.</p>
           <div className="flex flex-wrap gap-1.5">
-            {pieces.map((piece) => (
+            {pieces.filter((piece) => piece !== "CUFF_RIGHT").map((piece) => (
               <button
                 key={piece}
                 type="button"
@@ -1092,7 +1138,7 @@ function DesignerWorkspace({
                 }`}
               >
                 <span className="h-3 w-3 rounded-full border" style={{ backgroundColor: pieceColor(design, piece) }} />
-                {pieceLabel(piece, style)}
+                {piece === "CUFF_LEFT" ? "Cuffs" : pieceLabel(piece, style)}
               </button>
             ))}
           </div>
@@ -1101,8 +1147,41 @@ function DesignerWorkspace({
 
         {/* Lettering */}
         <div id="lettering" className="scroll-mt-24 space-y-5 rounded-2xl border bg-card p-5 shadow-sm">
+          <StepTitle step={4} title="Name & number" />
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Names and numbers">
+            {([
+              { on: true, title: "With name & number", hint: "Each player's name and number printed" },
+              { on: false, title: "Without", hint: "Plain jerseys, sizes only" },
+            ] as const).map((option) => {
+              const selected = printsNames(design) === option.on;
+              return (
+                <button
+                  key={option.title}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => setPrintNames(option.on)}
+                  className={`rounded-xl border p-3 text-left transition-colors ${
+                    selected ? "border-brand-strong bg-brand/10 ring-2 ring-brand-strong" : "hover:border-primary/50"
+                  }`}
+                >
+                  <span className="flex items-center gap-2 text-sm font-semibold">
+                    <span
+                      className={`flex size-4 shrink-0 items-center justify-center rounded-full border-2 ${selected ? "border-brand-strong" : ""}`}
+                    >
+                      {selected && <span className="size-2 rounded-full bg-brand-strong" />}
+                    </span>
+                    {option.title}
+                  </span>
+                  <span className="mt-1 block pl-6 text-xs text-muted-foreground">{option.hint}</span>
+                </button>
+              );
+            })}
+          </div>
+          {printsNames(design) ? (
+          <>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <StepTitle step={4} title="Name & number" />
+            <p className="text-sm font-medium">Lettering style</p>
             {/* Name and number each have their own style. */}
             <div className="inline-flex rounded-lg border p-0.5 text-sm" role="tablist" aria-label="Style for">
               {(["name", "number"] as const).map((kind) => (
@@ -1183,6 +1262,12 @@ function DesignerWorkspace({
             <input type="checkbox" checked={Boolean(frontNumber)} onChange={(event) => toggleFrontNumber(event.target.checked)} />
             Number on the front too
           </label>
+          </>
+          ) : (
+            <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
+              No names or numbers will be printed. In the player list, just choose a size for each jersey.
+            </p>
+          )}
         </div>
 
 
@@ -1199,17 +1284,23 @@ function DesignerWorkspace({
             }
           />
           <div className="space-y-2">
-            <div className="grid grid-cols-[28px_1fr_56px_72px_32px] gap-2 px-1 text-xs font-medium text-muted-foreground">
+            <div className={`grid ${playerGrid} gap-2 px-1 text-xs font-medium text-muted-foreground`}>
               <span />
-              <span>Name</span>
-              <span>No.</span>
+              {withNames ? (
+                <>
+                  <span>Name</span>
+                  <span>No.</span>
+                </>
+              ) : (
+                <span>Jersey</span>
+              )}
               <span>Size</span>
               <span />
             </div>
-            {players.map((player) => {
+            {players.map((player, index) => {
               const active = player.id === activePlayer?.id;
               return (
-                <div key={player.id} className="grid grid-cols-[28px_1fr_56px_72px_32px] items-center gap-2">
+                <div key={player.id} className={`grid ${playerGrid} items-center gap-2`}>
                   <button
                     type="button"
                     aria-label="Preview this player"
@@ -1224,6 +1315,8 @@ function DesignerWorkspace({
                   >
                     <UserRound className="h-4 w-4" />
                   </button>
+                  {withNames ? (
+                  <>
                   <input
                     aria-label="Player name"
                     maxLength={15}
@@ -1248,6 +1341,10 @@ function DesignerWorkspace({
                     placeholder="00"
                     className="h-8 min-w-0 rounded-md border bg-background px-2 text-sm"
                   />
+                  </>
+                  ) : (
+                    <span className="text-sm text-muted-foreground">Jersey {index + 1}</span>
+                  )}
                   <select
                     aria-label="Jersey size"
                     value={player.size}
@@ -1327,6 +1424,30 @@ function DesignerWorkspace({
               </div>
             </div>
           )}
+        </div>
+
+        {/* Notes for the team */}
+        <div id="notes" className="scroll-mt-24 space-y-3 rounded-2xl border bg-card p-5 shadow-sm">
+          <StepTitle
+            step={6}
+            title="Jersey notes"
+            hint="Optional. Anything our team should know: fabric, collar details, sock or shorts matching, event date, special requests."
+          />
+          <textarea
+            id="jersey-notes"
+            aria-label="Jersey notes"
+            value={design.notes ?? ""}
+            maxLength={DESIGN_NOTES_MAX}
+            rows={5}
+            // Typing updates the preview live; the note joins the undo history when you leave the box.
+            onChange={(event) => setDesign({ ...design, notes: event.target.value }, false)}
+            onBlur={() => setDesign(design, true)}
+            placeholder="e.g. Dri-fit fabric please. Team logo colours must match the attached file. Needed before 15 December for our tournament."
+            className="w-full resize-y rounded-lg border bg-background p-3 text-sm leading-6 focus:outline-none focus:ring-2 focus:ring-ring/50"
+          />
+          <p className="text-right text-xs text-muted-foreground">
+            {(design.notes ?? "").length}/{DESIGN_NOTES_MAX}
+          </p>
         </div>
 
         </div>
@@ -1427,8 +1548,11 @@ function DesignerWorkspace({
             </div>
             {activePlayer && (
               <p className="text-center text-sm text-muted-foreground">
-                Previewing: <span className="font-medium text-foreground">{activePlayer.name || "No name"}</span>
-                {activePlayer.number ? ` #${activePlayer.number}` : ""} · Size {activePlayer.size}
+                Previewing:{" "}
+                <span className="font-medium text-foreground">
+                  {withNames ? activePlayer.name || "No name" : `Jersey ${players.indexOf(activePlayer) + 1}`}
+                </span>
+                {withNames && activePlayer.number ? ` #${activePlayer.number}` : ""} · Size {activePlayer.size}
               </p>
             )}
           </div>

@@ -160,7 +160,9 @@ export function JobSheetV2Body({ design: saved, player }: { design: TemplateDesi
       )}
 
       <h2 className="mt-4 text-sm font-bold uppercase tracking-wide">Lettering</h2>
-      <p className="mt-1 text-neutral-600">UPPERCASE. Names and numbers print on top of all artwork.</p>
+      <p className="mt-1 text-neutral-600">
+        {lettering.length ? "UPPERCASE. Names and numbers print on top of all artwork." : "None — the customer chose jerseys without names and numbers."}
+      </p>
       <table className="mt-1.5 w-full border-collapse">
         <tbody>
           {lettering.map((layer) => {

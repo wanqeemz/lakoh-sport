@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { CalendarDays, KeyRound, LogOut, Package, Pencil, UserRound } from "lucide-react";
 
+import { assetUrl } from "@/lib/custom-jersey";
 import { cn } from "@/lib/utils";
 
 /**
@@ -12,9 +13,17 @@ import { cn } from "@/lib/utils";
  * the customer's profile, purchases and bookings, and the selected page beside it.
  */
 
-type StoredCustomer = { name?: string; email?: string };
+export type StoredCustomer = { name?: string; email?: string; avatarUrl?: string | null };
 
-const PROFILE_EVENT = "customer-profile-updated";
+export const PROFILE_EVENT = "customer-profile-updated";
+
+/** Remember the signed-in customer's profile in this browser and tell the header and sidebar. */
+export function storeCustomer(customer: StoredCustomer) {
+  try {
+    localStorage.setItem("customer", JSON.stringify(customer));
+  } catch {}
+  window.dispatchEvent(new Event(PROFILE_EVENT));
+}
 
 function subscribe(onChange: () => void) {
   window.addEventListener("storage", onChange);
@@ -37,6 +46,48 @@ export function initialsOf(name: string | undefined) {
   return (parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : parts[0]?.slice(0, 2) ?? "LS").toUpperCase();
 }
 
+/** The signed-in customer saved in this browser (updates live when the profile changes). */
+export function useStoredCustomer(): StoredCustomer {
+  const raw = useSyncExternalStore(subscribe, readCustomer, () => "");
+  return useMemo(() => {
+    try {
+      return raw ? (JSON.parse(raw) as StoredCustomer) : {};
+    } catch {
+      return {};
+    }
+  }, [raw]);
+}
+
+/** Profile picture, or the customer's initials when there is none. */
+export function CustomerAvatar({
+  name,
+  avatarUrl,
+  className,
+  textClassName,
+}: {
+  name?: string;
+  avatarUrl?: string | null;
+  className?: string;
+  textClassName?: string;
+}) {
+  const src = assetUrl(avatarUrl);
+  return (
+    <span
+      className={cn(
+        "flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-ink font-heading font-extrabold text-brand",
+        className
+      )}
+    >
+      {src ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt="" className="size-full object-cover" />
+      ) : (
+        <span className={textClassName}>{initialsOf(name)}</span>
+      )}
+    </span>
+  );
+}
+
 const GROUPS = [
   {
     title: "My Account",
@@ -54,13 +105,8 @@ const ALL_LINKS = GROUPS.flatMap((group) => group.links);
 export function AccountShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const raw = useSyncExternalStore(subscribe, readCustomer, () => "");
+  const customer = useStoredCustomer();
   const [allowed, setAllowed] = useState(false);
-
-  let customer: StoredCustomer = {};
-  try {
-    customer = raw ? (JSON.parse(raw) as StoredCustomer) : {};
-  } catch {}
 
   useEffect(() => {
     if (!localStorage.getItem("customerToken")) {
@@ -85,9 +131,7 @@ export function AccountShell({ children }: { children: ReactNode }) {
         {/* Sidebar */}
         <aside className="min-w-0 space-y-5 lg:sticky lg:top-24">
           <div className="flex items-center gap-3 border-b pb-5">
-            <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-ink font-heading text-lg font-extrabold text-brand">
-              {initialsOf(customer.name)}
-            </span>
+            <CustomerAvatar name={customer.name} avatarUrl={customer.avatarUrl} className="size-12 text-lg" />
             <div className="min-w-0">
               <p className="truncate font-semibold">{customer.name || "My account"}</p>
               <Link href="/profile" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">

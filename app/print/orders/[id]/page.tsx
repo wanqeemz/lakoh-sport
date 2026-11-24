@@ -10,7 +10,7 @@ import { JERSEY_SIZES, assetUrl, autoTextColor, summarizeSizes } from "@/lib/cus
 import { CM_PER_UNIT, REFERENCE_SIZE, nameNumberSpec, printPlacements } from "@/lib/jersey-print-spec";
 import { JobSheetV2Body } from "@/components/orders/job-sheet-v2";
 import { DeliveryDetails } from "@/components/orders/delivery-details";
-import { isTemplateDesign } from "@/lib/jersey-design";
+import { isTemplateDesign, printsNames } from "@/lib/jersey-design";
 
 /**
  * Printable production job sheet for an order (A4, one page per custom jersey).
@@ -198,6 +198,17 @@ function JerseyPage({
 
       {isTemplateDesign(design) && (
         <>
+          {design.notes?.trim() && (
+            <div className="mt-3 rounded-lg border-2 border-neutral-900 p-2.5">
+              <p className="text-[12px] font-bold uppercase tracking-wide">Customer notes</p>
+              <p className="mt-0.5 whitespace-pre-line break-words">{design.notes.trim()}</p>
+            </div>
+          )}
+          {!printsNames(design) && (
+            <p className="mt-3 rounded-lg border-2 border-neutral-900 p-2.5 font-bold">
+              WITHOUT NAME &amp; NUMBER — plain jerseys, do not print lettering.
+            </p>
+          )}
           {preview && (
             <div className="mt-4 flex items-center justify-center rounded-lg border bg-neutral-50 p-2">
               {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -17,7 +17,7 @@ import { createOrder, getMyOrders, OrderApiError } from "@/lib/api/orders";
 import { formatKg, getShippingRates, quoteShipping, type ShippingQuote, type ShippingRates } from "@/lib/api/shipping";
 import type { Order } from "@/lib/types/order";
 import { assetUrl, cartLine, cartSubtotal, summarizeSizes } from "@/lib/custom-jersey";
-import { designForRequest, designStyle, imageCount, styleLabel } from "@/lib/jersey-design";
+import { designForRequest, designStyle, imageCount, printsNames, styleLabel } from "@/lib/jersey-design";
 import { useCartStore } from "@/lib/store/cart-store";
 import { checkoutSchema, type CheckoutFormData } from "@/lib/validations/checkout.schema";
 import { cn } from "@/lib/utils";
@@ -449,10 +449,13 @@ export default function CheckoutPage() {
                               </p>
                               <p>{summarizeSizes(item.players.map((player) => player.size))}</p>
                               <p className="line-clamp-2">
-                                {item.players
-                                  .map((player) => [player.name, player.number && `#${player.number}`].filter(Boolean).join(" ") || "No name")
-                                  .join(", ")}
+                                {printsNames(item.design)
+                                  ? item.players
+                                      .map((player) => [player.name, player.number && `#${player.number}`].filter(Boolean).join(" ") || "No name")
+                                      .join(", ")
+                                  : "Without name & number"}
                               </p>
+                              {item.design.notes?.trim() && <p className="line-clamp-2 italic">Notes: {item.design.notes.trim()}</p>}
                             </div>
                           ) : (
                             <p className="text-xs text-muted-foreground">Size: {sizeLabel(item.size)}</p>

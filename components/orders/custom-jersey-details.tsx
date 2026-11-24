@@ -1,4 +1,4 @@
-import { Download } from "lucide-react";
+import { Download, MessageSquareText } from "lucide-react";
 
 import { assetUrl, autoTextColor, ZONE_INFO, type CustomJerseyZone } from "@/lib/custom-jersey";
 import type { OrderItem } from "@/lib/types/order";
@@ -8,6 +8,7 @@ import {
   letteringStyle,
   pieceColor,
   pieceLabel,
+  printsNames,
   styleLabel,
   stylePieces,
   LETTERING_FONT_LABELS,
@@ -32,9 +33,19 @@ export function CustomJerseyDetails({ item, showFiles = false }: { item: CustomJ
   const preview = assetUrl(item.previewImageUrl);
   const design = item.customDesign;
   const players = item.players ?? [];
+  const withNames = !design || !isTemplateDesign(design) || printsNames(design);
+  const notes = design && isTemplateDesign(design) ? design.notes?.trim() : "";
 
   return (
     <div className="mt-3 space-y-4">
+      {notes && (
+        <div className="rounded-lg border border-brand-strong/40 bg-brand/10 p-3 text-sm">
+          <p className="flex items-center gap-1.5 font-semibold">
+            <MessageSquareText className="size-4" /> Customer&apos;s jersey notes
+          </p>
+          <p className="mt-1 whitespace-pre-line break-words leading-6">{notes}</p>
+        </div>
+      )}
       {(item.designVersion ?? 1) > 1 && (
         <p className="inline-flex rounded-full bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-400">
           Design updated by customer (version {item.designVersion}
@@ -115,8 +126,12 @@ export function CustomJerseyDetails({ item, showFiles = false }: { item: CustomJ
             <thead>
               <tr className="border-b text-left text-xs text-muted-foreground">
                 <th className="py-1 pr-2 font-medium">#</th>
-                <th className="py-1 pr-2 font-medium">Name</th>
-                <th className="py-1 pr-2 font-medium">Number</th>
+                {withNames && (
+                  <>
+                    <th className="py-1 pr-2 font-medium">Name</th>
+                    <th className="py-1 pr-2 font-medium">Number</th>
+                  </>
+                )}
                 <th className="py-1 font-medium">Size</th>
               </tr>
             </thead>
@@ -124,8 +139,12 @@ export function CustomJerseyDetails({ item, showFiles = false }: { item: CustomJ
               {players.map((player, index) => (
                 <tr key={player.id} className="border-b last:border-0">
                   <td className="py-1 pr-2 text-muted-foreground">{index + 1}</td>
-                  <td className="py-1 pr-2">{player.name || "—"}</td>
-                  <td className="py-1 pr-2">{player.number || "—"}</td>
+                  {withNames && (
+                    <>
+                      <td className="py-1 pr-2">{player.name || "—"}</td>
+                      <td className="py-1 pr-2">{player.number || "—"}</td>
+                    </>
+                  )}
                   <td className="py-1">{player.size}</td>
                 </tr>
               ))}
@@ -160,7 +179,12 @@ function DesignSummary({ design, showFiles }: { design: TemplateDesign; showFile
         </div>
       </div>
 
-      {(["name", "number"] as const).map((kind) => {
+      {!printsNames(design) && (
+        <p>
+          <span className="text-muted-foreground">Name &amp; number:</span> <span className="font-medium">Without (plain jerseys)</span>
+        </p>
+      )}
+      {printsNames(design) && (["name", "number"] as const).map((kind) => {
         const { font, color, outline } = letteringStyle(design, kind);
         return (
           <p key={kind} className="flex flex-wrap items-center gap-2">

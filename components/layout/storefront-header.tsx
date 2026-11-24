@@ -4,9 +4,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { LogOut, ShoppingCart, Sparkles, UserRound } from "lucide-react";
+import { LogOut, ShoppingCart, Sparkles } from "lucide-react";
 
+import { CustomerAvatar, storeCustomer, useStoredCustomer } from "@/components/account/account-shell";
 import { Button } from "@/components/ui/button";
+import { getCustomerProfile } from "@/lib/api/customer-profile";
 import { CartSheet } from "@/components/cart/cart-sheet";
 import { useCartStore } from "@/lib/store/cart-store";
 import { BrandLogo } from "@/components/layout/brand-logo";
@@ -23,6 +25,7 @@ export function StorefrontHeader() {
   const pathname = usePathname();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
+  const customer = useStoredCustomer();
 
   const cartItems = useCartStore((state) => state.items);
   const cartCount = cartItems.reduce(
@@ -38,8 +41,16 @@ export function StorefrontHeader() {
   };
 
   useEffect(() => {
+    const signedIn = !!localStorage.getItem("customerToken");
     // eslint-disable-next-line react-hooks/set-state-in-effect -- login state lives in localStorage
-    setIsLoggedIn(!!localStorage.getItem("customerToken"));
+    setIsLoggedIn(signedIn);
+    if (!signedIn) return;
+    // Refresh the saved name and picture (they may have changed on another device).
+    const controller = new AbortController();
+    getCustomerProfile(controller.signal)
+      .then((result) => storeCustomer(result.data))
+      .catch(() => {});
+    return () => controller.abort();
   }, []);
 
   const links = NAV;
@@ -79,16 +90,20 @@ export function StorefrontHeader() {
             {isLoggedIn && (
               <Link
                 href="/profile"
-                aria-label="My Account"
+                aria-label={customer.name ? `My Account (${customer.name})` : "My Account"}
                 title="My Account (orders, bookings, profile)"
                 aria-current={pathname.startsWith("/profile") ? "page" : undefined}
                 className={cn(
-                  "inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-ink-muted hover:bg-white/10 hover:text-ink-foreground",
+                  "inline-flex h-9 items-center gap-2 rounded-full pl-1 pr-1 text-sm font-medium md:pr-3 text-ink-muted hover:bg-white/10 hover:text-ink-foreground",
                   pathname.startsWith("/profile") && "bg-white/10 text-ink-foreground"
                 )}
               >
-                <UserRound className="size-5" />
-                <span className="hidden md:inline">My Account</span>
+                <CustomerAvatar
+                  name={customer.name}
+                  avatarUrl={customer.avatarUrl}
+                  className="size-7 bg-brand text-[11px] text-brand-foreground ring-2 ring-white/15"
+                />
+                <span className="hidden max-w-[9rem] truncate md:inline">{customer.name?.trim().split(/\s+/)[0] || "My Account"}</span>
               </Link>
             )}
             <Button

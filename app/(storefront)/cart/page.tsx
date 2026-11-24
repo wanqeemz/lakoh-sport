@@ -34,7 +34,7 @@ import {
   nextPriceTier,
   summarizeSizes,
 } from "@/lib/custom-jersey";
-import { designStyle, imageCount, styleLabel } from "@/lib/jersey-design";
+import { designStyle, imageCount, printsNames, styleLabel } from "@/lib/jersey-design";
 import { useCartStore } from "@/lib/store/cart-store";
 import type { CartItem } from "@/lib/types/cart";
 
@@ -193,6 +193,12 @@ export default function CartPage() {
                                 <span className="rounded-md bg-muted px-2 py-0.5">
                                   {imageCount(item.design)} image{imageCount(item.design) === 1 ? "" : "s"}
                                 </span>
+                                {!printsNames(item.design) && (
+                                  <span className="rounded-md bg-muted px-2 py-0.5">No name &amp; number</span>
+                                )}
+                                {item.design.notes?.trim() && (
+                                  <span className="rounded-md bg-muted px-2 py-0.5">Has notes</span>
+                                )}
                               </>
                             ) : (
                               <span className="rounded-md bg-muted px-2 py-0.5">Size: {sizeLabel(item.size)}</span>

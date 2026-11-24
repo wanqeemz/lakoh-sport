@@ -1,16 +1,25 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CalendarDays, ChevronRight, CircleCheckBig, CreditCard, Loader2, PackageOpen, Truck } from "lucide-react";
+import { CalendarDays, Camera, ChevronRight, CircleCheckBig, CreditCard, Loader2, PackageOpen, Trash2, Truck } from "lucide-react";
 
-import { AccountPanel, Feedback, initialsOf } from "@/components/account/account-shell";
+import { AccountPanel, CustomerAvatar, Feedback, storeCustomer } from "@/components/account/account-shell";
 import { orderStage, type OrderStage } from "@/components/account/order-tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { getCustomerProfile, updateCustomerName, CustomerProfileError, type CustomerProfile } from "@/lib/api/customer-profile";
+import {
+  getCustomerProfile,
+  removeCustomerAvatar,
+  updateCustomerName,
+  uploadCustomerAvatar,
+  CustomerProfileError,
+  type CustomerProfile,
+} from "@/lib/api/customer-profile";
+
+const AVATAR_MAX_BYTES = 3 * 1024 * 1024;
 import { getMyOrders } from "@/lib/api/orders";
 
 const STAGES: { stage: OrderStage; label: string; icon: typeof CreditCard }[] = [
@@ -31,6 +40,9 @@ export default function ProfilePage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarError, setAvatarError] = useState("");
+  const avatarInput = useRef<HTMLInputElement>(null);
 
   function sessionExpired(err: unknown) {
     if (err instanceof CustomerProfileError && err.status === 401) {
@@ -50,8 +62,7 @@ export default function ProfilePage() {
         if (controller.signal.aborted) return;
         setProfile(result.data);
         setName(result.data.name);
-        localStorage.setItem("customer", JSON.stringify(result.data));
-        window.dispatchEvent(new Event("customer-profile-updated"));
+        storeCustomer(result.data);
       } catch (err) {
         if (controller.signal.aborted || sessionExpired(err)) return;
         setLoadError(err instanceof Error ? err.message : "Unable to load profile");
@@ -84,14 +95,53 @@ export default function ProfilePage() {
       const result = await updateCustomerName(name.trim());
       setProfile(result.data);
       setName(result.data.name);
-      localStorage.setItem("customer", JSON.stringify(result.data));
-      window.dispatchEvent(new Event("customer-profile-updated"));
+      storeCustomer(result.data);
       setSuccess("Your name has been updated.");
     } catch (err) {
       sessionExpired(err);
       setError(err instanceof Error ? err.message : "Unable to save name");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function changeAvatar(file: File | undefined) {
+    if (!file || avatarBusy) return;
+    setAvatarError("");
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      setAvatarError("Choose a PNG, JPG or WebP image.");
+      return;
+    }
+    if (file.size > AVATAR_MAX_BYTES) {
+      setAvatarError("That image is over 3MB. Choose a smaller one.");
+      return;
+    }
+    setAvatarBusy(true);
+    try {
+      const result = await uploadCustomerAvatar(file);
+      setProfile(result.data);
+      storeCustomer(result.data);
+    } catch (err) {
+      sessionExpired(err);
+      setAvatarError(err instanceof Error ? err.message : "Unable to upload your picture");
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
+  async function deleteAvatar() {
+    if (avatarBusy) return;
+    setAvatarError("");
+    setAvatarBusy(true);
+    try {
+      const result = await removeCustomerAvatar();
+      setProfile(result.data);
+      storeCustomer(result.data);
+    } catch (err) {
+      sessionExpired(err);
+      setAvatarError(err instanceof Error ? err.message : "Unable to remove your picture");
+    } finally {
+      setAvatarBusy(false);
     }
   }
 
@@ -127,9 +177,11 @@ export default function ProfilePage() {
     <div className="space-y-6">
       {/* Greeting */}
       <div className="bg-stadium flex flex-wrap items-center gap-5 rounded-2xl p-6 sm:p-8">
-        <span className="flex size-16 items-center justify-center rounded-full bg-brand font-heading text-2xl font-extrabold text-brand-foreground ring-4 ring-white/10">
-          {initialsOf(profile.name)}
-        </span>
+        <CustomerAvatar
+          name={profile.name}
+          avatarUrl={profile.avatarUrl}
+          className="size-16 bg-brand text-2xl text-brand-foreground ring-4 ring-white/10"
+        />
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold uppercase tracking-[.2em] text-brand">Welcome back</p>
           <p className="text-display line-clamp-2 break-words text-3xl font-extrabold sm:text-5xl">{profile.name}</p>
@@ -239,10 +291,51 @@ export default function ProfilePage() {
           </form>
 
           <div className="flex flex-col items-center gap-3 border-t pt-6 text-center md:border-l md:border-t-0 md:pl-8 md:pt-0">
-            <span className="flex size-24 items-center justify-center rounded-full bg-ink font-heading text-4xl font-extrabold text-brand">
-              {initialsOf(profile.name)}
-            </span>
+            <button
+              type="button"
+              onClick={() => avatarInput.current?.click()}
+              disabled={avatarBusy}
+              aria-label={profile.avatarUrl ? "Change profile picture" : "Upload profile picture"}
+              className="group relative rounded-full focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/50"
+            >
+              <CustomerAvatar name={profile.name} avatarUrl={profile.avatarUrl} className="size-24 text-4xl" />
+              <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                <Camera className="size-6" />
+              </span>
+              {avatarBusy && (
+                <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50 text-white">
+                  <Loader2 className="size-6 animate-spin" />
+                </span>
+              )}
+            </button>
+            <input
+              ref={avatarInput}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="hidden"
+              onChange={(event) => {
+                void changeAvatar(event.target.files?.[0]);
+                event.target.value = "";
+              }}
+            />
             <p className="text-sm font-medium">{profile.name}</p>
+            <div className="flex flex-col items-center gap-1.5">
+              <Button type="button" size="sm" variant="outline" disabled={avatarBusy} onClick={() => avatarInput.current?.click()}>
+                <Camera className="size-4" /> {profile.avatarUrl ? "Change picture" : "Upload picture"}
+              </Button>
+              {profile.avatarUrl && (
+                <button
+                  type="button"
+                  disabled={avatarBusy}
+                  onClick={() => void deleteAvatar()}
+                  className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-destructive disabled:opacity-50"
+                >
+                  <Trash2 className="size-3" /> Remove picture
+                </button>
+              )}
+              <p className="text-[11px] text-muted-foreground">PNG, JPG or WebP · max 3MB</p>
+              {avatarError && <p className="text-xs text-destructive">{avatarError}</p>}
+            </div>
             <Link href="/profile/password" className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground">
               Change password
             </Link>

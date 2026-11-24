@@ -195,6 +195,10 @@ type DesignBody = {
   colors: Partial<Record<JerseyPiece, string>>;
   /** Bottom to top (lettering is always printed on top of images). */
   layers: DesignLayer[];
+  /** false = plain jerseys without player names and numbers (missing = with). */
+  printNames?: boolean;
+  /** The customer's extra requirements for our team (fabric, deadline, special requests...). */
+  notes?: string;
 };
 
 export type JerseyDesign = DesignBody & {
@@ -240,6 +244,28 @@ export const MATCHING_PIECE: Partial<Record<JerseyPiece, JerseyPiece>> = {
   CUFF_RIGHT: "CUFF_LEFT",
 };
 
+export const DESIGN_NOTES_MAX = 1000;
+
+/** True unless the customer chose jerseys without names and numbers. */
+export function printsNames(design: { printNames?: boolean }) {
+  return design.printNames !== false;
+}
+
+/**
+ * Trim parts coloured together: the collar and the waist band each have their
+ * own colour, and both cuffs always share one.
+ */
+export const TRIM_COLOR_GROUPS: readonly { key: string; label: string; pieces: readonly JerseyPiece[] }[] = [
+  { key: "collar", label: "Collar", pieces: ["COLLAR"] },
+  { key: "cuffs", label: "Cuffs (left & right)", pieces: ["CUFF_LEFT", "CUFF_RIGHT"] },
+  { key: "waist", label: "Waist band", pieces: ["WAIST"] },
+];
+
+/** Pieces that always take the same colour as this one (itself, or both cuffs). */
+export function colorGroupOf(piece: JerseyPiece): readonly JerseyPiece[] {
+  return TRIM_COLOR_GROUPS.find((group) => group.pieces.includes(piece))?.pieces ?? [piece];
+}
+
 export function pieceColor(design: Pick<DesignBody, "colors">, piece: JerseyPiece) {
   return design.colors[piece] ?? design.colors.FRONT ?? "#F5F5F5";
 }
@@ -251,8 +277,12 @@ export function newLayerId() {
 /** Request body for a design (the server adds the file details itself). */
 export function designForRequest(design: JerseyDesign) {
   const pieces = stylePieces(design.style);
+  const { notes, printNames, ...rest } = design;
+  const cleanNotes = notes?.trim().slice(0, DESIGN_NOTES_MAX);
   return {
-    ...design,
+    ...rest,
+    ...(printNames === false ? { printNames: false } : {}),
+    ...(cleanNotes ? { notes: cleanNotes } : {}),
     lettering: splitLettering(design.lettering),
     colors: Object.fromEntries(pieces.map((piece) => [piece, pieceColor(design, piece)])),
     layers: design.layers.map((layer) =>
