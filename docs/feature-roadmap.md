@@ -17,7 +17,7 @@ Status: **Done** = already in the site · **Partly** = some of it exists · **To
 | 2g | Adult and children's sizes | Done | Kids 4Y–14Y (by age) + XS–XXL, grouped in the size lists; the player import understands "8", "K8", "8 tahun". |
 | 2h | Multiple jersey colours | Done | Colours step. |
 | 2i | Collar own colour, both cuffs one colour, waist own colour | Done | Trim colour groups. |
-| 3 | Bulk order of existing (shop) jerseys with per-player size, name, number, logo, notes | To do | Shop products are ordered by size and quantity only. |
+| 3 | Bulk order of existing (shop) jerseys with per-player size, name, number, logo, notes | Done | "Team order" on every jersey product page: player list (or paste from Excel), size per player with stock check, team logo upload, notes; one cart line, split per size at checkout; shown with players, logo and notes on the customer and office order pages. |
 | 4 | Promo codes (field before payment, auto discount, admin management) | Done | Checkout promo field; % or RM off items, min spend, cap, dates, total and per-customer limits; Office › Promo Codes. |
 | 5a | Facility status: Available / Fully booked / Closed / Under maintenance | Done | Status for each day and on each pitch card (today); booked vs passed slots. |
 | 5b | Block unavailable slots | Done | Taken and past slots cannot be booked (server checks too). |

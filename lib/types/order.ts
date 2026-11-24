@@ -46,6 +46,10 @@ export type OrderItem = {
   // Custom jersey fabric, copied when ordered.
   fabricName?: string | null;
   fabricSurcharge?: string | number | null;
+  // Team order of a shop jersey (players are in `players`).
+  teamLogoUrl?: string | null;
+  teamLogoName?: string | null;
+  itemNotes?: string | null;
 };
 
 export type OrderItemPlayer = {

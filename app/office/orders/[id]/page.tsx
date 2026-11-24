@@ -30,6 +30,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CustomJerseyDetails, isCustomDesignItem } from "@/components/orders/custom-jersey-details";
 import { DesignFiles } from "@/components/orders/design-files";
+import { TeamOrderDetails, isTeamOrderItem } from "@/components/orders/team-order-details";
 import {
   Card,
   CardContent,
@@ -382,9 +383,9 @@ export default function OrderDetailPage() {
         <div>
           <p className="font-medium">{itemName}</p>
 
-          {(isCustomJersey || isCustomDesign) && (
+          {(isCustomJersey || isCustomDesign || isTeamOrderItem(item)) && (
             <Badge variant="secondary" className="mt-1">
-              {isCustomDesign ? "Customer Design" : "Custom Jersey"}
+              {isCustomDesign ? "Customer Design" : isTeamOrderItem(item) ? "Team Order" : "Custom Jersey"}
             </Badge>
           )}
         </div>
@@ -412,6 +413,8 @@ export default function OrderDetailPage() {
             </div>
           </div>
         )}
+
+        {isTeamOrderItem(item) && <TeamOrderDetails item={item} showFiles />}
 
         {isCustomJersey && (
           <div className="space-y-1 rounded-lg border bg-muted/30 p-3 text-sm">

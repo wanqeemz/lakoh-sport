@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/sheet";
 
 import { useCartStore } from "@/lib/store/cart-store";
+import { teamSizeSummary } from "@/lib/team-order";
 import { assetUrl, cartLine, cartSubtotal, summarizeSizes } from "@/lib/custom-jersey";
 import { designStyle, imageCount, styleLabel } from "@/lib/jersey-design";
 import { sizeLabel } from "@/lib/api/products";
@@ -99,6 +100,47 @@ export function CartSheet({
                             className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
                           >
                             <Pencil className="h-3.5 w-3.5" /> Edit design
+                          </Link>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="text-destructive hover:text-destructive"
+                            onClick={() => removeCustomJersey(item.cartItemId)}
+                            aria-label={`Remove ${item.name}`}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
+
+                if (item.type === "TEAM_ORDER") {
+                  return (
+                    <div key={item.cartItemId} className="flex gap-3 border-b pb-4">
+                      {imageUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={imageUrl} alt={item.name} className="h-20 w-20 rounded-md object-cover" />
+                      ) : (
+                        <div className="h-20 w-20 rounded-md bg-muted" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium">{item.name}</p>
+                        <p className="text-xs font-medium text-primary">Team order{item.logo ? " · with logo" : ""}</p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {line.quantity} player{line.quantity === 1 ? "" : "s"} · {teamSizeSummary(item.players)}
+                        </p>
+                        <p className="mt-1 text-sm font-semibold">
+                          {line.quantity} × RM {line.unitPrice.toFixed(2)} = RM {line.total.toFixed(2)}
+                        </p>
+                        <div className="mt-2 flex items-center justify-between">
+                          <Link
+                            href={`/products/${item.productId}?team=${encodeURIComponent(item.cartItemId)}#team-order`}
+                            onClick={() => onOpenChange(false)}
+                            className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+                          >
+                            <Pencil className="h-3.5 w-3.5" /> Edit players
                           </Link>
                           <Button
                             variant="ghost"

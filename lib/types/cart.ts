@@ -44,10 +44,37 @@ export type CustomJerseyCartItem = {
   fabric?: { code: string; name: string; surcharge: number };
 };
 
-// Both item types share the same cart
+// Team (bulk) order of a shop jersey: one jersey per player, each with their
+// own size, name and number; optional team logo and notes. Price = product price.
+export type TeamOrderPlayer = { name: string; number: string; size: JerseySize };
+
+export type TeamOrderCartItem = {
+  type: "TEAM_ORDER";
+  cartItemId: string;
+  productId: number;
+  name: string;
+  image: string | null;
+  price: number;
+  players: TeamOrderPlayer[];
+  logo?: { uploadId: number; url: string; name: string } | null;
+  notes?: string;
+};
+
+// All item types share the same cart
 export type CartItem =
   | ProductCartItem
-  | CustomJerseyCartItem;
+  | CustomJerseyCartItem
+  | TeamOrderCartItem;
+
+/** Items that have their own cart id (custom jerseys and team orders). */
+export function hasCartItemId(item: CartItem): item is CustomJerseyCartItem | TeamOrderCartItem {
+  return item.type === "CUSTOM_JERSEY" || item.type === "TEAM_ORDER";
+}
+
+/** Number of jerseys / pieces in a cart line. */
+export function cartPieces(item: CartItem) {
+  return hasCartItemId(item) ? item.players.length : item.quantity;
+}
 
 export type Cart = {
   items: CartItem[];

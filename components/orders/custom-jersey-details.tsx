@@ -21,11 +21,11 @@ import {
 type CustomJerseyFields = Pick<
   OrderItem,
   "previewImageUrl" | "customDesign" | "players" | "designVersion" | "designUpdatedAt" | "fabricName" | "fabricSurcharge"
->;
+> & { productId?: number | null };
 
-/** True for jerseys designed by the customer (not old admin templates). */
+/** True for jerseys designed by the customer (not old admin templates, not team orders of shop jerseys). */
 export function isCustomDesignItem(item: CustomJerseyFields) {
-  return Boolean(item.previewImageUrl || item.customDesign || item.players?.length);
+  return Boolean(item.previewImageUrl || item.customDesign || (item.players?.length && !item.productId));
 }
 
 /**

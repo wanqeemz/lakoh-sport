@@ -62,6 +62,9 @@ designVersion?: number;
 designUpdatedAt?: string | null;
 fabricName?: string | null;
 fabricSurcharge?: string | number | null;
+teamLogoUrl?: string | null;
+teamLogoName?: string | null;
+itemNotes?: string | null;
 }
 
 export interface AdminOrder {

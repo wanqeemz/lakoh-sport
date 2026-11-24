@@ -15,6 +15,7 @@ import { BrandLogo } from "@/components/layout/brand-logo";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { signOutCustomer } from "@/lib/customer-session";
+import { cartPieces } from "@/lib/types/cart";
 import { cn } from "@/lib/utils";
 
 const NAV = [
@@ -32,7 +33,7 @@ export function StorefrontHeader() {
 
   const cartItems = useCartStore((state) => state.items);
   const cartCount = cartItems.reduce(
-    (total, item) => total + (item.type === "CUSTOM_JERSEY" ? item.players.length : item.quantity),
+    (total, item) => total + cartPieces(item),
     0
   );
 

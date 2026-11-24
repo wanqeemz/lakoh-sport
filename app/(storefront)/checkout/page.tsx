@@ -21,6 +21,8 @@ import type { Order } from "@/lib/types/order";
 import { assetUrl, cartLine, cartSubtotal, summarizeSizes } from "@/lib/custom-jersey";
 import { designForRequest, designStyle, imageCount, printsNames, styleLabel } from "@/lib/jersey-design";
 import { useCartStore } from "@/lib/store/cart-store";
+import { teamSizeSummary } from "@/lib/team-order";
+import { hasCartItemId } from "@/lib/types/cart";
 import { checkoutSchema, type CheckoutFormData } from "@/lib/validations/checkout.schema";
 import { cn } from "@/lib/utils";
 
@@ -159,7 +161,7 @@ export default function CheckoutPage() {
 
   // Delivery charge for the chosen state (the server works it out, same as when ordering).
   const chosenState = useWatch({ control, name: "state" });
-  const cartKey = JSON.stringify(cartItems.map((item) => (item.type === "CUSTOM_JERSEY" ? item.players.length : [item.productId, item.quantity])));
+  const cartKey = JSON.stringify(cartItems.map((item) => (hasCartItemId(item) ? [item.type, item.players.length] : [item.productId, item.quantity])));
   const [shipping, setShipping] = useState<{ key: string; quote: ShippingQuote | null; error: boolean } | null>(null);
   const shippingKey = `${chosenState}|${cartKey}`;
   useEffect(() => {
@@ -208,6 +210,15 @@ export default function CheckoutPage() {
             design: designForRequest(item.design),
             previewUploadId: item.previewUploadId,
             players: item.players,
+          };
+        }
+        if (item.type === "TEAM_ORDER") {
+          return {
+            type: "TEAM_ORDER" as const,
+            productId: item.productId,
+            players: item.players,
+            ...(item.logo ? { logoUploadId: item.logo.uploadId } : {}),
+            ...(item.notes?.trim() ? { notes: item.notes.trim() } : {}),
           };
         }
         return { productId: item.productId, quantity: item.quantity, size: item.size };
@@ -431,7 +442,7 @@ export default function CheckoutPage() {
                     const line = cartLine(item, cartItems);
                     const image = assetUrl(item.image);
                     return (
-                      <li key={item.type === "CUSTOM_JERSEY" ? item.cartItemId : `${item.productId}-${item.size}`} className="flex gap-3.5 py-4">
+                      <li key={hasCartItemId(item) ? item.cartItemId : `${item.productId}-${item.size}`} className="flex gap-3.5 py-4">
                         <span className="relative shrink-0">
                           <span className="flex size-16 items-center justify-center overflow-hidden rounded-lg border bg-white">
                             {image ? (
@@ -467,6 +478,15 @@ export default function CheckoutPage() {
                                   : "Without name & number"}
                               </p>
                               {item.design.notes?.trim() && <p className="line-clamp-2 italic">Notes: {item.design.notes.trim()}</p>}
+                            </div>
+                          ) : item.type === "TEAM_ORDER" ? (
+                            <div className="space-y-0.5 text-xs text-muted-foreground">
+                              <p className="font-medium text-foreground">Team order · {teamSizeSummary(item.players)}</p>
+                              <p className="line-clamp-2">
+                                {item.players.map((player) => [player.name, player.number && `#${player.number}`].filter(Boolean).join(" ") || "No name").join(", ")}
+                              </p>
+                              {item.logo && <p>Team logo: {item.logo.name}</p>}
+                              {item.notes?.trim() && <p className="line-clamp-2 italic">Notes: {item.notes.trim()}</p>}
                             </div>
                           ) : (
                             <p className="text-xs text-muted-foreground">Size: {sizeLabel(item.size)}</p>

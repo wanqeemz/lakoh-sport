@@ -37,7 +37,10 @@ export async function getShippingRates(): Promise<ShippingRates> {
 
 /** The delivery charge for this cart to this state, worked out by the server (the amount charged). */
 export async function quoteShipping(state: string, items: CartItem[], signal?: AbortSignal): Promise<ShippingQuote> {
-  const products = items.flatMap((item) => (item.type === "CUSTOM_JERSEY" ? [] : [{ productId: item.productId, quantity: item.quantity }]));
+  // A team order is priced and weighed like the same number of that jersey.
+  const products = items.flatMap((item) =>
+    item.type === "CUSTOM_JERSEY" ? [] : [{ productId: item.productId, quantity: item.type === "TEAM_ORDER" ? item.players.length : item.quantity }]
+  );
   const customJerseys = items.reduce((sum, item) => sum + (item.type === "CUSTOM_JERSEY" ? item.players.length : 0), 0);
   // Jerseys per fabric, so fabric surcharges count towards free delivery.
   const perFabric = new Map<string, number>();

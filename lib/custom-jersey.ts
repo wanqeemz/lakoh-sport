@@ -135,6 +135,9 @@ export function cartLine(item: CartItem, items: CartItem[]) {
     const unitPrice = customJerseyUnitPrice(customJerseyQuantity(items)) + (item.fabric?.surcharge ?? 0);
     return { unitPrice, quantity: item.players.length, total: unitPrice * item.players.length };
   }
+  if (item.type === "TEAM_ORDER") {
+    return { unitPrice: item.price, quantity: item.players.length, total: item.price * item.players.length };
+  }
   return { unitPrice: item.price, quantity: item.quantity, total: item.price * item.quantity };
 }
 

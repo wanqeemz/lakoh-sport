@@ -33,6 +33,13 @@ export type CreateOrderItem =
       playerNumber?: string;
     }
   | {
+      type: "TEAM_ORDER";
+      productId: number;
+      players: { name: string; number: string; size: string }[];
+      logoUploadId?: number;
+      notes?: string;
+    }
+  | {
       type: "CUSTOM_JERSEY";
       design: ReturnType<typeof designForRequest>;
       previewUploadId: number;

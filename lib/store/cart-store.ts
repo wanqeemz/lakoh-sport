@@ -4,10 +4,13 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-import type {
-  CartItem,
-  CustomJerseyCartItem,
-  JerseySize,
+import {
+  hasCartItemId,
+  type CartItem,
+  type CustomJerseyCartItem,
+  type JerseySize,
+  type ProductCartItem,
+  type TeamOrderCartItem,
 } from "@/lib/types/cart";
 
 type CartStore = {
@@ -23,7 +26,11 @@ type CartStore = {
     quantity: number
   ) => void;
 
+  // Removes a custom jersey or a team order by its cart id.
   removeCustomJersey: (cartItemId: string) => void;
+
+  // Save an edited team order in place of the old one.
+  replaceTeamOrder: (cartItemId: string, item: TeamOrderCartItem) => void;
 
   // Save an edited custom jersey in place of the old one (same position in the cart).
   replaceCustomJersey: (cartItemId: string, item: CustomJerseyCartItem) => void;
@@ -31,10 +38,11 @@ type CartStore = {
   clearCart: () => void;
 };
 
+// Lines with their own cart id (custom jerseys, team orders) are never merged.
 function isCustomJersey(
   item: CartItem
-): item is CustomJerseyCartItem {
-  return item.type === "CUSTOM_JERSEY";
+): item is Exclude<CartItem, ProductCartItem> {
+  return hasCartItemId(item);
 }
 
 export const useCartStore = create<CartStore>()(
@@ -129,6 +137,13 @@ export const useCartStore = create<CartStore>()(
             (item) =>
               !isCustomJersey(item) ||
               item.cartItemId !== cartItemId
+          ),
+        })),
+
+      replaceTeamOrder: (cartItemId, item) =>
+        set((state) => ({
+          items: state.items.map((cartItem) =>
+            isCustomJersey(cartItem) && cartItem.cartItemId === cartItemId ? item : cartItem
           ),
         })),
 

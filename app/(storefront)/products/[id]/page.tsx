@@ -1,8 +1,10 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { ArrowUpRight, ChevronRight, ImageOff, MessageCircle, PackageX, ShieldCheck, Sparkles, Truck } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { ProductPurchase } from "@/components/products/product-purchase";
+import { TeamOrderBuilder } from "@/components/products/team-order-builder";
 import {
   CATEGORY_LABELS,
   CATEGORY_LABEL_ONE,
@@ -181,7 +183,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
                   <Sparkles className="size-6" />
                 </span>
                 <span className="flex-1">
-                  <span className="block font-heading text-xl font-bold uppercase">Want your team on it?</span>
+                  <span className="block font-heading text-xl font-bold uppercase">Want your own design?</span>
                   <span className="text-sm text-ink-muted">Design a custom jersey with names and numbers in 3D.</span>
                 </span>
                 <ArrowUpRight className="size-5 text-brand transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
@@ -189,6 +191,12 @@ export default async function ProductPage({ params }: ProductPageProps) {
             )}
           </div>
         </div>
+
+        {product.category === "JERSEY" && (
+          <Suspense fallback={null}>
+            <TeamOrderBuilder productId={product.id} name={product.name} image={product.image} price={Number(product.price)} variants={product.variants} />
+          </Suspense>
+        )}
 
         {related.length > 0 && (
           <section className="mt-20">

@@ -36,7 +36,8 @@ import {
 } from "@/lib/custom-jersey";
 import { designStyle, imageCount, printsNames, styleLabel } from "@/lib/jersey-design";
 import { useCartStore } from "@/lib/store/cart-store";
-import type { CartItem } from "@/lib/types/cart";
+import { hasCartItemId, type CartItem } from "@/lib/types/cart";
+import { teamSizeSummary } from "@/lib/team-order";
 
 const money = (value: number) => new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(value);
 
@@ -45,7 +46,7 @@ const subscribeNothing = () => () => {};
 const useIsClient = () => useSyncExternalStore(subscribeNothing, () => true, () => false);
 
 function itemKey(item: CartItem) {
-  return item.type === "CUSTOM_JERSEY" ? item.cartItemId : `${item.productId}-${item.size}`;
+  return hasCartItemId(item) ? item.cartItemId : `${item.productId}-${item.size}`;
 }
 
 export default function CartPage() {
@@ -69,7 +70,7 @@ export default function CartPage() {
   const tierPrice = customCount ? customJerseyUnitPrice(customCount) : null;
 
   function remove(item: CartItem) {
-    if (item.type === "CUSTOM_JERSEY") removeCustomJersey(item.cartItemId);
+    if (hasCartItemId(item)) removeCustomJersey(item.cartItemId);
     else removeItem(item.productId, item.size);
     toast.add({ title: "Removed from cart", description: item.name, type: "success" });
   }
@@ -158,10 +159,16 @@ export default function CartPage() {
                 const line = cartLine(item, cartItems);
                 const image = assetUrl(item.image);
                 const isCustom = item.type === "CUSTOM_JERSEY";
+                const isTeam = item.type === "TEAM_ORDER";
+                const editHref = isCustom
+                  ? `/jersey-designer?edit=${encodeURIComponent(item.cartItemId)}`
+                  : isTeam
+                    ? `/products/${item.productId}?team=${encodeURIComponent(item.cartItemId)}#team-order`
+                    : `/products/${item.productId}`;
                 return (
                   <article key={itemKey(item)} className="flex gap-4 rounded-2xl border bg-card p-4 shadow-sm sm:gap-5 sm:p-5">
                     <Link
-                      href={isCustom ? `/jersey-designer?edit=${encodeURIComponent(item.cartItemId)}` : `/products/${item.productId}`}
+                      href={editHref}
                       className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-white sm:size-32"
                     >
                       {image ? (
@@ -178,6 +185,11 @@ export default function CartPage() {
                           {isCustom && (
                             <span className="mb-1 inline-flex items-center gap-1 rounded-full bg-ink px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand">
                               <Sparkles className="size-3" /> Custom
+                            </span>
+                          )}
+                          {isTeam && (
+                            <span className="mb-1 inline-flex items-center gap-1 rounded-full bg-ink px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand">
+                              <Users className="size-3" /> Team order
                             </span>
                           )}
                           <h2 className="truncate font-heading text-xl font-bold uppercase leading-tight">
@@ -207,6 +219,15 @@ export default function CartPage() {
                                   <span className="rounded-md bg-muted px-2 py-0.5">Has notes</span>
                                 )}
                               </>
+                            ) : isTeam ? (
+                              <>
+                                <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5">
+                                  <Users className="size-3" /> {item.players.length} player{item.players.length === 1 ? "" : "s"}
+                                </span>
+                                <span className="rounded-md bg-muted px-2 py-0.5">{teamSizeSummary(item.players)}</span>
+                                {item.logo && <span className="rounded-md bg-muted px-2 py-0.5">Team logo</span>}
+                                {item.notes?.trim() && <span className="rounded-md bg-muted px-2 py-0.5">Has notes</span>}
+                              </>
                             ) : (
                               <span className="rounded-md bg-muted px-2 py-0.5">Size: {sizeLabel(item.size)}</span>
                             )}
@@ -224,12 +245,12 @@ export default function CartPage() {
                       </div>
 
                       <div className="mt-auto flex flex-wrap items-end justify-between gap-3 pt-4">
-                        {isCustom ? (
+                        {isCustom || isTeam ? (
                           <Link
-                            href={`/jersey-designer?edit=${encodeURIComponent(item.cartItemId)}`}
+                            href={editHref}
                             className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium hover:bg-muted"
                           >
-                            <Pencil className="size-3.5" /> Edit design & players
+                            <Pencil className="size-3.5" /> {isCustom ? "Edit design & players" : "Edit players"}
                           </Link>
                         ) : (
                           <div>
