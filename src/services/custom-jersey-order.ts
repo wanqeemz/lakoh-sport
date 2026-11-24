@@ -33,7 +33,9 @@ export type CustomJerseyDesignInput = {
     version: 2;
     colors: Record<JerseyPiece, string>;
     layers: DesignLayerInput[];
-    lettering: { font: string; color: string; outline: string | null };
+    lettering: Prisma.InputJsonObject;
+    printNames?: boolean;
+    notes?: string;
   };
   previewUploadId: number;
   players: { name: string; number: string; size: string }[];
@@ -109,9 +111,10 @@ export function customJerseyItemFields(item: CustomJerseyDesignInput, uploads: M
       ...item.design,
       layers,
     },
+    // Plain jerseys (no names or numbers) keep only each player's size.
     players: item.players.map((player) => ({
-      name: player.name.trim().toUpperCase(),
-      number: player.number,
+      name: item.design.printNames === false ? "" : player.name.trim().toUpperCase(),
+      number: item.design.printNames === false ? "" : player.number,
       size: player.size,
     })),
   };

@@ -124,7 +124,15 @@ const designSchema = z.object({
     collar: z.enum(COLLAR_STYLES),
     sleeves: z.enum(SLEEVE_STYLES),
   }).strict(),
+  // false = plain jerseys, no player names or numbers printed.
+  printNames: z.boolean().optional(),
+  // Customer's extra requirements for the team.
+  notes: z.string().trim().max(1000, "Jersey notes must not exceed 1000 characters").optional(),
 }).strict()
+  .refine((design) => design.printNames !== false || design.layers.every((layer) => layer.kind === "image"), {
+    message: "Names and numbers are switched off for this jersey",
+    path: ["layers"],
+  })
   .refine((design) => design.style.sleeves !== "SLEEVELESS" || design.style.collar === "ROUND", {
     message: "Only the round-neck jersey comes sleeveless",
     path: ["style"],
