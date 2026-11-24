@@ -158,6 +158,20 @@ const customJerseyPlayerSchema = z.object({
   size: jerseySizeSchema,
 }).strict();
 
+// Team order of a ready-made shop jersey: one line per player with their size,
+// and optionally a team logo (an uploaded image) and notes.
+export const TEAM_ORDER_MAX_PLAYERS = 100;
+const teamOrderItemSchema = z.object({
+  type: z.literal("TEAM_ORDER"),
+  productId: z.number().int().positive(),
+  players: z
+    .array(customJerseyPlayerSchema.extend({ size: z.enum(PRODUCT_SIZES) }))
+    .min(1, "Add at least one player")
+    .max(TEAM_ORDER_MAX_PLAYERS, `A team order can have at most ${TEAM_ORDER_MAX_PLAYERS} players`),
+  logoUploadId: z.number().int().positive().optional(),
+  notes: z.string().trim().max(500, "Notes must not exceed 500 characters").optional(),
+}).strict();
+
 // The design itself (shared by "create order" and "edit design after ordering").
 const customJerseyDesignShape = {
   design: designSchema,
@@ -204,6 +218,7 @@ export const createOrderSchema = z.object({
     z.union([
       productOrderItemSchema,
       customJerseyOrderItemSchema,
+      teamOrderItemSchema,
     ])
   )
   .min(1, "Order must contain at least one item"),

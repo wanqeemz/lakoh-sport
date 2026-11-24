@@ -58,7 +58,15 @@ type ProductRequestItem = {
 
 type CustomJerseyRequestItem = CustomJerseyDesignInput & { type: "CUSTOM_JERSEY" };
 
-type OrderRequestItem = ProductRequestItem | CustomJerseyRequestItem;
+type TeamOrderRequestItem = {
+  type: "TEAM_ORDER";
+  productId: number;
+  players: { name: string; number: string; size: string }[];
+  logoUploadId?: number;
+  notes?: string;
+};
+
+type OrderRequestItem = ProductRequestItem | CustomJerseyRequestItem | TeamOrderRequestItem;
 
 // Create an order
 router.post(
@@ -92,14 +100,15 @@ router.post(
 
       const order = await prisma.$transaction(async (tx) => {
         const productItems = items.filter(
-          (item): item is ProductRequestItem => item.type !== "CUSTOM_JERSEY"
+          (item): item is ProductRequestItem => item.type !== "CUSTOM_JERSEY" && item.type !== "TEAM_ORDER"
         );
+        const teamItems = items.filter((item): item is TeamOrderRequestItem => item.type === "TEAM_ORDER");
         const customItems = items.filter(
           (item): item is CustomJerseyRequestItem => item.type === "CUSTOM_JERSEY"
         );
 
         // Retrieve normal products.
-        const productIds = [...new Set(productItems.map((item) => item.productId))];
+        const productIds = [...new Set([...productItems, ...teamItems].map((item) => item.productId))];
 
         const products = await tx.product.findMany({
           where: {
@@ -114,6 +123,21 @@ router.post(
         const productMap = new Map(
           products.map((product) => [product.id, product])
         );
+
+        // Team orders are for jerseys, and a team logo must be the customer's own upload.
+        if (teamItems.some((item) => productMap.get(item.productId)?.category !== "JERSEY")) {
+          throw new Error("INVALID_TEAM_PRODUCT");
+        }
+        const logoIds = [...new Set(teamItems.flatMap((item) => (item.logoUploadId ? [item.logoUploadId] : [])))];
+        const logos = new Map(
+          (
+            await tx.customJerseyUpload.findMany({
+              where: { id: { in: logoIds }, customerId, kind: "ARTWORK" },
+              select: { id: true, fileUrl: true, originalName: true },
+            })
+          ).map((upload) => [upload.id, upload])
+        );
+        if (logos.size !== logoIds.length) throw new Error("INVALID_UPLOADS");
 
         // Every image on a custom jersey must be one this customer uploaded.
         const uploadMap = await loadCustomerUploads(tx, customerId, customItems);
@@ -159,6 +183,33 @@ router.post(
           };
         });
 
+        // One order line per size (stock is kept per size), each with its players.
+        const teamOrderItems = teamItems.flatMap((item) => {
+          const product = productMap.get(item.productId)!;
+          const logo = item.logoUploadId ? logos.get(item.logoUploadId)! : null;
+          const bySize = new Map<string, TeamOrderRequestItem["players"]>();
+          for (const player of item.players) bySize.set(player.size, [...(bySize.get(player.size) ?? []), player]);
+          return [...bySize].map(([size, players]) => {
+            total = total.plus(product.price.mul(players.length));
+            return {
+              productId: product.id,
+              jerseyTemplateId: null,
+              quantity: players.length,
+              size,
+              jerseyColor: null,
+              playerName: null,
+              playerNumber: null,
+              itemName: product.name,
+              textureUrl: null,
+              price: product.price,
+              teamLogoUrl: logo?.fileUrl ?? null,
+              teamLogoName: logo?.originalName ?? null,
+              itemNotes: item.notes?.trim() || null,
+              players: { create: players.map((player) => ({ name: player.name.trim(), number: player.number, size: player.size })) },
+            };
+          });
+        });
+
         const customOrderItems = customItems.map((item, index) => {
           const fabric = fabrics[index];
           const { players, ...fields } = customJerseyItemFields(
@@ -185,7 +236,7 @@ router.post(
         });
 
         // Take stock for ready-made products; rolls back with the transaction.
-        await reserveStock(tx, productOrderItems);
+        await reserveStock(tx, [...productOrderItems, ...teamOrderItems]);
 
         // Promo code: money off the items (not delivery), checked and locked here.
         const redeemed = promoCode ? await redeemPromo(tx, { code: promoCode, customerId, subtotal: total, lock: true }) : null;
@@ -195,6 +246,7 @@ router.post(
         const shippingSettings = await getShippingSettings(tx);
         const itemGrams =
           productItems.reduce((sum, item) => sum + categoryGrams(shippingSettings, productMap.get(item.productId)!.category) * item.quantity, 0) +
+          teamItems.reduce((sum, item) => sum + categoryGrams(shippingSettings, "JERSEY") * item.players.length, 0) +
           totalCustomQuantity * shippingSettings.customJerseyGrams;
         const quote = shippingQuote(shippingSettings, {
           state: shipping.state,
@@ -224,7 +276,7 @@ router.post(
             shippingState: shipping.state,
 
             items: {
-              create: [...productOrderItems, ...customOrderItems],
+              create: [...productOrderItems, ...teamOrderItems, ...customOrderItems],
             },
           },
         });
@@ -281,6 +333,10 @@ router.post(
             success: false,
             message: "One or more products do not exist",
           });
+        }
+
+        if (error.message === "INVALID_TEAM_PRODUCT") {
+          return res.status(400).json({ success: false, message: "Team orders are available for jerseys only" });
         }
 
         if (error.message === "INVALID_UPLOADS") {

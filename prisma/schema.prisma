@@ -201,6 +201,11 @@ model OrderItem {
   // Fabric chosen for a custom jersey, copied at order time (the fabric list can change later).
   fabricName      String?           @db.VarChar(100)
   fabricSurcharge Decimal?          @db.Decimal(10, 2)
+  // Team (bulk) order of a shop jersey: the team logo to print and the
+  // customer's notes. The players (name, number, size) are in `players`.
+  teamLogoUrl     String?           @db.VarChar(255)
+  teamLogoName    String?           @db.VarChar(255)
+  itemNotes       String?           @db.VarChar(500)
 
   // Unit price at purchase
   price Decimal @db.Decimal(10, 2)
