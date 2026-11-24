@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { facilityMoney, facilityRequest, facilityTime, malaysiaDate, type Facility, type FacilityBooking } from "@/lib/api/facilities";
+import { directionsUrl, mapEmbedUrl } from "@/lib/maps";
 import { cn } from "@/lib/utils";
 
 type Slot = { hour: number; available: boolean };
@@ -420,10 +421,6 @@ function BookingPanel({ facility }: { facility: Facility }) {
     </form>
   );
 }
-
-/** Google Maps links for an address (no API key needed). */
-const mapEmbedUrl = (address: string) => `https://maps.google.com/maps?q=${encodeURIComponent(address)}&z=16&output=embed`;
-const directionsUrl = (address: string) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`;
 
 /**
  * "Find us": every place the pitches are (pitches at the same address are
