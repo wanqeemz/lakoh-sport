@@ -19,9 +19,9 @@ Status: **Done** = already in the site · **Partly** = some of it exists · **To
 | 2i | Collar own colour, both cuffs one colour, waist own colour | Done | Trim colour groups. |
 | 3 | Bulk order of existing (shop) jerseys with per-player size, name, number, logo, notes | To do | Shop products are ordered by size and quantity only. |
 | 4 | Promo codes (field before payment, auto discount, admin management) | Done | Checkout promo field; % or RM off items, min spend, cap, dates, total and per-customer limits; Office › Promo Codes. |
-| 5a | Facility status: Available / Fully booked / Closed / Under maintenance | Partly | Slots show available/taken; no facility-level status or maintenance mode. |
+| 5a | Facility status: Available / Fully booked / Closed / Under maintenance | Done | Status for each day and on each pitch card (today); booked vs passed slots. |
 | 5b | Block unavailable slots | Done | Taken and past slots cannot be booked (server checks too). |
-| 5c | Company holiday / closure dates shown to customers | To do | — |
+| 5c | Company holiday / closure dates shown to customers | Done | Office › Facilities › Closures & Holidays; closed days marked in the date strip, "Closed dates" box, site-wide notice bar; server refuses bookings. |
 | 6a | Home "Find your match" cards less square, more attractive | Done | Rounded cards with a light photo stage, lime corner, category and sold-out tags, hover lift. |
 | 6b | Simplify "Design your kit" section to the essential CTA | Done | Feature boxes turned into a plain list; one "Start customizing" button. |
 | 6c | Customer reviews on Home | Done | "What teams say" section: overall rating + up to 6 chosen reviews. |

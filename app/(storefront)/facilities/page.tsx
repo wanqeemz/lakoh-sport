@@ -25,11 +25,26 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { BOOKING_DAYS_AHEAD, facilityMoney, facilityRequest, facilityTime, malaysiaDate, type Facility, type FacilityBooking } from "@/lib/api/facilities";
+import {
+  BOOKING_DAYS_AHEAD,
+  closureCovers,
+  facilityMoney,
+  facilityRequest,
+  facilityTime,
+  malaysiaDate,
+  type Closure,
+  type DayAvailability,
+  type DayStatus,
+  type Facility,
+  type FacilityBooking,
+  type PublicFacility,
+} from "@/lib/api/facilities";
+import { DayStatusBadge, DayStatusPanel } from "@/components/facilities/day-status";
+import { ClosureNotice } from "@/components/facilities/closure-notice";
 import { directionsUrl, mapEmbedUrl } from "@/lib/maps";
 import { cn } from "@/lib/utils";
 
-type Slot = { hour: number; available: boolean };
+type Slot = DayAvailability["slots"][number];
 
 const DATE_STRIP_DAYS = 14;
 // Last day offered in the date picker: today + 29 more days = 30 days.
@@ -81,11 +96,12 @@ function PitchArt({ className }: { className?: string }) {
   );
 }
 
-function BookingPanel({ facility }: { facility: Facility }) {
+function BookingPanel({ facility, closures }: { facility: Facility; closures: Closure[] }) {
   const [date, setDate] = useState(malaysiaDate());
   const [hours, setHours] = useState(1);
   const [start, setStart] = useState<number | null>(null);
   const [slots, setSlots] = useState<Slot[]>([]);
+  const [day, setDay] = useState<{ status: DayStatus; closure: Closure | null } | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -97,11 +113,14 @@ function BookingPanel({ facility }: { facility: Facility }) {
     const controller = new AbortController();
     async function load() {
       try {
-        const result = await facilityRequest<{ data: { slots: Slot[] } }>(
+        const result = await facilityRequest<{ data: DayAvailability }>(
           `/facilities/${facility.id}/availability?date=${encodeURIComponent(date)}`,
           { signal: controller.signal }
         );
-        if (!controller.signal.aborted) setSlots(result.data.slots);
+        if (!controller.signal.aborted) {
+          setSlots(result.data.slots);
+          setDay({ status: result.data.status, closure: result.data.closure });
+        }
       } catch (err) {
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Unable to load availability");
       } finally {
@@ -223,26 +242,37 @@ function BookingPanel({ facility }: { facility: Facility }) {
             </label>
           </div>
           <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-            {strip.map((day, index) => {
-              const parts = dayParts(day);
-              const active = day === date;
+            {strip.map((stripDay, index) => {
+              const parts = dayParts(stripDay);
+              const active = stripDay === date;
+              // Closed days stay clickable so the reason can be read, but are marked.
+              const closed = closures.find((closure) => closureCovers(closure, stripDay, facility.id));
               return (
                 <button
-                  key={day}
+                  key={stripDay}
                   type="button"
                   disabled={saving}
                   aria-pressed={active}
-                  onClick={() => pickDate(day)}
+                  aria-label={`${parts.long}${closed ? ` – ${closed.kind === "MAINTENANCE" ? "under maintenance" : "closed"}: ${closed.title}` : ""}`}
+                  title={closed ? closed.title : undefined}
+                  onClick={() => pickDate(stripDay)}
                   className={cn(
-                    "flex w-16 shrink-0 flex-col items-center rounded-2xl border py-2.5 transition-colors",
-                    active ? "border-ink bg-ink text-ink-foreground shadow-md" : "hover:border-foreground/30 hover:bg-muted/60"
+                    "relative flex w-16 shrink-0 flex-col items-center rounded-2xl border py-2.5 transition-colors",
+                    active ? "border-ink bg-ink text-ink-foreground shadow-md" : "hover:border-foreground/30 hover:bg-muted/60",
+                    closed && !active && "border-dashed bg-muted/50 text-muted-foreground"
                   )}
                 >
                   <span className={cn("text-[11px] font-semibold uppercase", active ? "text-brand" : "text-muted-foreground")}>
                     {index === 0 ? "Today" : parts.weekday}
                   </span>
-                  <span className="font-heading text-2xl font-bold leading-tight">{parts.day}</span>
-                  <span className={cn("text-[11px]", active ? "text-ink-muted" : "text-muted-foreground")}>{parts.month}</span>
+                  <span className={cn("font-heading text-2xl font-bold leading-tight", closed && !active && "line-through decoration-2 opacity-60")}>{parts.day}</span>
+                  {closed ? (
+                    <span className={cn("text-[10px] font-bold uppercase", closed.kind === "MAINTENANCE" ? "text-orange-600 dark:text-orange-400" : "text-red-600 dark:text-red-400")}>
+                      {closed.kind === "MAINTENANCE" ? "Maint." : "Closed"}
+                    </span>
+                  ) : (
+                    <span className={cn("text-[11px]", active ? "text-ink-muted" : "text-muted-foreground")}>{parts.month}</span>
+                  )}
                 </button>
               );
             })}
@@ -283,12 +313,15 @@ function BookingPanel({ facility }: { facility: Facility }) {
             <h3 className="flex items-center gap-2 font-heading text-xl font-bold uppercase">
               <span className="flex size-7 items-center justify-center rounded-full bg-ink text-sm text-brand">3</span> Start time
             </h3>
-            {!loading && (
-              <p className="text-xs text-muted-foreground">
-                {freeCount ? `${freeCount} free hour${freeCount === 1 ? "" : "s"} · ${dayParts(date).long}` : dayParts(date).long}
+            {!loading && day && (
+              <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <DayStatusBadge status={day.status} />
+                {day.status === "AVAILABLE" && `${freeCount} free hour${freeCount === 1 ? "" : "s"} · `}
+                {dayParts(date).long}
               </p>
             )}
           </div>
+          {!loading && day && day.status !== "AVAILABLE" && <DayStatusPanel status={day.status} closure={day.closure} freeHours={freeCount} />}
           {loading ? (
             <p role="status" className="rounded-2xl border border-dashed py-10 text-center text-sm text-muted-foreground">
               <Loader2 className="mr-2 inline size-4 animate-spin" />
@@ -296,7 +329,7 @@ function BookingPanel({ facility }: { facility: Facility }) {
             </p>
           ) : !slots.length ? (
             <p className="rounded-2xl border border-dashed py-10 text-center text-sm text-muted-foreground">No times on this day.</p>
-          ) : (
+          ) : day?.closure ? null : (
             <div className="space-y-4">
               {PERIODS.map((period) => {
                 const list = slots.filter((slot) => slot.hour >= period.from && slot.hour < period.to);
@@ -318,17 +351,20 @@ function BookingPanel({ facility }: { facility: Facility }) {
                             aria-pressed={selected}
                             disabled={saving || !ok}
                             onClick={() => setStart(slot.hour)}
-                            title={!slot.available ? "Already booked" : !ok ? `Not free for ${hours} hours from here` : undefined}
+                            aria-label={`${shortHour(slot.hour)}${slot.state === "booked" ? ", booked" : slot.state === "past" ? ", passed" : !ok ? `, not free for ${hours} hours` : ""}`}
+                            title={slot.state === "booked" ? "Already booked" : slot.state === "past" ? "This time has passed" : !ok ? `Not free for ${hours} hours from here` : undefined}
                             className={cn(
-                              "rounded-xl border py-2.5 text-sm font-semibold transition-colors",
+                              "flex flex-col items-center justify-center rounded-xl border py-2 text-sm font-semibold transition-colors",
                               selected && "border-ink bg-ink text-brand shadow-md",
                               inRange && "border-ink/40 bg-ink/10",
                               !selected && !inRange && ok && "hover:border-brand-strong hover:bg-brand/10",
-                              !slot.available && "cursor-not-allowed bg-muted text-muted-foreground line-through decoration-1",
+                              slot.state === "booked" && "cursor-not-allowed border-transparent bg-muted text-muted-foreground",
+                              slot.state === "past" && "cursor-not-allowed border-dashed text-muted-foreground/50",
                               slot.available && !ok && "cursor-not-allowed text-muted-foreground opacity-50"
                             )}
                           >
-                            {shortHour(slot.hour)}
+                            <span className={cn(slot.state === "booked" && "line-through decoration-1")}>{shortHour(slot.hour)}</span>
+                            {slot.state === "booked" && <span className="text-[10px] font-medium uppercase leading-none tracking-wide">Booked</span>}
                           </button>
                         );
                       })}
@@ -345,6 +381,9 @@ function BookingPanel({ facility }: { facility: Facility }) {
                 </span>
                 <span className="flex items-center gap-1.5">
                   <span className="size-3 rounded bg-muted" /> Booked
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="size-3 rounded border border-dashed" /> Passed
                 </span>
                 <span>Malaysia time · up to {BOOKING_DAYS_AHEAD} days ahead</span>
               </p>
@@ -496,7 +535,8 @@ const STEPS = [
 ];
 
 export default function FacilitiesPage() {
-  const [facilities, setFacilities] = useState<Facility[]>([]);
+  const [facilities, setFacilities] = useState<PublicFacility[]>([]);
+  const [closures, setClosures] = useState<Closure[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [picked, setPicked] = useState<number | null>(null);
@@ -506,8 +546,15 @@ export default function FacilitiesPage() {
     const controller = new AbortController();
     async function load() {
       try {
-        const result = await facilityRequest<{ data: Facility[] }>("/facilities", { signal: controller.signal });
-        if (!controller.signal.aborted) setFacilities(result.data);
+        const [result, closed] = await Promise.all([
+          facilityRequest<{ data: PublicFacility[] }>("/facilities", { signal: controller.signal }),
+          // Closures are extra information: the page still works without them.
+          facilityRequest<{ data: Closure[] }>("/facilities/closures", { signal: controller.signal }).catch(() => ({ data: [] as Closure[] })),
+        ]);
+        if (!controller.signal.aborted) {
+          setFacilities(result.data);
+          setClosures(closed.data);
+        }
       } catch (err) {
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Unable to load facilities");
       } finally {
@@ -607,6 +654,8 @@ export default function FacilitiesPage() {
           ))}
         </ol>
 
+        <ClosureNotice closures={closures} />
+
         {/* Pitches */}
         <section id="pitches" className="scroll-mt-24 space-y-5">
           <div>
@@ -687,6 +736,13 @@ export default function FacilitiesPage() {
                           <Users className="size-4 shrink-0 text-brand-strong" />
                           Book 1–4 hours per session
                         </li>
+                        {facility.today && (
+                          <li className="flex flex-wrap items-center gap-2 border-t pt-3">
+                            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Today</span>
+                            <DayStatusBadge status={facility.today.status} />
+                            {facility.today.closure && <span className="text-xs text-muted-foreground">{facility.today.closure.title}</span>}
+                          </li>
+                        )}
                       </ul>
                       <Button
                         variant={active ? "default" : "brand"}
@@ -712,7 +768,7 @@ export default function FacilitiesPage() {
               <p className="text-xs font-semibold uppercase tracking-[.2em] text-brand-strong">Book</p>
               <h2 className="text-display text-4xl font-extrabold">Pick your time</h2>
             </div>
-            <BookingPanel key={selected.id} facility={selected} />
+            <BookingPanel key={selected.id} facility={selected} closures={closures} />
           </section>
         )}
 

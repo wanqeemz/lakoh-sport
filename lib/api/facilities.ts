@@ -20,3 +20,37 @@ export const facilityMoney = (value: string | number) => new Intl.NumberFormat("
 export const facilityTime = (value: string) => new Date(value).toLocaleString("en-MY", { timeZone: "Asia/Kuala_Lumpur", dateStyle: "medium", timeStyle: "short" });
 export const hourLabel = (hour: number) => hour === 24 ? "12:00 AM (next day)" : `${hour % 12 || 12}:00 ${hour < 12 ? "AM" : "PM"}`;
 export const malaysiaDate = (offset = 0) => new Date(Date.now() + (8 * 60 * 60 * 1000) + offset * 86400000).toISOString().slice(0,10);
+
+// --- Day status and closures (holidays, company closures, pitch maintenance) ---
+export type DayStatus = "AVAILABLE" | "FULLY_BOOKED" | "CLOSED" | "MAINTENANCE";
+export type ClosureKind = "HOLIDAY" | "CLOSED" | "MAINTENANCE";
+/** Dates are Malaysian calendar days ("YYYY-MM-DD"), endDate inclusive. facilityId null = all of Lakoh Sport. */
+export type Closure = {
+  id: number;
+  title: string;
+  kind: ClosureKind;
+  facilityId: number | null;
+  facilityName: string | null;
+  startDate: string;
+  endDate: string;
+  note: string | null;
+  /** Office only: bookings already made for those days. */
+  affectedBookings?: number;
+};
+export type ClosureInput = { title: string; kind: ClosureKind; facilityId: number | null; startDate: string; endDate: string; note?: string };
+export type SlotState = "available" | "booked" | "past" | "closed";
+export type DayAvailability = { status: DayStatus; closure: Closure | null; slots: { hour: number; available: boolean; state: SlotState }[] };
+/** A pitch as listed for customers, with how today looks. */
+export type PublicFacility = Facility & { today?: { date: string; status: DayStatus; closure: Closure | null } };
+
+export const CLOSURE_KIND_LABEL: Record<ClosureKind, string> = { HOLIDAY: "Public holiday", CLOSED: "Closed", MAINTENANCE: "Under maintenance" };
+
+export const closureCovers = (closure: Closure, date: string, facilityId: number) =>
+  (closure.facilityId === null || closure.facilityId === facilityId) && closure.startDate <= date && date <= closure.endDate;
+
+/** "27 Nov" or "27 – 29 Nov 2026" style range. */
+export function closureDates(closure: Pick<Closure, "startDate" | "endDate">) {
+  const format = (key: string, withYear: boolean) =>
+    new Date(`${key}T00:00:00Z`).toLocaleDateString("en-MY", { timeZone: "UTC", day: "numeric", month: "short", ...(withYear ? { year: "numeric" } : {}) });
+  return closure.startDate === closure.endDate ? format(closure.startDate, true) : `${format(closure.startDate, false)} – ${format(closure.endDate, true)}`;
+}
