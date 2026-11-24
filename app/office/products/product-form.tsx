@@ -106,7 +106,9 @@ export function ProductForm({ product, onSuccess }: ProductFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 rounded-lg border p-6">
+    <form onSubmit={handleSubmit(onSubmit)} className="grid gap-x-8 gap-y-5 rounded-lg border p-5 md:grid-cols-2">
+      {/* Left: product details */}
+      <div className="min-w-0 space-y-4">
       <div>
         <label className="text-sm font-medium" htmlFor="product-name">
           Product Name
@@ -167,11 +169,13 @@ export function ProductForm({ product, onSuccess }: ProductFormProps) {
           className={field}
         />
       </div>
+      </div>
 
-      <div>
+      {/* Right: sizes and stock */}
+      <div className="min-w-0">
         <p className="text-sm font-medium">Sizes & Stock</p>
         <p className="text-xs text-muted-foreground">Tick the sizes this product comes in. Free size = one size fits all (socks, accessories).</p>
-        <div className="mt-2 grid grid-cols-2 gap-2">
+        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
           {PRODUCT_SIZES.map((size, index) => {
             const offered = variants?.[index]?.offered;
             return (
@@ -209,6 +213,7 @@ export function ProductForm({ product, onSuccess }: ProductFormProps) {
         )}
       </div>
 
+      <div className="flex justify-end border-t pt-4 md:col-span-2">
       <button
         type="submit"
         className="rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground hover:bg-primary/85 disabled:cursor-not-allowed disabled:opacity-50"
@@ -216,6 +221,7 @@ export function ProductForm({ product, onSuccess }: ProductFormProps) {
       >
         {isSubmitting ? (product ? "Updating..." : "Adding...") : product ? "Update Product" : "Add Product"}
       </button>
+      </div>
     </form>
   );
 }

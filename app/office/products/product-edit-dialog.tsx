@@ -34,7 +34,7 @@ export function ProductEditDialog({
         }
       />
 
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-4xl">
         
         <DialogHeader>
           <DialogTitle>
