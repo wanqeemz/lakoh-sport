@@ -52,6 +52,7 @@ model Customer {
   jerseyDesigns JerseyDesign[]
   customJerseyUploads CustomJerseyUpload[]
   passwordResets PasswordReset[]
+  review       Review?
 
   @@map("customers")
 }
@@ -443,4 +444,28 @@ model ShippingSettings {
   updatedAt        DateTime @updatedAt
 
   @@map("shipping_settings")
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// A customer's rating and comment about Lakoh Sport. One per customer; editing it
+/// sends it back for approval. Only APPROVED + featured reviews appear on the Home page.
+model Review {
+  id         Int          @id @default(autoincrement())
+  customerId Int          @unique
+  rating     Int          @db.TinyInt
+  comment    String       @db.Text
+  status     ReviewStatus @default(PENDING)
+  featured   Boolean      @default(false)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([status, featured])
+  @@map("reviews")
 }
