@@ -17,6 +17,7 @@ import {
   Sun,
   Sunrise,
   Timer,
+  Navigation,
   Trophy,
   Users,
 } from "lucide-react";
@@ -420,6 +421,79 @@ function BookingPanel({ facility }: { facility: Facility }) {
   );
 }
 
+/** Google Maps links for an address (no API key needed). */
+const mapEmbedUrl = (address: string) => `https://maps.google.com/maps?q=${encodeURIComponent(address)}&z=16&output=embed`;
+const directionsUrl = (address: string) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`;
+
+/**
+ * "Find us": every place the pitches are (pitches at the same address are
+ * grouped), with directions, and a Google map of the chosen place.
+ */
+function LocationMap({ facilities }: { facilities: Facility[] }) {
+  const places = useMemo(() => {
+    const byAddress = new Map<string, string[]>();
+    for (const facility of facilities) {
+      const address = facility.location.trim();
+      byAddress.set(address, [...(byAddress.get(address) ?? []), facility.name]);
+    }
+    return [...byAddress].map(([address, names]) => ({ address, names }));
+  }, [facilities]);
+  const [chosen, setChosen] = useState(0);
+  const place = places[Math.min(chosen, places.length - 1)];
+  if (!place) return null;
+
+  return (
+    <section id="location" className="scroll-mt-24 space-y-5">
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-[.2em] text-brand-strong">Find us</p>
+        <h2 className="text-display text-4xl font-extrabold">Location</h2>
+      </div>
+      <div className="grid overflow-hidden rounded-3xl border bg-card shadow-sm lg:grid-cols-[340px_minmax(0,1fr)]">
+        <div className="border-b lg:border-b-0 lg:border-r">
+          <p className="border-b px-5 py-4 text-sm font-semibold">All locations ({places.length})</p>
+          <ul className="max-h-[420px] divide-y overflow-y-auto">
+            {places.map((item, index) => {
+              const active = item === place;
+              return (
+                <li key={item.address} className={cn("flex items-start gap-3 px-5 py-4 transition-colors", active ? "bg-brand/10" : "hover:bg-muted/50")}>
+                  <button type="button" onClick={() => setChosen(index)} aria-pressed={active} className="min-w-0 flex-1 text-left">
+                    <span className="block font-heading text-lg font-bold uppercase leading-tight">{item.names.join(" · ")}</span>
+                    <span className="mt-1 flex items-start gap-1.5 text-sm text-muted-foreground">
+                      <MapPin className="mt-0.5 size-4 shrink-0 text-brand-strong" />
+                      <span className="whitespace-pre-line">{item.address}</span>
+                    </span>
+                  </button>
+                  <a
+                    href={directionsUrl(item.address)}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`Directions to ${item.names.join(", ")}`}
+                    title="Get directions"
+                    className="flex size-10 shrink-0 items-center justify-center rounded-full border bg-background text-brand-strong transition-colors hover:border-brand-strong hover:bg-brand/10"
+                  >
+                    <Navigation className="size-4" />
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+        <div className="relative h-[320px] bg-muted sm:h-[380px] lg:h-auto lg:min-h-[380px]">
+          <iframe
+            key={place.address}
+            title={`Map of ${place.names.join(", ")}`}
+            src={mapEmbedUrl(place.address)}
+            className="absolute inset-0 size-full border-0"
+            loading="lazy"
+            referrerPolicy="no-referrer-when-downgrade"
+            allowFullScreen
+          />
+        </div>
+      </div>
+    </section>
+  );
+}
+
 const STEPS = [
   { icon: MapPin, title: "Choose a pitch", text: "Pick the pitch that suits your team." },
   { icon: Clock, title: "Pick your time", text: "See live availability and book 1–4 hours." },
@@ -646,6 +720,9 @@ export default function FacilitiesPage() {
             <BookingPanel key={selected.id} facility={selected} />
           </section>
         )}
+
+        {/* Location */}
+        {!loading && facilities.length > 0 && <LocationMap facilities={facilities} />}
       </div>
     </main>
   );
