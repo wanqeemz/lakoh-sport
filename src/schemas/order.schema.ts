@@ -8,19 +8,13 @@ import {
   STYLE_PIECES,
   LETTERING_FONTS,
   MAX_DESIGN_LAYERS,
+  JERSEY_SIZES,
 } from "../utils/custom-jersey";
 
 
 import { PRODUCT_SIZES } from "./product.schema";
 
-const jerseySizeSchema = z.enum([
-  "XS",
-  "S",
-  "M",
-  "L",
-  "XL",
-  "XXL",
-]);
+const jerseySizeSchema = z.enum(JERSEY_SIZES);
 
 const quantitySchema = z
   .number()

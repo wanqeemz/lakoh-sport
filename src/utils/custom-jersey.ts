@@ -72,7 +72,8 @@ export const DESIGN_VERSION = 3;
 
 export const MAX_DESIGN_LAYERS = 30;
 
-export const JERSEY_SIZES = ["XS", "S", "M", "L", "XL", "XXL"] as const;
+// Children's sizes by age, then adult sizes (same price).
+export const JERSEY_SIZES = ["4Y", "6Y", "8Y", "10Y", "12Y", "14Y", "XS", "S", "M", "L", "XL", "XXL"] as const;
 
 /** Short size summary for the order item's `size` column, e.g. "M×3, L×2". */
 export function summarizeSizes(sizes: string[]): string {
