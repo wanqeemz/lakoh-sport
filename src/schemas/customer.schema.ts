@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { newPasswordSchema } from "../utils/password-policy";
 
 export const registerCustomerSchema = z.object({
   name: z
@@ -10,11 +11,7 @@ export const registerCustomerSchema = z.object({
     .string()
     .email("Invalid email address"),
 
-  password: z
-    .string()
-    .min(8, "Password must be at least 8 characters")
-    // bcrypt only uses the first 72 bytes, so longer passwords would be silently cut.
-    .refine((value) => Buffer.byteLength(value, "utf8") <= 72, "Password must not exceed 72 characters"),
+  password: newPasswordSchema,
 
   phone: z
     .string()

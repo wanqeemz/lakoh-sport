@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { newPasswordSchema } from "../utils/password-policy";
 
 export const registerAdminSchema = z.object({
   name: z
@@ -12,10 +13,7 @@ export const registerAdminSchema = z.object({
 
   role: z.enum(["ADMIN", "SALES_ADMIN"]).default("SALES_ADMIN"),
   
-  password: z
-    .string()
-    .min(8, "Password must be at least 8 characters")
-    .max(100, "Password must not exceed 100 characters"),
+  password: newPasswordSchema,
 });
 
 export const loginAdminSchema = z.object({

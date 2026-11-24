@@ -6,6 +6,7 @@ import multer from "multer";
 import path from "path";
 import sharp from "sharp";
 import { z } from "zod";
+import { newPasswordSchema } from "../utils/password-policy";
 
 import { validate } from "../middleware/validate";
 import { accountLimit, loginLimit } from "../middleware/rate-limit";
@@ -210,7 +211,7 @@ router.post(
 const customerNameSchema = z.object({ name: z.string().trim().min(2, "Name must contain at least 2 characters").max(100) }).strict();
 const customerPasswordSchema = z.object({
   currentPassword: z.string().min(1).max(1000),
-  newPassword: z.string().min(8, "Use at least 8 characters").refine(value => Buffer.byteLength(value, "utf8") <= 72, "Password must not exceed 72 UTF-8 bytes"),
+  newPassword: newPasswordSchema,
 }).strict();
 
 router.patch("/me", authenticate, async (req: AuthRequest, res) => {
@@ -300,10 +301,7 @@ const hashToken = (token: string) => crypto.createHash("sha256").update(token).d
 const forgotSchema = z.object({ email: z.string().trim().toLowerCase().email("Enter a valid email address").max(191) }).strict();
 const resetSchema = z.object({
   token: z.string().regex(/^[a-f0-9]{64}$/, "This reset link is invalid"),
-  password: z
-    .string()
-    .min(8, "Use at least 8 characters")
-    .refine((value) => Buffer.byteLength(value, "utf8") <= 72, "Password must not exceed 72 characters"),
+  password: newPasswordSchema,
 }).strict();
 
 // POST /api/customers/forgot-password — always the same answer, so it can't be used to find accounts.

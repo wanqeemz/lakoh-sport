@@ -1,6 +1,7 @@
 import { Router } from "express";
 import bcrypt from "bcrypt";
 import { z } from "zod";
+import { newPasswordSchema } from "../utils/password-policy";
 import prisma from "../config/prisma";
 import { Prisma } from "../generated/prisma/client";
 import { authenticateAdmin, type AdminAuthRequest } from "../middleware/admin-auth";
@@ -16,7 +17,7 @@ const profileSchema = z.object({
 }).strict();
 const passwordSchema = z.object({
   currentPassword: z.string().min(1).max(1000),
-  newPassword: z.string().min(8, "Use at least 8 characters").refine(value => Buffer.byteLength(value, "utf8") <= 72, "Password must not exceed 72 UTF-8 bytes"),
+  newPassword: newPasswordSchema,
 }).strict();
 
 export function connectionStatus() {

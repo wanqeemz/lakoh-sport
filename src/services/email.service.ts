@@ -31,7 +31,7 @@ export async function sendEmail(params: {
   }
 
   try {
-    await transporter.sendMail({
+    const info = await transporter.sendMail({
       from: process.env.SMTP_FROM || smtpUser,
       to: params.to,
       subject: params.subject,
@@ -39,6 +39,7 @@ export async function sendEmail(params: {
       html: params.html,
     });
 
+    console.log(`Email sent: "${params.subject}" -> ${info.accepted.join(", ")} (${info.response})`);
     return true;
   } catch (error) {
     console.error("Email delivery failed:", error);
