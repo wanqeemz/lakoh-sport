@@ -319,6 +319,8 @@ function DesignerWorkspace({
   const [showDraftNotice, setShowDraftNotice] = useState(restoredDraft);
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState("");
+  // What the customer is typing in "How many jerseys?" (applied on Enter or leaving the box).
+  const [countDraft, setCountDraft] = useState<string | null>(null);
 
   const captureRef = useRef<CaptureFn | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -642,6 +644,29 @@ function DesignerWorkspace({
   // --- Players --------------------------------------------------------------
   function updatePlayer(id: string, changes: Partial<JerseyPlayer>) {
     setPlayers((current) => current.map((player) => (player.id === id ? { ...player, ...changes } : player)));
+  }
+
+  /** Set how many jerseys: adds empty rows at the end, or removes rows from the end. */
+  function setPlayerCount(wanted: number) {
+    if (lockedQuantity !== null || !Number.isFinite(wanted)) return;
+    const count = Math.min(CUSTOM_JERSEY_MAX_PLAYERS, Math.max(1, Math.round(wanted)));
+    if (count === players.length) return;
+    if (count > players.length) {
+      const size = players[players.length - 1]?.size ?? "M";
+      setPlayers([...players, ...Array.from({ length: count - players.length }, () => newPlayer(size))]);
+      return;
+    }
+    const removed = players.slice(count);
+    const filled = removed.filter((player) => player.name.trim() || player.number).length;
+    if (
+      filled &&
+      withNames &&
+      !window.confirm(`This removes the last ${removed.length} row${removed.length > 1 ? "s" : ""}, including ${filled} with a name or number. Continue?`)
+    ) {
+      return;
+    }
+    setPlayers(players.slice(0, count));
+    if (activePlayerId && removed.some((player) => player.id === activePlayerId)) setActivePlayerId(null);
   }
 
   function addPlayer() {
@@ -1283,6 +1308,76 @@ function DesignerWorkspace({
               </>
             }
           />
+          {/* How many jerseys: the list below grows or shrinks to match. */}
+          <div className="space-y-3 rounded-xl border bg-muted/30 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <label htmlFor="jersey-count" className="text-sm font-medium">
+                How many jerseys?
+              </label>
+              <div className="flex items-center">
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  className="h-9 w-9 rounded-r-none"
+                  aria-label="One less jersey"
+                  disabled={lockedQuantity !== null || players.length <= 1}
+                  onClick={() => setPlayerCount(players.length - 1)}
+                >
+                  <Minus className="h-4 w-4" />
+                </Button>
+                <input
+                  id="jersey-count"
+                  inputMode="numeric"
+                  value={countDraft ?? String(players.length)}
+                  disabled={lockedQuantity !== null}
+                  onChange={(event) => /^\d{0,3}$/.test(event.target.value) && setCountDraft(event.target.value)}
+                  onBlur={() => {
+                    if (countDraft) setPlayerCount(Number(countDraft));
+                    setCountDraft(null);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      event.currentTarget.blur();
+                    }
+                    if (event.key === "Escape") setCountDraft(null);
+                  }}
+                  className="h-9 w-16 border-y bg-background text-center text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-ring/50 disabled:opacity-60"
+                />
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  className="h-9 w-9 rounded-l-none"
+                  aria-label="One more jersey"
+                  disabled={lockedQuantity !== null || players.length >= CUSTOM_JERSEY_MAX_PLAYERS}
+                  onClick={() => setPlayerCount(players.length + 1)}
+                >
+                  <Plus className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+            {lockedQuantity === null ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs text-muted-foreground">Quick pick:</span>
+                {[...CUSTOM_JERSEY_PRICE_TIERS].reverse().map((tier) => (
+                  <button
+                    key={tier.minQuantity}
+                    type="button"
+                    onClick={() => setPlayerCount(tier.minQuantity)}
+                    className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                      players.length === tier.minQuantity ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:border-primary/50"
+                    }`}
+                  >
+                    {tier.minQuantity} {tier.minQuantity === 1 ? "pc" : "pcs"} · {money(tier.unitPrice)}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">This paid order keeps {lockedQuantity} jerseys.</p>
+            )}
+          </div>
           <div className="space-y-2">
             <div className={`grid ${playerGrid} gap-2 px-1 text-xs font-medium text-muted-foreground`}>
               <span />
