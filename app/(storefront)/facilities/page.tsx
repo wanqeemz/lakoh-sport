@@ -29,7 +29,10 @@ import { cn } from "@/lib/utils";
 type Slot = { hour: number; available: boolean };
 
 const DATE_STRIP_DAYS = 14;
-const MAX_DAYS_AHEAD = 89;
+// How far ahead a pitch can be booked (the server allows the same: BOOKING_DAYS_AHEAD).
+const BOOKING_DAYS_AHEAD = 30;
+// Last day offered in the date picker: today + 29 more days = 30 days.
+const MAX_DAYS_AHEAD = BOOKING_DAYS_AHEAD - 1;
 
 /** "8 PM", "12 AM". */
 const shortHour = (hour: number) => `${hour % 12 || 12} ${hour % 24 < 12 ? "AM" : "PM"}`;
@@ -342,7 +345,7 @@ function BookingPanel({ facility }: { facility: Facility }) {
                 <span className="flex items-center gap-1.5">
                   <span className="size-3 rounded bg-muted" /> Booked
                 </span>
-                <span>Malaysia time · up to 90 days ahead</span>
+                <span>Malaysia time · up to {BOOKING_DAYS_AHEAD} days ahead</span>
               </p>
             </div>
           )}
@@ -506,7 +509,7 @@ export default function FacilitiesPage() {
               </div>
               <div className="p-4">
                 <dt className="text-[11px] uppercase tracking-wider text-ink-muted">Book ahead</dt>
-                <dd className="font-heading text-3xl font-bold">90 days</dd>
+                <dd className="font-heading text-3xl font-bold">{BOOKING_DAYS_AHEAD} days</dd>
               </div>
             </dl>
           )}
