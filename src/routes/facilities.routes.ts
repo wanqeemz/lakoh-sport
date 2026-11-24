@@ -8,6 +8,7 @@ import { authenticateAdmin, type AdminAuthRequest } from "../middleware/admin-au
 import { authorizeAdmin } from "../middleware/authorizeAdmin";
 import { facilitySchema, bookingSchema, idSchema, pageSchema, bookingDay, bookingWindow, BOOKING_DAYS_AHEAD } from "../utils/booking";
 import { cancelBillplzBills } from "../utils/billplz";
+import { ClosedDayError, closureJson, closureOn, closuresBetween, dateValue, malaysiaDateKey, statusOfClosure, type DayStatus } from "../utils/closures";
 
 export const facilitiesRouter = Router();
 export const facilityBookingsRouter = Router();
@@ -34,9 +35,52 @@ function failure(res: import("express").Response, error: unknown) {
   return res.status(known?.[0] ?? 500).json({ success: false, message: known?.[1] ?? "Unable to process facility request. Please try again." });
 }
 
+type SlotState = "available" | "booked" | "past" | "closed";
+/**
+ * One day at one pitch: each hourly slot and the day's status.
+ *   CLOSED / MAINTENANCE  a closure covers the day (company holiday, closure or pitch maintenance)
+ *   FULLY_BOOKED          every remaining slot is taken
+ *   AVAILABLE             at least one slot can be booked
+ * A day with no time left (opening hours over) counts as CLOSED, with no closure.
+ */
+async function dayAvailability(facility: { id: number; opensAt: number; closesAt: number }, date: string) {
+  const day = bookingDay(date);
+  const end = new Date(day.getTime() + 86400000);
+  const now = Date.now();
+  const closure = await closureOn(prisma, facility.id, date);
+  const taken = closure ? [] : await prisma.facilityBookingSlot.findMany({ where: { facilityId: facility.id, startsAt: { gte: day, lt: end }, booking: { OR: [{ status: "CONFIRMED" }, { status: "COMPLETED" }, { status: "PENDING", expiresAt: { gt: new Date() } }] } }, select: { startsAt: true } });
+  const slots = Array.from({ length: facility.closesAt - facility.opensAt }, (_, index) => {
+    const hour = facility.opensAt + index;
+    const startsAt = new Date(day.getTime() + hour * 3600000).getTime();
+    const state: SlotState = closure ? "closed" : startsAt <= now ? "past" : taken.some(slot => slot.startsAt.getTime() === startsAt) ? "booked" : "available";
+    return { hour, available: state === "available", state };
+  });
+  const upcoming = slots.filter(slot => slot.state !== "past");
+  const status: DayStatus = closure ? statusOfClosure(closure.kind) : upcoming.length === 0 ? "CLOSED" : upcoming.some(slot => slot.available) ? "AVAILABLE" : "FULLY_BOOKED";
+  return { status, closure: closure ? closureJson(closure) : null, slots };
+}
+
 facilitiesRouter.get("/", async (_req, res) => {
-  try { return res.json({ success: true, data: await prisma.facility.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }) }); }
+  try {
+    const facilities = await prisma.facility.findMany({ where: { isActive: true }, orderBy: { name: "asc" } });
+    // Today's status for each pitch (shown on its card).
+    const today = malaysiaDateKey();
+    const data = await Promise.all(facilities.map(async facility => {
+      const { status, closure } = await dayAvailability(facility, today);
+      return { ...facility, today: { date: today, status, closure } };
+    }));
+    return res.json({ success: true, data });
+  }
   catch (error) { return failure(res, error); }
+});
+// Holidays, closures and maintenance from today on (default: the booking window).
+facilitiesRouter.get("/closures", async (req, res) => {
+  const days = z.coerce.number().int().min(1).max(366).default(BOOKING_DAYS_AHEAD).safeParse(req.query.days);
+  if (!days.success) return res.status(400).json({ success: false, message: "Invalid range" });
+  try {
+    const closures = await closuresBetween(prisma, malaysiaDateKey(), malaysiaDateKey(days.data));
+    return res.json({ success: true, data: closures.map(closureJson) });
+  } catch (error) { return failure(res, error); }
 });
 facilitiesRouter.get("/:id/availability", async (req, res) => {
   const id = idSchema.safeParse(req.params.id);
@@ -47,12 +91,7 @@ facilitiesRouter.get("/:id/availability", async (req, res) => {
     if (end < new Date() || day.getTime() > Date.now() + BOOKING_DAYS_AHEAD * 86400000) throw new Error("INVALID_BOOKING_TIME");
     const facility = await prisma.facility.findFirst({ where: { id: id.data, isActive: true } });
     if (!facility) throw new Error("NOT_FOUND");
-    const slots = await prisma.facilityBookingSlot.findMany({ where: { facilityId: id.data, startsAt: { gte: day, lt: end }, booking: { OR: [{ status: "CONFIRMED" }, { status: "COMPLETED" }, { status: "PENDING", expiresAt: { gt: new Date() } }] } }, select: { startsAt: true } });
-    return res.json({ success: true, data: { facility, slots: Array.from({ length: facility.closesAt - facility.opensAt }, (_, index) => {
-      const hour = facility.opensAt + index;
-      const startsAt = new Date(day.getTime() + hour * 3600000);
-      return { hour, available: startsAt.getTime() > Date.now() && !slots.some(slot => slot.startsAt.getTime() === startsAt.getTime()) };
-    }) } });
+    return res.json({ success: true, data: { facility, ...(await dayAvailability(facility, req.query.date)) } });
   } catch (error) { return failure(res, error); }
 });
 facilityBookingsRouter.use(authenticate);
@@ -68,6 +107,9 @@ facilityBookingsRouter.post("/", async (req: AuthRequest, res) => {
       if (!facility.isActive) throw new Error("UNAVAILABLE");
       await expireHolds(tx, facility.id);
       const window = bookingWindow(input.date, input.startHour, input.hours, facility);
+      // Holidays, closures and maintenance: no bookings that day.
+      const closure = await closureOn(tx, facility.id, input.date);
+      if (closure) throw new ClosedDayError(closure);
       const existing = await tx.facilityBookingSlot.count({ where: { facilityId: facility.id, startsAt: { gte: window.startsAt, lt: window.endsAt } } });
       if (existing) throw new Error("SLOT_TAKEN");
       return tx.facilityBooking.create({ data: {
@@ -78,7 +120,13 @@ facilityBookingsRouter.post("/", async (req: AuthRequest, res) => {
       } });
     });
     return res.status(201).json({ success: true, data: booking });
-  } catch (error) { return failure(res, error); }
+  } catch (error) {
+    if (error instanceof ClosedDayError) {
+      const what = error.closure.kind === "MAINTENANCE" ? "under maintenance" : "closed";
+      return res.status(409).json({ success: false, message: `The pitch is ${what} on that day (${error.closure.title}). Please choose another date.` });
+    }
+    return failure(res, error);
+  }
 });
 facilityBookingsRouter.get("/", async (req: AuthRequest, res) => {
   const page = pageSchema.safeParse(req.query.page);
@@ -110,6 +158,61 @@ adminFacilitiesRouter.get("/facilities", async (_req, res) => {
   try { return res.json({ success: true, data: await prisma.facility.findMany({ orderBy: { createdAt: "desc" } }) }); }
   catch (error) { return failure(res, error); }
 });
+// --- Closures (holidays, company closures, pitch maintenance) ----------------
+const closureSchema = z.object({
+  title: z.string().trim().min(2, "Give the closure a name").max(150),
+  kind: z.enum(["HOLIDAY", "CLOSED", "MAINTENANCE"]),
+  facilityId: z.number().int().positive().nullable(),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a start date"),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose an end date"),
+  note: z.string().trim().max(500).optional().transform(value => value || null),
+}).strict()
+  .refine(value => value.endDate >= value.startDate, { message: "The end date can't be before the start date", path: ["endDate"] })
+  .refine(value => value.kind !== "MAINTENANCE" || value.facilityId !== null, { message: "Choose the pitch that is under maintenance", path: ["facilityId"] });
+
+const activeBookings = (startDate: string, endDate: string, facilityId: number | null): Prisma.FacilityBookingWhereInput => ({
+  ...(facilityId === null ? {} : { facilityId }),
+  startsAt: { gte: bookingDay(startDate), lt: new Date(bookingDay(endDate).getTime() + 86400000) },
+  OR: [{ status: "CONFIRMED" }, { status: "PENDING", expiresAt: { gt: new Date() } }],
+});
+
+adminFacilitiesRouter.get("/facilities/closures", async (_req, res) => {
+  try {
+    // Upcoming and recent (the last 30 days), so finished ones drop off the list.
+    const closures = await closuresBetween(prisma, malaysiaDateKey(-30), "9999-12-31");
+    const data = await Promise.all(closures.map(async closure => {
+      const json = closureJson(closure);
+      return { ...json, affectedBookings: await prisma.facilityBooking.count({ where: activeBookings(json.startDate, json.endDate, json.facilityId) }) };
+    }));
+    return res.json({ success: true, data });
+  } catch (error) { return failure(res, error); }
+});
+adminFacilitiesRouter.post("/facilities/closures", async (req, res) => {
+  const data = closureSchema.safeParse(req.body);
+  if (!data.success) return res.status(400).json({ success: false, message: data.error.issues[0]?.message });
+  try {
+    bookingDay(data.data.startDate);
+    bookingDay(data.data.endDate);
+    if (data.data.facilityId !== null && !await prisma.facility.findUnique({ where: { id: data.data.facilityId } })) throw new Error("NOT_FOUND");
+    const closure = await prisma.closure.create({
+      data: { ...data.data, startDate: dateValue(data.data.startDate), endDate: dateValue(data.data.endDate) },
+      include: { facility: { select: { name: true } } },
+    });
+    // Bookings already made for those days are kept; the office decides what to do with them.
+    const affectedBookings = await prisma.facilityBooking.count({ where: activeBookings(data.data.startDate, data.data.endDate, data.data.facilityId) });
+    return res.status(201).json({ success: true, data: { ...closureJson(closure), affectedBookings } });
+  } catch (error) { return failure(res, error); }
+});
+adminFacilitiesRouter.delete("/facilities/closures/:id", async (req, res) => {
+  const id = idSchema.safeParse(req.params.id);
+  if (!id.success) return res.status(400).json({ success: false, message: "Invalid closure" });
+  try {
+    const removed = await prisma.closure.deleteMany({ where: { id: id.data } });
+    if (!removed.count) throw new Error("NOT_FOUND");
+    return res.json({ success: true, message: "Closure removed" });
+  } catch (error) { return failure(res, error); }
+});
+
 adminFacilitiesRouter.post("/facilities", async (req, res) => {
   const data = facilitySchema.safeParse(req.body);
   if (!data.success) return res.status(400).json({ success: false, message: data.error.issues[0]?.message });

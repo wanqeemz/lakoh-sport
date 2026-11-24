@@ -365,6 +365,7 @@ model Facility {
   updatedAt DateTime @updatedAt
   bookings FacilityBooking[]
   slots FacilityBookingSlot[]
+  closures Closure[]
   @@map("facilities")
 }
 
@@ -509,4 +510,32 @@ model PromoCode {
   orders Order[]
 
   @@map("promo_codes")
+}
+
+enum ClosureKind {
+  HOLIDAY
+  CLOSED
+  MAINTENANCE
+}
+
+/// Days when a pitch (or, with no facility, all of Lakoh Sport) is not open:
+/// public holidays, company closures and pitch maintenance. Dates are Malaysian
+/// calendar days, endDate inclusive. No bookings can be made on these days.
+model Closure {
+  id         Int         @id @default(autoincrement())
+  title      String      @db.VarChar(150)
+  kind       ClosureKind
+  /// null = the whole company (every pitch, and shown as a site-wide notice)
+  facilityId Int?
+  startDate  DateTime    @db.Date
+  endDate    DateTime    @db.Date
+  note       String?     @db.VarChar(500)
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  facility Facility? @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+
+  @@index([startDate, endDate])
+  @@index([facilityId])
+  @@map("closures")
 }
