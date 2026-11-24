@@ -187,12 +187,6 @@ export default function ProfilePage() {
           <p className="text-display line-clamp-2 break-words text-3xl font-extrabold sm:text-5xl">{profile.name}</p>
           <p className="mt-1 text-sm text-ink-muted">Member since {memberSince}</p>
         </div>
-        <Link
-          href="/jersey-designer"
-          className="inline-flex h-10 basis-full items-center justify-center rounded-lg bg-brand px-4 text-sm font-semibold text-brand-foreground hover:bg-brand/85 sm:basis-auto"
-        >
-          Design a new kit
-        </Link>
       </div>
 
       {/* My purchase strip */}

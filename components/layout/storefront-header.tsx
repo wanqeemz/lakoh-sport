@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { LogOut, ShoppingCart, Sparkles } from "lucide-react";
+import { LogOut, ShoppingCart } from "lucide-react";
 
 import { CustomerAvatar, storeCustomer, useStoredCustomer } from "@/components/account/account-shell";
 import { Button } from "@/components/ui/button";
@@ -84,12 +84,6 @@ export function StorefrontHeader() {
           </nav>
 
           <div className="flex items-center gap-1.5">
-            <Link
-              href="/jersey-designer"
-              className="hidden h-9 items-center gap-2 rounded-lg bg-brand px-3.5 text-sm font-semibold text-brand-foreground transition-colors hover:bg-brand/85 sm:inline-flex"
-            >
-              <Sparkles className="size-4" /> Design your kit
-            </Link>
             {isLoggedIn && (
               <Link
                 href="/profile"

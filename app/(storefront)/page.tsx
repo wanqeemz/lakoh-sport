@@ -125,14 +125,25 @@ export default function HomePage() {
       active = false;
     };
   }, [refresh]);
-  const hero = products.find((product) => product.image);
 
   return (
     <main>
       {/* Hero */}
-      <section className="bg-stadium relative overflow-hidden">
-        <div className="mx-auto grid max-w-[1440px] items-center gap-10 px-6 py-14 sm:px-12 sm:py-20 lg:grid-cols-[1.1fr_1fr] xl:px-20">
-          <div>
+      <section className="relative isolate overflow-hidden bg-ink text-ink-foreground">
+        {/* Night stadium photo; the player stays visible on the right. */}
+        <Image
+          src="/images/hero-stadium.webp"
+          alt=""
+          fill
+          priority
+          sizes="100vw"
+          className="pointer-events-none -z-20 object-cover object-[72%_center]"
+        />
+        {/* Keep the headline readable: dark on the left (all over on phones), fading out towards the player. */}
+        <div aria-hidden className="absolute inset-0 -z-10 bg-ink/70 lg:bg-transparent lg:bg-gradient-to-r lg:from-ink lg:via-ink/70 lg:to-transparent" />
+        <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-40 bg-gradient-to-t from-ink/90 to-transparent" />
+        <div className="mx-auto flex min-h-[600px] max-w-[1440px] items-center px-6 py-16 sm:px-12 sm:py-24 lg:min-h-[680px] xl:px-20">
+          <div className="max-w-2xl">
             <p className="mb-7 inline-flex items-center gap-2 rounded-full border border-brand/40 bg-brand/10 px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[.2em] text-brand">
               <Sparkles className="size-3.5" /> The Lakoh Sport collection
             </p>
@@ -170,38 +181,6 @@ export default function HomePage() {
               <ArrowDown className="size-3.5" />
               Explore the collection
             </a>
-          </div>
-
-          <div className="relative flex min-h-[400px] items-center justify-center sm:min-h-[520px]">
-            <div aria-hidden className="absolute size-[min(88vw,520px)] rounded-full border border-white/10" />
-            <div aria-hidden className="absolute size-[min(70vw,400px)] rounded-full bg-brand/15 blur-3xl" />
-            <span aria-hidden className="pointer-events-none absolute -right-4 top-0 font-heading text-[180px] font-extrabold leading-none text-white/[.04] sm:text-[280px]">
-              LS
-            </span>
-            <div className="relative flex w-full max-w-[400px] flex-col items-center gap-4">
-            {hero?.image ? (
-              // Product photos usually have a white background: show them on a white card.
-              <div className="relative aspect-square w-full rotate-2 overflow-hidden rounded-3xl bg-white shadow-2xl shadow-black/50 ring-4 ring-brand/80 transition-transform duration-500 hover:rotate-0">
-                <Image src={imageUrl(hero.image)} alt={hero.name} fill priority unoptimized sizes="(max-width: 1024px) 85vw, 400px" className="object-contain p-6" />
-              </div>
-            ) : (
-              <div className="relative h-[340px] w-full sm:h-[440px]">
-                <JerseyArtwork />
-              </div>
-            )}
-            <Link
-              href={hero ? `/products/${hero.id}` : "/jersey-designer"}
-              className="flex w-[min(100%,340px)] items-center justify-between gap-4 rounded-xl border border-white/10 bg-white/5 px-4 py-3 backdrop-blur transition-colors hover:bg-white/10"
-            >
-              <div className="min-w-0">
-                <p className="text-[10px] uppercase tracking-[.18em] text-brand">{hero ? "From the collection" : "Made for your team"}</p>
-                <p className="mt-0.5 truncate text-sm font-semibold">{hero?.name || "A kit with your identity."}</p>
-              </div>
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand text-brand-foreground">
-                <ArrowUpRight className="size-4" />
-              </span>
-            </Link>
-            </div>
           </div>
         </div>
       </section>
