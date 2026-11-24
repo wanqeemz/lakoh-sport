@@ -182,8 +182,10 @@ export function ChatWidget() {
         >
           {/* Header */}
           <header className="bg-stadium flex items-center gap-3 px-4 py-3">
-            <span className="relative flex size-10 shrink-0 items-center justify-center rounded-full bg-brand font-heading text-sm font-bold text-brand-foreground">
-              LS
+            {/* The office's profile picture: the Lakoh runner, white on dark with a lime ring. */}
+            <span className="relative flex size-10 shrink-0 items-center justify-center rounded-full bg-ink ring-2 ring-brand">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/chat-avatar.png" alt="Lakoh Sport" className="size-6 object-contain" />
               <span className="absolute -bottom-0.5 -right-0.5 size-3 rounded-full bg-emerald-400 ring-2 ring-ink" />
             </span>
             <div className="min-w-0 flex-1">
