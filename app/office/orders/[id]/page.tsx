@@ -29,6 +29,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CustomJerseyDetails, isCustomDesignItem } from "@/components/orders/custom-jersey-details";
+import { DesignFiles } from "@/components/orders/design-files";
 import {
   Card,
   CardContent,
@@ -406,6 +407,9 @@ export default function OrderDetailPage() {
               </a>
             </div>
             <CustomJerseyDetails item={item} showFiles />
+            <div className="mt-4 border-t pt-4">
+              <DesignFiles item={item} orderNumber={order.orderNumber} production />
+            </div>
           </div>
         )}
 

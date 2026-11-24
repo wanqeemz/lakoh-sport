@@ -64,6 +64,7 @@ import {
   CUSTOM_JERSEY_MAX_PLAYERS,
   CUSTOM_JERSEY_PRICE_TIERS,
   JERSEY_SIZES,
+  JERSEY_SIZE_GROUPS,
   assetUrl,
   customJerseyQuantity,
   customJerseyUnitPrice,
@@ -395,6 +396,8 @@ function DesignerWorkspace({
 
   // Turn the 3D view to a part of the jersey.
   const showPart = (piece: JerseyPiece) => setView((current) => ({ piece, nonce: current.nonce + 1 }));
+  const [cameraZoom, setCameraZoom] = useState({ step: 0, nonce: 0 });
+  const zoomBy = (step: number) => setCameraZoom((current) => ({ step, nonce: current.nonce + 1 }));
 
   // Keep unsaved work on a new jersey (not on first open, so visitors don't leave drafts).
   const opened = useRef({ design, players });
@@ -1564,10 +1567,14 @@ function DesignerWorkspace({
                     onChange={(event) => updatePlayer(player.id, { size: event.target.value as JerseySizeOption })}
                     className="h-8 rounded-md border bg-background px-1 text-sm"
                   >
-                    {JERSEY_SIZES.map((size) => (
-                      <option key={size} value={size}>
-                        {size}
-                      </option>
+                    {JERSEY_SIZE_GROUPS.map((group) => (
+                      <optgroup key={group.label} label={group.label}>
+                        {group.sizes.map((size) => (
+                          <option key={size} value={size}>
+                            {size}
+                          </option>
+                        ))}
+                      </optgroup>
                     ))}
                   </select>
                   <Button
@@ -1706,9 +1713,35 @@ function DesignerWorkspace({
                 assetsVersion={assetsVersion}
                 player={previewPlayer}
                 view={view}
+                zoom={cameraZoom}
                 captureRef={captureRef}
                 studio={studio}
               />
+              {/* Zoom: closer, further, back to the whole shirt */}
+              <div
+                className={`absolute bottom-3 right-3 flex flex-col overflow-hidden rounded-xl shadow-sm backdrop-blur ${
+                  studio === "dark" ? "bg-white/10 text-white" : "bg-background/85 text-foreground"
+                }`}
+              >
+                {(
+                  [
+                    { label: "Zoom in", icon: ZoomIn, onClick: () => zoomBy(-1) },
+                    { label: "Zoom out", icon: ZoomOut, onClick: () => zoomBy(1) },
+                    { label: "Show whole jersey", icon: Maximize2, onClick: () => showPart(view.piece === "BACK" ? "BACK" : "FRONT") },
+                  ] as const
+                ).map((control) => (
+                  <button
+                    key={control.label}
+                    type="button"
+                    aria-label={control.label}
+                    title={control.label}
+                    onClick={control.onClick}
+                    className={`flex size-9 items-center justify-center transition-colors ${studio === "dark" ? "hover:bg-white/15" : "hover:bg-muted"}`}
+                  >
+                    <control.icon className="size-4" />
+                  </button>
+                ))}
+              </div>
               <div className="absolute left-3 top-3 flex gap-2">
                 {(["front", "back"] as const).map((side) => (
                   <button
@@ -2257,10 +2290,14 @@ function ImportReview({
                   className={`h-8 rounded-md border bg-background px-1 text-sm ${row.size ? "" : "border-destructive text-destructive"}`}
                 >
                   {!row.size && <option value="">{row.sizeText || "?"} ✗</option>}
-                  {JERSEY_SIZES.map((size) => (
-                    <option key={size} value={size}>
-                      {size}
-                    </option>
+                  {JERSEY_SIZE_GROUPS.map((group) => (
+                    <optgroup key={group.label} label={group.label}>
+                      {group.sizes.map((size) => (
+                        <option key={size} value={size}>
+                          {size}
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
                 </select>
                 <button

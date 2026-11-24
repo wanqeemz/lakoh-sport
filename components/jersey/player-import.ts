@@ -66,6 +66,12 @@ export function parseSize(value: string): JerseySizeOption | null {
   const size = value.toUpperCase().replace(/[\s-]/g, "");
   if (!size) return "M";
   if ((JERSEY_SIZES as readonly string[]).includes(size)) return size as JerseySizeOption;
+  // Children by age: "8", "K8", "KIDS 8", "8YRS", "8 tahun"; odd ages go up to the next size.
+  const age = /^(?:K|KID|KIDS|AGE|BUDAK)?(d{1,2})(?:Y|YR|YRS|YEAR|YEARS|T|TAHUN)?$/.exec(size);
+  if (age) {
+    const years = Number(age[1]);
+    if (years >= 2 && years <= 14) return `${Math.max(4, years + (years % 2))}Y` as JerseySizeOption;
+  }
   return SIZE_ALIASES[size] ?? null;
 }
 

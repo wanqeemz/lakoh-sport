@@ -20,6 +20,7 @@ import { CustomJerseyProgress } from "@/components/orders/custom-jersey-progress
 import { PRODUCTION_LOCKED } from "@/lib/production";
 import { DeliveryDetails } from "@/components/orders/delivery-details";
 import { CustomJerseyDetails, isCustomDesignItem } from "@/components/orders/custom-jersey-details";
+import { DesignFiles } from "@/components/orders/design-files";
 
 function getStatusClass(status: OrderStatus) {
   switch (status) {
@@ -387,6 +388,11 @@ export default function OrderDetailsPage() {
                 </h3>
 
                 {isCustomDesignItem(item) && <CustomJerseyDetails item={item} />}
+                {isCustomDesignItem(item) && (
+                  <div className="mt-3">
+                    <DesignFiles item={item} orderNumber={order.orderNumber} />
+                  </div>
+                )}
 
                 {isCustomDesignItem(item) && designEditable && (
                     <div className="mt-3 rounded-lg border bg-muted/30 p-3 text-sm">

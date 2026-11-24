@@ -34,6 +34,8 @@ type CustomJersey3DProps = {
   player: Player;
   /** Part to show; the camera turns to it whenever nonce changes. */
   view: { piece: JerseyPiece; nonce: number };
+  /** Zoom buttons: step -1 = closer, 1 = further; applied whenever nonce changes. */
+  zoom?: { step: number; nonce: number };
   captureRef?: MutableRefObject<CaptureFn | null>;
   studio?: StudioMode;
 };
@@ -182,6 +184,42 @@ const PART_VIEWS: Record<JerseyPiece, { azimuth: number; elevation: number; targ
 };
 
 /** Glide the camera to the part the page asks for. */
+// How close / far the camera may go (the whole shirt fits at about 5).
+export const MIN_CAMERA_DISTANCE = 2.4;
+export const MAX_CAMERA_DISTANCE = 14;
+const ZOOM_FACTOR = 1.35;
+
+/** Glides the camera closer or further along its current line of sight. */
+function ZoomController({ zoom }: { zoom?: CustomJersey3DProps["zoom"] }) {
+  const camera = useThree((state) => state.camera);
+  const controls = useThree((state) => state.controls) as unknown as { update?: () => void; target?: THREE.Vector3 } | null;
+  const goal = useRef<{ position: THREE.Vector3; frames: number } | null>(null);
+
+  useEffect(() => {
+    if (!zoom || zoom.nonce === 0 || !controls?.target) return;
+    const offset = camera.position.clone().sub(controls.target);
+    const distance = THREE.MathUtils.clamp(
+      offset.length() * (zoom.step > 0 ? ZOOM_FACTOR : 1 / ZOOM_FACTOR),
+      MIN_CAMERA_DISTANCE,
+      MAX_CAMERA_DISTANCE
+    );
+    goal.current = { position: controls.target.clone().add(offset.setLength(distance)), frames: 30 };
+    // Only a new button press should start a glide.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zoom?.nonce]);
+
+  useFrame(() => {
+    const current = goal.current;
+    if (!current) return;
+    camera.position.lerp(current.position, current.frames <= 1 ? 1 : 0.18);
+    controls?.update?.();
+    current.frames -= 1;
+    if (current.frames <= 0) goal.current = null;
+  });
+
+  return null;
+}
+
 function ViewController({ view }: { view: CustomJersey3DProps["view"] }) {
   const camera = useThree((state) => state.camera);
   const controls = useThree((state) => state.controls) as unknown as {
@@ -356,7 +394,7 @@ function StudioLights({ mode }: { mode: StudioMode }) {
   );
 }
 
-export function CustomJersey3D({ captureRef, view, studio = "light", ...modelProps }: CustomJersey3DProps) {
+export function CustomJersey3D({ captureRef, view, zoom, studio = "light", ...modelProps }: CustomJersey3DProps) {
   return (
     <Canvas
       camera={{ position: [0, 0.2, 5], fov: 42 }}
@@ -374,12 +412,13 @@ export function CustomJersey3D({ captureRef, view, studio = "light", ...modelPro
       <OrbitControls
         makeDefault
         enablePan={false}
-        minDistance={3}
-        maxDistance={8}
+        minDistance={MIN_CAMERA_DISTANCE}
+        maxDistance={MAX_CAMERA_DISTANCE}
         minPolarAngle={Math.PI / 4}
         maxPolarAngle={Math.PI / 1.6}
       />
       <ViewController view={view} />
+      <ZoomController zoom={zoom} />
       {captureRef && <CaptureBridge captureRef={captureRef} />}
     </Canvas>
   );

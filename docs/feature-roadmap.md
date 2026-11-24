@@ -8,13 +8,13 @@ Status: **Done** = already in the site · **Partly** = some of it exists · **To
 | # | Feature | Status | What exists / what is missing |
 |---|---------|--------|-------------------------------|
 | 1 | Chat with Admin (floating button, chat box, WhatsApp hand-off, unread badge) | To do | Nothing yet. Needs a messages table, customer + office chat views, unread counts. |
-| 2a | Designer: zoom out further | To do | 3D view limits zoom to distance 3–8 (`components/jersey/custom-jersey-3d.tsx`). |
-| 2b | 2D mockup saved for customer and admin | Partly | Office job sheet draws the design on a canvas; no saved 2D image on the order yet. |
-| 2c | Production-ready print template for admin | Partly | Printable job sheet at `/print/orders/:id`; no print-file (artwork template) export. |
+| 2a | Designer: zoom out further | Done | Zoom range 2.4–14 (was 3–8) plus zoom in / zoom out / whole-jersey buttons on the 3D view. |
+| 2b | 2D mockup saved for customer and admin | Done | "Design mockup (2D)" on the customer and office order pages: front, back and all parts flat, per player, PNG download. Drawn from the saved design, so it always matches the latest version. |
+| 2c | Production-ready print template for admin | Done | Office order › Production print files: ZIP with every part at real size (100/150/200 DPI), 0.5 cm bleed, smooth cut line; name/number parts per player; README + players.csv. |
 | 2d | Description / special instructions | Done | "Notes" step in the designer, shown to admin and on the job sheet. |
 | 2e | Name and number option | Done | "With / without names & numbers" choice. |
 | 2f | Upload team logos, sponsor logos, images | Done | Artwork step in the designer. |
-| 2g | Adult and children's sizes | To do | Sizes are XS–XXL only (`JERSEY_SIZES` in `lib/custom-jersey.ts`). |
+| 2g | Adult and children's sizes | Done | Kids 4Y–14Y (by age) + XS–XXL, grouped in the size lists; the player import understands "8", "K8", "8 tahun". |
 | 2h | Multiple jersey colours | Done | Colours step. |
 | 2i | Collar own colour, both cuffs one colour, waist own colour | Done | Trim colour groups. |
 | 3 | Bulk order of existing (shop) jerseys with per-player size, name, number, logo, notes | To do | Shop products are ordered by size and quantity only. |
@@ -28,7 +28,7 @@ Status: **Done** = already in the site · **Partly** = some of it exists · **To
 | 7 | Subtle cursor glow in the theme colours | To do | Must respect reduced-motion and touch devices. |
 | 8 | Reviews: customers rate + comment, admin approves, selected ones on Home | Done | Profile › My Review; Office › Reviews (approve, reject, show on Home, delete). |
 | 9 | Notifications: bell icon, in-site + email on status change, admin alerts; new custom-jersey status flow | Done | Bell in the store and office headers (unread badge, mark read). Customers: order received, payment, every design/production stage, shipped, completed, cancelled, booking confirmed, review published (most also by email). Office: new order, payment, design edited, customer cancel, new review, new booking. Custom orders follow the 10-step flow on the order page. |
-| 10 | Admin order management: full details, status updates, approve design / request revision, download production template | Partly | Office › Order › Custom Jersey Production: start review, approve, request revision (note to customer), production stages, stage history. Template download still depends on #2c. |
+| 10 | Admin order management: full details, status updates, approve design / request revision, download production template | Done | Custom Jersey Production card (review, approve, request revision, stages) and the print-file ZIP. |
 | 11a | Profile picture + username in header | Done | |
 | 11b | Order history | Done | Profile › My Orders. |
 | 11c | Saved designs in profile | To do | |

@@ -35,6 +35,10 @@ export type RenderOptions = {
   grid?: boolean;
   /** Only draw these pieces (print files). Defaults to all the pieces of the template. */
   pieces?: readonly JerseyPiece[];
+  /** Texture only: how far (in pixels) colour and artwork run past each outline. */
+  bleedPx?: number;
+  /** Texture only: draw the piece outline as a thin cut line (print files). */
+  cutLine?: boolean;
 };
 
 const EDGE_BLEED_PX = 4;
@@ -55,6 +59,40 @@ function cachedPiecePath(piece: TemplatePiece) {
     path = piecePath(piece);
     pathCache.set(piece, path);
   }
+  return path;
+}
+
+/**
+ * The outline with its pixel steps rounded off (Chaikin corner cutting), for
+ * cut lines and mockup outlines. The fill keeps the exact outline.
+ */
+const smoothCache = new WeakMap<TemplatePiece, Path2D>();
+export function smoothPiecePath(piece: TemplatePiece) {
+  let path = smoothCache.get(piece);
+  if (path) return path;
+  path = new Path2D();
+  for (const island of piece.islands) {
+    // Split long edges first, so real corners stay sharp (only the small steps get rounded).
+    let points: Point[] = [];
+    for (let i = 0; i < island.length; i++) {
+      const [x0, y0] = island[i];
+      const [x1, y1] = island[(i + 1) % island.length];
+      const parts = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.2));
+      for (let k = 0; k < parts; k++) points.push([x0 + ((x1 - x0) * k) / parts, y0 + ((y1 - y0) * k) / parts]);
+    }
+    for (let round = 0; round < 3 && points.length >= 3; round++) {
+      const next: Point[] = [];
+      for (let i = 0; i < points.length; i++) {
+        const [x0, y0] = points[i];
+        const [x1, y1] = points[(i + 1) % points.length];
+        next.push([x0 * 0.75 + x1 * 0.25, y0 * 0.75 + y1 * 0.25], [x0 * 0.25 + x1 * 0.75, y0 * 0.25 + y1 * 0.75]);
+      }
+      points = next;
+    }
+    points.forEach(([x, y], index) => (index === 0 ? path!.moveTo(x, y) : path!.lineTo(x, y)));
+    path.closePath();
+  }
+  smoothCache.set(piece, path);
   return path;
 }
 
@@ -170,17 +208,20 @@ export function renderTemplate(ctx: CanvasRenderingContext2D, options: RenderOpt
 
     // Texture: paint the piece slightly beyond its outline (bleed) so texture
     // filtering at the seams never picks up the background.
-    const bleed = EDGE_BLEED_PX / pixelsPerUnit;
+    const bleed = (options.bleedPx ?? EDGE_BLEED_PX) / pixelsPerUnit;
     ctx.save();
     ctx.fillStyle = pieceColor(design, key);
     ctx.strokeStyle = pieceColor(design, key);
     ctx.lineWidth = bleed * 2;
     ctx.lineJoin = "round";
     ctx.fill(path);
-    ctx.stroke(path);
+    if (bleed > 0) ctx.stroke(path);
     ctx.restore();
 
-    if (!layers.length) continue;
+    if (!layers.length) {
+      if (options.cutLine) drawCutLine(ctx, smoothPiecePath(piece), pixelsPerUnit);
+      continue;
+    }
 
     // Draw the layers on a scratch canvas, keep only the (bled) piece shape, copy back.
     const pad = bleed * 2;
@@ -221,7 +262,7 @@ export function renderTemplate(ctx: CanvasRenderingContext2D, options: RenderOpt
     mctx.lineWidth = bleed * 2;
     mctx.lineJoin = "round";
     mctx.fill(path);
-    mctx.stroke(path);
+    if (bleed > 0) mctx.stroke(path);
 
     sctx.setTransform(1, 0, 0, 1, 0, 0);
     sctx.globalCompositeOperation = "destination-in";
@@ -232,6 +273,7 @@ export function renderTemplate(ctx: CanvasRenderingContext2D, options: RenderOpt
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(scratch, left, top);
     ctx.restore();
+    if (options.cutLine) drawCutLine(ctx, smoothPiecePath(piece), pixelsPerUnit);
   }
 
   if (mode === "editor" && options.grid) drawGrid(ctx, template, pixelsPerUnit);
@@ -264,6 +306,19 @@ export function renderTemplate(ctx: CanvasRenderingContext2D, options: RenderOpt
     ctx.restore();
   }
 
+  ctx.restore();
+}
+
+/** Thin outline where the piece is cut (light and dark so it shows on any colour). */
+function drawCutLine(ctx: CanvasRenderingContext2D, path: Path2D, pixelsPerUnit: number) {
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 3 / pixelsPerUnit;
+  ctx.strokeStyle = "rgba(255,255,255,0.8)";
+  ctx.stroke(path);
+  ctx.lineWidth = 1.2 / pixelsPerUnit;
+  ctx.strokeStyle = "rgba(0,0,0,0.85)";
+  ctx.stroke(path);
   ctx.restore();
 }
 

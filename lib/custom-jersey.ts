@@ -30,8 +30,15 @@ export function nextPriceTier(totalQuantity: number) {
     .find((tier) => tier.minQuantity > totalQuantity) ?? null;
 }
 
-export const JERSEY_SIZES = ["XS", "S", "M", "L", "XL", "XXL"] as const;
+// Children's sizes by age (4Y = about 4–5 years), then adult sizes.
+export const KIDS_JERSEY_SIZES = ["4Y", "6Y", "8Y", "10Y", "12Y", "14Y"] as const;
+export const ADULT_JERSEY_SIZES = ["XS", "S", "M", "L", "XL", "XXL"] as const;
+export const JERSEY_SIZES = [...KIDS_JERSEY_SIZES, ...ADULT_JERSEY_SIZES] as const;
 export type JerseySizeOption = (typeof JERSEY_SIZES)[number];
+export const JERSEY_SIZE_GROUPS = [
+  { label: "Kids (age)", sizes: KIDS_JERSEY_SIZES },
+  { label: "Adult", sizes: ADULT_JERSEY_SIZES },
+] as const;
 
 // Order matters: full designs are printed first, logos on top of them.
 export const CUSTOM_JERSEY_ZONES = [

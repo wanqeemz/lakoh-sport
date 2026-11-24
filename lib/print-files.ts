@@ -1,0 +1,230 @@
+import type { JerseyTemplate } from "@/components/jersey/template/jersey-template";
+import { renderTemplate, smoothPiecePath, type Player } from "@/components/jersey/template/render-template";
+import { COLLAR_LABELS, SLEEVE_LABELS, pieceLabel, printsNames, type JerseyDesign, type JerseyPiece } from "@/lib/jersey-design";
+import { createZip, type ZipEntry } from "@/lib/zip";
+
+/**
+ * 2D mockups and production print files, drawn with the same renderer as the
+ * designer and the 3D shirt, so the files match what the customer approved.
+ */
+
+export const PRINT_DPI_OPTIONS = [100, 150, 200] as const;
+export type PrintDpi = (typeof PRINT_DPI_OPTIONS)[number];
+
+// Colour and artwork run this far past each cut line.
+const PRINT_BLEED_CM = 0.5;
+
+type PrintPlayer = { name: string; number: string; size: string };
+
+function canvasToPng(canvas: HTMLCanvasElement): Promise<Uint8Array> {
+  return new Promise((resolve, reject) =>
+    canvas.toBlob(
+      (blob) => (blob ? blob.arrayBuffer().then((buffer) => resolve(new Uint8Array(buffer)), reject) : reject(new Error("Unable to create the image"))),
+      "image/png"
+    )
+  );
+}
+
+/** One pattern piece at real size (size M pattern) with bleed and a cut line. */
+export function renderPrintPiece(
+  template: JerseyTemplate,
+  design: JerseyDesign,
+  images: Map<string, CanvasImageSource>,
+  player: Player,
+  key: JerseyPiece,
+  dpi: number
+) {
+  const piece = template.pieces[key];
+  if (!piece) return null;
+  const scale = (template.cmPerUnit / 2.54) * dpi; // pixels per template unit
+  const bleed = PRINT_BLEED_CM / template.cmPerUnit;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil((piece.bbox.x1 - piece.bbox.x0 + bleed * 2) * scale);
+  canvas.height = Math.ceil((piece.bbox.y1 - piece.bbox.y0 + bleed * 2) * scale);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Your browser could not create the print file.");
+  renderTemplate(ctx, {
+    template,
+    design,
+    images,
+    player,
+    transform: [scale, 0, 0, scale, (bleed - piece.bbox.x0) * scale, (bleed - piece.bbox.y0) * scale],
+    mode: "texture",
+    pieces: [key],
+    bleedPx: bleed * scale,
+    cutLine: true,
+  });
+  return canvas;
+}
+
+const safe = (value: string) => value.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+/**
+ * ZIP with every piece of every jersey at real size. Parts with a name or
+ * number are made once per player; the rest once for the whole order item.
+ */
+export async function buildPrintZip(options: {
+  template: JerseyTemplate;
+  design: JerseyDesign;
+  images: Map<string, CanvasImageSource>;
+  players: PrintPlayer[];
+  dpi: PrintDpi;
+  orderNumber: string;
+  itemLabel: string;
+  fabricName?: string | null;
+  onProgress?: (done: number, total: number) => void;
+}): Promise<Blob> {
+  const { template, design, images, players, dpi } = options;
+  const withNames = printsNames(design);
+  const lettered = new Set<JerseyPiece>(
+    withNames ? design.layers.flatMap((layer) => (layer.kind === "image" ? [] : [layer.piece])) : []
+  );
+  const keys = template.pieceKeys.filter((key) => template.pieces[key]?.islands.length);
+  const shared = keys.filter((key) => !lettered.has(key));
+  const perPlayer = keys.filter((key) => lettered.has(key));
+  const total = shared.length + perPlayer.length * players.length;
+  let done = 0;
+  const entries: ZipEntry[] = [];
+  const blank: Player = { name: "", number: "" };
+
+  const add = async (folder: string, key: JerseyPiece, player: Player) => {
+    const canvas = renderPrintPiece(template, design, images, player, key, dpi);
+    if (canvas) entries.push({ name: `${folder}/${safe(pieceLabel(key, template.style))}.png`, data: await canvasToPng(canvas) });
+    done += 1;
+    options.onProgress?.(done, total);
+    // Let the page breathe between big images.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+
+  for (const key of shared) await add(`all-jerseys`, key, blank);
+  for (const [index, player] of players.entries()) {
+    const folder = `players/${String(index + 1).padStart(2, "0")}_${player.size}_${safe(player.number) || "NO-NUMBER"}_${safe(player.name) || "NO-NAME"}`;
+    for (const key of perPlayer) await add(folder, key, player);
+  }
+
+  const sizes = new Map<string, number>();
+  for (const player of players) sizes.set(player.size, (sizes.get(player.size) ?? 0) + 1);
+  const readme = [
+    `LAKOH SPORT - PRODUCTION PRINT FILES`,
+    `Order: ${options.orderNumber}`,
+    `Item: ${options.itemLabel}`,
+    `Style: ${COLLAR_LABELS[design.style.collar]}, ${SLEEVE_LABELS[design.style.sleeves]}`,
+    options.fabricName ? `Fabric: ${options.fabricName}` : null,
+    `Jerseys: ${players.length} (${[...sizes].map(([size, count]) => `${size} x${count}`).join(", ")})`,
+    withNames ? null : `WITHOUT NAME & NUMBER - plain jerseys.`,
+    ``,
+    `Resolution: ${dpi} DPI, real size of the size ${template.size} pattern. Grade each piece to the player's size.`,
+    `Bleed: ${PRINT_BLEED_CM} cm past the cut line (thin black/white outline).`,
+    ``,
+    `all-jerseys/  parts that are the same on every jersey: print ${players.length} of each.`,
+    perPlayer.length ? `players/      parts with the player's name or number: one folder per jersey (size_number_name).` : null,
+    ``,
+    `Players:`,
+    ...players.map((player, index) => `${String(index + 1).padStart(2, "0")}  ${player.size.padEnd(4)} ${player.number.padEnd(3) || "-  "} ${player.name || "-"}`),
+  ]
+    .filter((line): line is string => line !== null)
+    .join("\r\n");
+  entries.unshift({ name: "README.txt", data: readme });
+  entries.push({
+    name: "players.csv",
+    data: ["No,Size,Number,Name", ...players.map((player, index) => `${index + 1},${player.size},${player.number},"${player.name.replace(/"/g, '""')}"`)].join("\r\n"),
+  });
+
+  return createZip(entries);
+}
+
+/**
+ * Flat 2D mockup: front and back side by side, the other parts underneath,
+ * all at the same scale with their names. Returns a canvas `width` pixels wide.
+ */
+export function renderMockup(
+  template: JerseyTemplate,
+  design: JerseyDesign,
+  images: Map<string, CanvasImageSource>,
+  player: Player,
+  width: number,
+  options: { background?: string; labelColor?: string } = {}
+) {
+  const pad = 2.5;
+  const gap = 3;
+  const labelSpace = 2.6;
+  const box = (key: JerseyPiece) => {
+    const piece = template.pieces[key]!;
+    return { key, piece, w: piece.bbox.x1 - piece.bbox.x0, h: piece.bbox.y1 - piece.bbox.y0 };
+  };
+  const keys = template.pieceKeys.filter((key) => template.pieces[key]?.islands.length);
+  const main = keys.filter((key) => key === "FRONT" || key === "BACK").map(box);
+  const rest = keys.filter((key) => key !== "FRONT" && key !== "BACK").map(box);
+
+  const rowWidth = Math.max(main.reduce((sum, item) => sum + item.w, 0) + gap * Math.max(0, main.length - 1), 10);
+  // Shelf-pack the smaller parts into rows no wider than the front + back row.
+  const rows: { items: typeof rest; h: number }[] = [];
+  for (const item of rest) {
+    const row = rows.at(-1);
+    const used = row ? row.items.reduce((sum, other) => sum + other.w, 0) + gap * row.items.length : Infinity;
+    if (row && used + item.w <= rowWidth) {
+      row.items.push(item);
+      row.h = Math.max(row.h, item.h);
+    } else rows.push({ items: [item], h: item.h });
+  }
+  const mainHeight = Math.max(0, ...main.map((item) => item.h));
+  const totalWidth = rowWidth + pad * 2;
+  const totalHeight = pad * 2 + labelSpace + mainHeight + rows.reduce((sum, row) => sum + gap + labelSpace + row.h, 0);
+
+  const scale = width / totalWidth;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(totalWidth * scale);
+  canvas.height = Math.round(totalHeight * scale);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+  if (options.background) {
+    ctx.fillStyle = options.background;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  const draw = (item: (typeof main)[number], x: number, y: number) => {
+    renderTemplate(ctx, {
+      template,
+      design,
+      images,
+      player,
+      transform: [scale, 0, 0, scale, (x - item.piece.bbox.x0) * scale, (y - item.piece.bbox.y0) * scale],
+      mode: "texture",
+      pieces: [item.key],
+      bleedPx: 0,
+    });
+    // Soft outline so light parts show on a light background.
+    ctx.save();
+    ctx.setTransform(scale, 0, 0, scale, (x - item.piece.bbox.x0) * scale, (y - item.piece.bbox.y0) * scale);
+    ctx.lineWidth = 1.5 / scale;
+    ctx.strokeStyle = "rgba(15,20,31,0.28)";
+    ctx.stroke(smoothPiecePath(item.piece));
+    ctx.restore();
+    ctx.save();
+    ctx.fillStyle = options.labelColor ?? "#5b6170";
+    ctx.font = `600 ${Math.max(11, Math.round(1.1 * scale))}px system-ui, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(pieceLabel(item.key, template.style).toUpperCase(), (x + item.w / 2) * scale, (y - 0.6) * scale);
+    ctx.restore();
+  };
+
+  let x = pad;
+  let y = pad + labelSpace;
+  for (const item of main) {
+    draw(item, x, y + (mainHeight - item.h));
+    x += item.w + gap;
+  }
+  y += mainHeight;
+  for (const row of rows) {
+    y += gap + labelSpace;
+    const used = row.items.reduce((sum, item) => sum + item.w, 0) + gap * (row.items.length - 1);
+    x = pad + (rowWidth - used) / 2;
+    for (const item of row.items) {
+      draw(item, x, y);
+      x += item.w + gap;
+    }
+    y += row.h;
+  }
+  return canvas;
+}
