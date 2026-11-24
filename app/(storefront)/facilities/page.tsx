@@ -465,7 +465,7 @@ export default function FacilitiesPage() {
         <PitchArt className="pointer-events-none absolute -right-24 top-1/2 hidden h-[130%] w-auto -translate-y-1/2 rotate-[-8deg] opacity-25 lg:block" />
         <div className="relative mx-auto max-w-6xl px-4 py-12 sm:py-16 lg:px-8">
           <p className="mb-3 flex items-center gap-2 text-sm font-semibold uppercase tracking-[.18em] text-brand">
-            <Trophy className="size-5" /> Football at Lakoh Sport
+            <Trophy className="size-5" /> Lakoh Arena
           </p>
           <h1 className="text-display max-w-2xl text-5xl font-extrabold leading-[0.95] sm:text-7xl">
             Book the pitch.
