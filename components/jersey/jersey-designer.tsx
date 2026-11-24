@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -980,10 +981,20 @@ function DesignerWorkspace({
   // --- Render -------------------------------------------------------------------
   return (
     <main className="mx-auto w-full max-w-[1500px] space-y-6 px-4 pb-28 pt-8 lg:px-8 lg:pb-12">
-      <div className="bg-stadium flex flex-col gap-6 rounded-2xl p-6 sm:p-8 xl:flex-row xl:items-end xl:justify-between">
+      <div className="relative isolate flex flex-col justify-center gap-6 overflow-hidden rounded-2xl bg-ink p-6 text-ink-foreground sm:min-h-[300px] sm:p-8 lg:min-h-[340px] xl:flex-row xl:items-center xl:justify-between">
+        {/* Jersey artwork background (same treatment as the Home hero). */}
+        <Image
+          src="/images/customize-hero.webp"
+          alt=""
+          fill
+          priority
+          sizes="(max-width: 1500px) 100vw, 1436px"
+          className="pointer-events-none -z-20 object-cover object-[70%_22%]"
+        />
+        <div aria-hidden className="absolute inset-0 -z-10 bg-ink/55 sm:bg-transparent sm:bg-gradient-to-r sm:from-ink/90 sm:via-ink/45 sm:to-transparent" />
         <div className="space-y-3">
           <p className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.2em] text-brand">
-            <Sparkles className="size-4" /> Lakoh Sport Custom Lab
+            <Sparkles className="size-4" /> Lakoh Sport Sublimation
           </p>
           <h1 className="text-display text-5xl font-extrabold sm:text-6xl">
             {mode.kind === "new" ? (
@@ -1003,13 +1014,13 @@ function DesignerWorkspace({
         {/* Phones: one swipeable row. Wider screens: the steps wrap so all of them stay visible. */}
         <nav
           aria-label="Design steps"
-          className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 xl:max-w-xl xl:shrink-0 xl:justify-end"
+          className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 xl:max-w-xl xl:shrink-0 xl:translate-y-8 xl:justify-end"
         >
           {DESIGN_STEPS.map((step, index) => (
             <a
               key={step.id}
               href={`#${step.id}`}
-              className="flex shrink-0 items-center gap-2 rounded-full border border-white/15 bg-white/5 py-1.5 pl-1.5 pr-3.5 text-sm font-medium text-ink-foreground transition-colors hover:border-brand hover:bg-white/10"
+              className="flex shrink-0 items-center gap-2 rounded-full border border-white/15 bg-ink/60 py-1.5 pl-1.5 pr-3.5 text-sm font-medium text-ink-foreground backdrop-blur-sm transition-colors hover:border-brand hover:bg-ink/80"
             >
               <span className="flex size-6 items-center justify-center rounded-full bg-brand font-heading text-sm font-bold text-brand-foreground">{index + 1}</span>
               {step.label}
