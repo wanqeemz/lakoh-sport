@@ -27,6 +27,7 @@ import { adminFabricsRouter, fabricsRouter } from "./routes/fabrics.routes";
 import { adminReviewsRouter, reviewsRouter } from "./routes/reviews.routes";
 import { adminPromoRouter, promoRouter } from "./routes/promo.routes";
 import { adminNotificationsRouter, notificationsRouter } from "./routes/notifications.routes";
+import { adminChatRouter, chatRouter } from "./routes/chat.routes";
 
 const app = express();
 
@@ -61,6 +62,8 @@ app.use("/api/admin/promo-codes", adminPromoRouter);
 app.use("/api/promo-codes", promoRouter);
 app.use("/api/admin/notifications", adminNotificationsRouter);
 app.use("/api/notifications", notificationsRouter);
+app.use("/api/admin/chat", adminChatRouter);
+app.use("/api/chat", chatRouter);
 app.use("/api/shipping", shippingRouter);
 app.use("/api/admin/dashboard", adminDashboardRouter);
 app.use(/^\/api\/admin(?=\/(?:facilities|facility-bookings)(?:\/|$))/, adminFacilitiesRouter);

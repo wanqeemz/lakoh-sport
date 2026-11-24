@@ -54,6 +54,7 @@ model Customer {
   passwordResets      PasswordReset[]
   review              Review?
   notifications       Notification[]
+  chatThread          ChatThread?
 
   @@map("customers")
 }
@@ -273,6 +274,7 @@ model Admin {
 
   jerseyTemplates JerseyTemplate[]
   notifications   Notification[]
+  chatMessages    ChatMessage[]
 
   @@index([role])
   @@map("admins")
@@ -597,4 +599,53 @@ model Closure {
   @@index([startDate, endDate])
   @@index([facilityId])
   @@map("closures")
+}
+
+// "Chat with us": one conversation per customer with the office.
+enum ChatSender {
+  CUSTOMER
+  ADMIN
+}
+
+model ChatThread {
+  id            Int      @id @default(autoincrement())
+  customerId    Int      @unique
+  lastMessageAt DateTime @default(now())
+  createdAt     DateTime @default(now())
+
+  customer Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  messages ChatMessage[]
+
+  @@index([lastMessageAt])
+  @@map("chat_threads")
+}
+
+model ChatMessage {
+  id        Int        @id @default(autoincrement())
+  threadId  Int
+  sender    ChatSender
+  // Office user who replied (null for customer messages, or if the user was removed).
+  adminId   Int?
+  body      String     @db.VarChar(1000)
+  // When the other side saw it.
+  readAt    DateTime?
+  createdAt DateTime   @default(now())
+
+  thread ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  admin  Admin?     @relation(fields: [adminId], references: [id], onDelete: SetNull)
+
+  @@index([threadId, id])
+  @@index([adminId])
+  @@map("chat_messages")
+}
+
+// Chat box settings (one row): WhatsApp number for the hand-off, reply hours, greeting.
+model ChatSettings {
+  id             Int      @id @default(1)
+  whatsappNumber String?  @db.VarChar(20)
+  replyHours     String   @default("Mon–Sat, 9am–6pm") @db.VarChar(120)
+  welcome        String   @default("Hi! Ask us anything about jerseys, custom kits, orders or pitch bookings.") @db.VarChar(300)
+  updatedAt      DateTime @updatedAt
+
+  @@map("chat_settings")
 }
