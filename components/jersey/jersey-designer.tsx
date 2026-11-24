@@ -4,11 +4,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  CheckCircle2,
   ClipboardList,
+  X,
   Copy,
   Crosshair,
   Grid3x3,
@@ -31,7 +34,7 @@ import {
 
 import { CustomJersey3D, type CaptureFn, type StudioMode } from "@/components/jersey/custom-jersey-3d";
 import { clearDraft, readDraft, writeDraft } from "@/components/jersey/designer-draft";
-import { parsePlayerList } from "@/components/jersey/player-import";
+import { duplicateNumbers, parsePlayerRows, rowProblems, rowToPlayer, type ImportRow } from "@/components/jersey/player-import";
 import { ColorField } from "@/components/jersey/color-field";
 import { useDesignAssets } from "@/components/jersey/template/design-images";
 import {
@@ -319,6 +322,10 @@ function DesignerWorkspace({
   const [showDraftNotice, setShowDraftNotice] = useState(restoredDraft);
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState("");
+  // Imported list under review (null = still pasting), and whether to replace the current list.
+  const [importRows, setImportRows] = useState<ImportRow[] | null>(null);
+  const [importReplace, setImportReplace] = useState(true);
+  const [showProblemsOnly, setShowProblemsOnly] = useState(false);
   // What the customer is typing in "How many jerseys?" (applied on Enter or leaving the box).
   const [countDraft, setCountDraft] = useState<string | null>(null);
 
@@ -677,42 +684,47 @@ function DesignerWorkspace({
     setActivePlayerId(player.id);
   }
 
-  /** Fill the player list from a list pasted from Excel / Google Sheets or a CSV file. */
-  function importPlayers(text: string, replace: boolean) {
-    const { players: rows, skipped } = parsePlayerList(text);
+  /** Step 1 of an import: read the pasted list and show it for review. */
+  function checkImport(text: string) {
+    const rows = parsePlayerRows(text);
     if (!rows.length) {
-      toast.add({
-        title: "No players found",
-        description: skipped[0] ? `Line ${skipped[0].line}: ${skipped[0].reason}.` : "Paste one player per line: NAME, NUMBER, SIZE.",
-        type: "error",
-      });
+      toast.add({ title: "No players found", description: "Paste one player per line: NAME, NUMBER, SIZE.", type: "error" });
       return;
     }
+    setImportRows(rows);
+    setShowProblemsOnly(rows.some((row) => rowProblems(row, withNames).length > 0));
+  }
+
+  function editImportRow(key: string, changes: Partial<ImportRow>) {
+    setImportRows((rows) => rows?.map((row) => (row.key === key ? { ...row, ...changes } : row)) ?? rows);
+  }
+
+  /** Step 2: add the reviewed rows (rows with problems are only ever left out on purpose). */
+  function importPlayers(rows: ImportRow[], replace: boolean) {
+    const skippedCount = (importRows?.length ?? 0) - rows.length;
+    if (!rows.length) return;
+    const imported = rows.map((row) => rowToPlayer(row, withNames));
     let next: PlayerRow[];
     let added: number;
     if (lockedQuantity !== null) {
       // Paid order: same number of jerseys, fill the existing rows in order.
-      next = players.map((player, index) => (rows[index] ? { ...player, ...rows[index] } : player));
-      added = Math.min(rows.length, players.length);
+      next = players.map((player, index) => (imported[index] ? { ...player, ...imported[index] } : player));
+      added = Math.min(imported.length, players.length);
     } else {
       const keep = replace ? [] : players.filter((player) => player.name || player.number);
       const room = Math.max(0, CUSTOM_JERSEY_MAX_PLAYERS - inCart - keep.length);
-      added = Math.min(rows.length, room);
-      next = [...keep, ...rows.slice(0, added).map((row) => ({ ...row, id: crypto.randomUUID() }))];
+      added = Math.min(imported.length, room);
+      next = [...keep, ...imported.slice(0, added).map((row) => ({ ...row, id: crypto.randomUUID() }))];
       if (!next.length) next = [newPlayer("M", "10")];
     }
-    const cut = rows.length - added;
+    const cut = imported.length - added;
     setPlayers(next);
     setActivePlayerId(null);
     setImportOpen(false);
     setImportText("");
+    setImportRows(null);
     const notes = [
-      skipped.length
-        ? `${skipped.length} line${skipped.length > 1 ? "s" : ""} skipped (${skipped
-            .slice(0, 3)
-            .map((row) => `line ${row.line}: ${row.reason}`)
-            .join("; ")})`
-        : "",
+      skippedCount > 0 ? `${skippedCount} line${skippedCount > 1 ? "s" : ""} with problems left out` : "",
       cut ? `${cut} not added (${lockedQuantity !== null ? `this order keeps ${lockedQuantity} jerseys` : `maximum ${CUSTOM_JERSEY_MAX_PLAYERS}`})` : "",
     ].filter(Boolean);
     toast.add({
@@ -736,7 +748,9 @@ function DesignerWorkspace({
       toast.add({ title: "File is too large", description: "Use a CSV file under 500 KB.", type: "error" });
       return;
     }
-    setImportText(await file.text());
+    const text = await file.text();
+    setImportText(text);
+    checkImport(text);
   }
 
   function removePlayer(id: string) {
@@ -1479,7 +1493,22 @@ function DesignerWorkspace({
           <Button type="button" variant="ghost" className="w-full" aria-expanded={importOpen} onClick={() => setImportOpen((open) => !open)}>
             <ClipboardList className="h-4 w-4" /> Import player list (Excel / CSV)
           </Button>
-          {importOpen && (
+          {importOpen && importRows && (
+            <ImportReview
+              rows={importRows}
+              withNames={withNames}
+              locked={lockedQuantity !== null}
+              replace={importReplace}
+              onReplaceChange={setImportReplace}
+              problemsOnly={showProblemsOnly}
+              onProblemsOnlyChange={setShowProblemsOnly}
+              onEdit={editImportRow}
+              onRemove={(key) => setImportRows((rows) => rows?.filter((row) => row.key !== key) ?? rows)}
+              onBack={() => setImportRows(null)}
+              onImport={(rows) => importPlayers(rows, lockedQuantity === null && importReplace)}
+            />
+          )}
+          {importOpen && !importRows && (
             <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
               <p className="text-xs text-muted-foreground">
                 Copy the cells from Excel or Google Sheets and paste them here, or choose a CSV file. One player per line:{" "}
@@ -1508,13 +1537,8 @@ function DesignerWorkspace({
                   />
                 </label>
                 <span className="ml-auto" />
-                {lockedQuantity === null && (
-                  <Button type="button" size="sm" variant="outline" disabled={!importText.trim()} onClick={() => importPlayers(importText, false)}>
-                    Add to list
-                  </Button>
-                )}
-                <Button type="button" size="sm" disabled={!importText.trim()} onClick={() => importPlayers(importText, true)}>
-                  {lockedQuantity === null ? "Replace list" : "Fill the list"}
+                <Button type="button" size="sm" disabled={!importText.trim()} onClick={() => checkImport(importText)}>
+                  Check list <ArrowRight className="h-4 w-4" />
                 </Button>
               </div>
             </div>
@@ -2004,6 +2028,172 @@ function ImageLayerPanel({
           ))}
         </select>
       </label>
+    </div>
+  );
+}
+
+/**
+ * Review step of the player import: every pasted line is shown, rows with a
+ * problem (unknown size, number over 2 digits, bad name...) are marked with the
+ * reason and can be fixed here. Nothing is left out unless the customer chooses to.
+ */
+function ImportReview({
+  rows,
+  withNames,
+  locked,
+  replace,
+  onReplaceChange,
+  problemsOnly,
+  onProblemsOnlyChange,
+  onEdit,
+  onRemove,
+  onBack,
+  onImport,
+}: {
+  rows: ImportRow[];
+  withNames: boolean;
+  locked: boolean;
+  replace: boolean;
+  onReplaceChange: (replace: boolean) => void;
+  problemsOnly: boolean;
+  onProblemsOnlyChange: (on: boolean) => void;
+  onEdit: (key: string, changes: Partial<ImportRow>) => void;
+  onRemove: (key: string) => void;
+  onBack: () => void;
+  onImport: (rows: ImportRow[]) => void;
+}) {
+  const problems = new Map(rows.map((row) => [row.key, rowProblems(row, withNames)]));
+  const bad = rows.filter((row) => problems.get(row.key)!.length > 0);
+  const good = rows.filter((row) => problems.get(row.key)!.length === 0);
+  const dupes = withNames ? duplicateNumbers(rows) : new Set<string>();
+  const shown = problemsOnly && bad.length ? bad : rows;
+  const grid = withNames ? "grid-cols-[34px_minmax(0,1fr)_56px_84px_28px]" : "grid-cols-[34px_minmax(0,1fr)_84px_28px]";
+  // Typing may only make a value valid or shorter (so a wrong value can still be corrected).
+  const allowNumber = (next: string, current: string) => /^\d{0,2}$/.test(next) || next.length < current.length;
+
+  return (
+    <div className="space-y-3 rounded-lg border bg-muted/30 p-3">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 font-medium text-emerald-700 dark:text-emerald-400">
+          <CheckCircle2 className="h-3.5 w-3.5" /> {good.length} ready
+        </span>
+        {bad.length > 0 && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2.5 py-1 font-medium text-destructive">
+            <AlertTriangle className="h-3.5 w-3.5" /> {bad.length} need fixing
+          </span>
+        )}
+        {bad.length > 0 && (
+          <label className="ml-auto flex items-center gap-1.5 text-muted-foreground">
+            <input type="checkbox" checked={problemsOnly} onChange={(event) => onProblemsOnlyChange(event.target.checked)} />
+            Show only rows to fix
+          </label>
+        )}
+      </div>
+      {dupes.size > 0 && (
+        <p className="flex items-start gap-1.5 rounded-md bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-300">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          Number{dupes.size > 1 ? "s" : ""} {[...dupes].join(", ")} {dupes.size > 1 ? "are" : "is"} used more than once. That&apos;s allowed,
+          but check it isn&apos;t a typo.
+        </p>
+      )}
+
+      <div className="max-h-96 space-y-1.5 overflow-y-auto pr-1">
+        <div className={`grid ${grid} gap-2 px-1 text-[11px] font-medium text-muted-foreground`}>
+          <span>Line</span>
+          {withNames ? (
+            <>
+              <span>Name</span>
+              <span>No.</span>
+            </>
+          ) : (
+            <span />
+          )}
+          <span>Size</span>
+          <span />
+        </div>
+        {shown.map((row) => {
+          const rowIssues = problems.get(row.key)!;
+          const duplicate = withNames && /^\d+$/.test(row.number) && dupes.has(String(Number(row.number)));
+          return (
+            <div key={row.key} className={`rounded-md p-1 ${rowIssues.length ? "bg-destructive/5 ring-1 ring-destructive/30" : ""}`}>
+              <div className={`grid ${grid} items-center gap-2`}>
+                <span className="text-center text-xs text-muted-foreground">{row.line}</span>
+                {withNames ? (
+                  <>
+                    <input
+                      aria-label={`Name, line ${row.line}`}
+                      value={row.name}
+                      onChange={(event) => onEdit(row.key, { name: event.target.value.toUpperCase() })}
+                      className="h-8 min-w-0 rounded-md border bg-background px-2 text-sm"
+                    />
+                    <input
+                      aria-label={`Number, line ${row.line}`}
+                      inputMode="numeric"
+                      value={row.number}
+                      onChange={(event) => allowNumber(event.target.value, row.number) && onEdit(row.key, { number: event.target.value })}
+                      className={`h-8 min-w-0 rounded-md border bg-background px-2 text-sm ${duplicate ? "border-amber-500" : ""}`}
+                    />
+                  </>
+                ) : (
+                  <span className="text-sm text-muted-foreground">Jersey</span>
+                )}
+                <select
+                  aria-label={`Size, line ${row.line}`}
+                  value={row.size ?? ""}
+                  onChange={(event) => {
+                    const size = event.target.value as JerseySizeOption;
+                    onEdit(row.key, { size, sizeText: size });
+                  }}
+                  className={`h-8 rounded-md border bg-background px-1 text-sm ${row.size ? "" : "border-destructive text-destructive"}`}
+                >
+                  {!row.size && <option value="">{row.sizeText || "?"} ✗</option>}
+                  {JERSEY_SIZES.map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  aria-label={`Leave out line ${row.line}`}
+                  title="Leave out this line"
+                  onClick={() => onRemove(row.key)}
+                  className="flex h-8 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              {rowIssues.length > 0 && <p className="mt-1 pl-[42px] text-[11px] text-destructive">{rowIssues.join(" · ")}</p>}
+            </div>
+          );
+        })}
+      </div>
+
+      {!locked && (
+        <div className="flex flex-wrap gap-3 text-xs">
+          <label className="flex items-center gap-1.5">
+            <input type="radio" name="import-mode" checked={replace} onChange={() => onReplaceChange(true)} /> Replace the current list
+          </label>
+          <label className="flex items-center gap-1.5">
+            <input type="radio" name="import-mode" checked={!replace} onChange={() => onReplaceChange(false)} /> Add to the current list
+          </label>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" size="sm" variant="ghost" onClick={onBack}>
+          <ArrowLeft className="h-4 w-4" /> Edit pasted text
+        </Button>
+        <span className="ml-auto" />
+        {bad.length > 0 && (
+          <Button type="button" size="sm" variant="outline" disabled={!good.length} onClick={() => onImport(good)}>
+            Skip {bad.length} &amp; import {good.length}
+          </Button>
+        )}
+        <Button type="button" size="sm" disabled={bad.length > 0 || !rows.length} onClick={() => onImport(rows)}>
+          {bad.length > 0 ? `Fix ${bad.length} row${bad.length > 1 ? "s" : ""} to import all` : `Import ${rows.length} player${rows.length === 1 ? "" : "s"}`}
+        </Button>
+      </div>
     </div>
   );
 }
