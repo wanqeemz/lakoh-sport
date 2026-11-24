@@ -32,6 +32,7 @@ import {
   type CustomJerseyDesignInput,
 } from "../services/custom-jersey-order";
 import { categoryGrams, getShippingSettings, parcelGrams, shippingQuote } from "../utils/shipping";
+import { resolveFabric, withSurcharge } from "../utils/fabrics";
 import { sendEmail } from "../services/email.service";
 
 const router = Router();
@@ -118,6 +119,8 @@ router.post(
         }
 
         const customUnitPrice = customJerseyUnitPrice(totalCustomQuantity);
+        // Each design's fabric (its surcharge is added to the bulk price).
+        const fabrics = await Promise.all(customItems.map((item) => resolveFabric(tx, item.design.fabric)));
 
         let total = new Prisma.Decimal(0);
 
@@ -146,10 +149,15 @@ router.post(
           };
         });
 
-        const customOrderItems = customItems.map((item) => {
-          const { players, ...fields } = customJerseyItemFields(item, uploadMap);
+        const customOrderItems = customItems.map((item, index) => {
+          const fabric = fabrics[index];
+          const { players, ...fields } = customJerseyItemFields(
+            { ...item, design: { ...item.design, ...(fabric ? { fabric: fabric.code } : {}) } },
+            uploadMap
+          );
+          const unitPrice = withSurcharge(customUnitPrice, fabric?.surcharge);
 
-          total = total.plus(customUnitPrice.mul(fields.quantity));
+          total = total.plus(unitPrice.mul(fields.quantity));
 
           return {
             ...fields,
@@ -159,7 +167,9 @@ router.post(
             playerNumber: null,
             itemName: "Custom Jersey",
             textureUrl: null,
-            price: customUnitPrice,
+            fabricName: fabric?.name ?? null,
+            fabricSurcharge: fabric?.surcharge ?? null,
+            price: unitPrice,
             players: { create: players },
           };
         });
@@ -263,6 +273,13 @@ router.post(
           return res.status(400).json({
             success: false,
             message: `A single order can have at most ${CUSTOM_JERSEY_MAX_PLAYERS_PER_ORDER} custom jerseys`,
+          });
+        }
+
+        if (error.message === "INVALID_FABRIC") {
+          return res.status(400).json({
+            success: false,
+            message: "A fabric in your cart is no longer available. Please edit the jersey and choose another fabric.",
           });
         }
 
@@ -614,14 +631,37 @@ router.patch(
         const paid = order.paymentStatus === "PAID";
         if (paid && design.players.length !== item.quantity) throw new Error("QUANTITY_LOCKED");
 
-        const uploads = await loadCustomerUploads(tx, customerId, [design]);
-        const { players, ...fields } = customJerseyItemFields(design, uploads);
+        // Fabric: after payment it stays as ordered (it sets the price paid).
+        const storedDesign = item.customDesign as { fabric?: unknown } | null;
+        const storedFabric = typeof storedDesign?.fabric === "string" ? storedDesign.fabric : undefined;
+        const { fabric: wantedFabric, ...designRest } = design.design;
+        let fabricCode: string | undefined;
+        let fabricFields: { fabricName: string | null; fabricSurcharge: Prisma.Decimal | null } | null = null;
+        if (paid) {
+          if (storedFabric && wantedFabric && wantedFabric !== storedFabric) throw new Error("FABRIC_LOCKED");
+          fabricCode = storedFabric;
+        } else {
+          try {
+            const fabric = await resolveFabric(tx, wantedFabric ?? storedFabric);
+            fabricCode = fabric?.code;
+            fabricFields = { fabricName: fabric?.name ?? null, fabricSurcharge: fabric?.surcharge ?? null };
+          } catch (error) {
+            // A fabric withdrawn after ordering can still be kept on this order.
+            if (!(error instanceof Error && error.message === "INVALID_FABRIC" && wantedFabric === storedFabric)) throw error;
+            fabricCode = storedFabric;
+          }
+        }
+        const finalDesign = { ...design, design: { ...designRest, ...(fabricCode ? { fabric: fabricCode } : {}) } };
+
+        const uploads = await loadCustomerUploads(tx, customerId, [finalDesign]);
+        const { players, ...fields } = customJerseyItemFields(finalDesign, uploads);
 
         await tx.orderItemPlayer.deleteMany({ where: { orderItemId: item.id } });
         await tx.orderItem.update({
           where: { id: item.id },
           data: {
             ...fields,
+            ...(fabricFields ?? {}),
             players: { create: players },
             designVersion: { increment: 1 },
             designUpdatedAt: new Date(),
@@ -638,15 +678,17 @@ router.patch(
 
           if (customQuantity > CUSTOM_JERSEY_MAX_PLAYERS_PER_ORDER) throw new Error("TOO_MANY_PLAYERS");
 
-          const unitPrice = customJerseyUnitPrice(customQuantity);
-          await tx.orderItem.updateMany({
-            where: { orderId, previewImageUrl: { not: null } },
-            data: { price: unitPrice },
-          });
+          // Each custom jersey: bulk price + its own fabric surcharge.
+          const tierPrice = customJerseyUnitPrice(customQuantity);
+          const priceOf = (orderItem: (typeof items)[number]) =>
+            isCustom(orderItem) ? withSurcharge(tierPrice, orderItem.fabricSurcharge) : orderItem.price;
+          for (const orderItem of items.filter(isCustom)) {
+            const price = priceOf(orderItem);
+            if (!price.equals(orderItem.price)) await tx.orderItem.update({ where: { id: orderItem.id }, data: { price } });
+          }
 
           const itemsTotal = items.reduce(
-            (sum, orderItem) =>
-              sum.plus((isCustom(orderItem) ? unitPrice : orderItem.price).mul(orderItem.quantity)),
+            (sum, orderItem) => sum.plus(priceOf(orderItem).mul(orderItem.quantity)),
             new Prisma.Decimal(0)
           );
 
@@ -716,6 +758,8 @@ router.patch(
         QUANTITY_LOCKED: [409, "This order is already paid, so the number of jerseys cannot change. You can still change the design, names, numbers and sizes."],
         INVALID_UPLOADS: [400, "One or more design images could not be found. Please upload them again."],
         TOO_MANY_PLAYERS: [400, `A single order can have at most ${CUSTOM_JERSEY_MAX_PLAYERS_PER_ORDER} custom jerseys`],
+        FABRIC_LOCKED: [409, "This order is already paid, so the fabric cannot change. Please contact the store if you need a different fabric."],
+        INVALID_FABRIC: [400, "That fabric is no longer available. Please choose another fabric."],
       };
       const response = known[message];
       if (response) return res.status(response[0]).json({ success: false, message: response[1] });

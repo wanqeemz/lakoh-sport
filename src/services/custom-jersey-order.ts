@@ -36,6 +36,7 @@ export type CustomJerseyDesignInput = {
     lettering: Prisma.InputJsonObject;
     printNames?: boolean;
     notes?: string;
+    fabric?: string;
   };
   previewUploadId: number;
   players: { name: string; number: string; size: string }[];

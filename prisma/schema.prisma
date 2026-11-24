@@ -165,6 +165,9 @@ model OrderItem {
   // Bumped each time the customer edits the design after ordering.
   designVersion   Int               @default(1)
   designUpdatedAt DateTime?
+  // Fabric chosen for a custom jersey, copied at order time (the fabric list can change later).
+  fabricName      String?           @db.VarChar(100)
+  fabricSurcharge Decimal?          @db.Decimal(10, 2)
 
   // Unit price at purchase
   price        Decimal  @db.Decimal(10, 2)
@@ -383,6 +386,23 @@ enum FacilityBookingStatus {
   CONFIRMED
   COMPLETED
   CANCELLED
+}
+
+// Fabrics a customer can choose for a custom jersey. Edited in Office > Settings.
+// The surcharge is added to the bulk price of every jersey in that fabric.
+model JerseyFabric {
+  id          Int      @id @default(autoincrement())
+  code        String   @unique @db.VarChar(40)
+  name        String   @db.VarChar(100)
+  description String   @db.Text
+  surcharge   Decimal  @default(0.00) @db.Decimal(10, 2)
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+  @@map("jersey_fabrics")
 }
 
 // Courier rates by zone and weight (one row, id 1). Edited in Office > Settings.

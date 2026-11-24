@@ -7,6 +7,7 @@ import { authorizeAdmin } from "../middleware/authorizeAdmin";
 import { categoryGrams, getShippingSettings, parcelGrams, shippingQuote, ZONE_LABELS } from "../utils/shipping";
 import { CUSTOM_JERSEY_MAX_PLAYERS_PER_ORDER, customJerseyUnitPrice } from "../utils/custom-jersey";
 import { Prisma, type ShippingSettings } from "../generated/prisma/client";
+import { activeFabrics } from "../utils/fabrics";
 
 /**
  * Delivery rates.
@@ -51,6 +52,11 @@ const quoteSchema = z
     state: z.string().trim().min(2).max(100),
     products: z.array(z.object({ productId: z.number().int().positive(), quantity: z.number().int().positive().max(100) }).strict()).max(100),
     customJerseys: z.number().int().min(0).max(CUSTOM_JERSEY_MAX_PLAYERS_PER_ORDER),
+    // Custom jerseys per fabric, for fabric surcharges in the items total.
+    fabrics: z
+      .array(z.object({ code: z.string().trim().min(1).max(40), quantity: z.number().int().positive().max(CUSTOM_JERSEY_MAX_PLAYERS_PER_ORDER) }).strict())
+      .max(50)
+      .optional(),
   })
   .strict();
 
@@ -76,6 +82,10 @@ shippingRouter.post("/quote", async (req, res) => {
     if (customJerseys > 0) {
       subtotal = subtotal.plus(customJerseyUnitPrice(customJerseys).mul(customJerseys));
       itemGrams += settings.customJerseyGrams * customJerseys;
+      const surcharges = new Map((await activeFabrics(prisma)).map((fabric) => [fabric.code, fabric.surcharge]));
+      for (const line of body.data.fabrics ?? []) {
+        subtotal = subtotal.plus((surcharges.get(line.code) ?? new Prisma.Decimal(0)).mul(line.quantity));
+      }
     }
     const quote = shippingQuote(settings, { state, grams: parcelGrams(settings, itemGrams), subtotal });
     res.json({

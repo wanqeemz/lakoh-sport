@@ -126,6 +126,8 @@ const designSchema = z.object({
   }).strict(),
   // false = plain jerseys, no player names or numbers printed.
   printNames: z.boolean().optional(),
+  // Fabric code (see /api/jersey-fabrics); missing = the first fabric on offer.
+  fabric: z.string().trim().min(1).max(40).optional(),
   // Customer's extra requirements for the team.
   notes: z.string().trim().max(1000, "Jersey notes must not exceed 1000 characters").optional(),
 }).strict()
