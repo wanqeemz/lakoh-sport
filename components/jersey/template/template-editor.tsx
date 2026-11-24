@@ -311,7 +311,8 @@ export function TemplateEditor({
         className="max-h-[70vh] overflow-auto rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
         aria-label="Jersey template editor"
       >
-        <div className="relative" style={{ width: cssWidth, height: cssHeight }}>
+        {/* Zoomed out below 100%: the sheet sits in the middle with space around it. */}
+        <div className="relative mx-auto" style={{ width: cssWidth, height: cssHeight }}>
           <canvas ref={canvasRef} style={{ width: cssWidth, height: cssHeight }} className="block" />
           <svg
             className="absolute inset-0 touch-none select-none"

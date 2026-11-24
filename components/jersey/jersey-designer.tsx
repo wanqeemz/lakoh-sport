@@ -139,6 +139,15 @@ const DESIGN_STEPS = [
   { id: "notes", label: "Notes" },
 ];
 
+/** 2D template zoom levels: below 100% leaves room around the sheet to work near its edges. */
+const TEMPLATE_ZOOM_STEPS = [0.35, 0.5, 0.75, 1, 1.5, 2, 2.5, 3] as const;
+
+function stepZoom(current: number, direction: 1 | -1) {
+  const index = TEMPLATE_ZOOM_STEPS.findIndex((step) => step >= current - 0.001);
+  const next = (index === -1 ? TEMPLATE_ZOOM_STEPS.length - 1 : index) + direction;
+  return TEMPLATE_ZOOM_STEPS[Math.min(TEMPLATE_ZOOM_STEPS.length - 1, Math.max(0, next))];
+}
+
 /** Numbered heading for each design step. */
 function StepTitle({ step, title, hint, className }: { step: number; title: string; hint?: ReactNode; className?: string }) {
   return (
@@ -1229,11 +1238,11 @@ function DesignerWorkspace({
             >
               <Grid3x3 className="h-4 w-4" />
             </Button>
-            <Button type="button" size="icon" variant="outline" aria-label="Zoom out" title="Zoom out" disabled={zoom <= 1} onClick={() => setZoom((z) => Math.max(1, z - 0.5))}>
+            <Button type="button" size="icon" variant="outline" aria-label="Zoom out" title="Zoom out" disabled={zoom <= TEMPLATE_ZOOM_STEPS[0]} onClick={() => setZoom((z) => stepZoom(z, -1))}>
               <ZoomOut className="h-4 w-4" />
             </Button>
             <span className="w-10 text-center text-xs text-muted-foreground">{Math.round(zoom * 100)}%</span>
-            <Button type="button" size="icon" variant="outline" aria-label="Zoom in" title="Zoom in" disabled={zoom >= 3} onClick={() => setZoom((z) => Math.min(3, z + 0.5))}>
+            <Button type="button" size="icon" variant="outline" aria-label="Zoom in" title="Zoom in" disabled={zoom >= TEMPLATE_ZOOM_STEPS[TEMPLATE_ZOOM_STEPS.length - 1]} onClick={() => setZoom((z) => stepZoom(z, 1))}>
               <ZoomIn className="h-4 w-4" />
             </Button>
           </div>
