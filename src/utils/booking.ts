@@ -7,7 +7,7 @@ export const facilitySchema = z.object({
 export const bookingSchema = z.object({ facilityId: z.number().int().positive(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), startHour: z.number().int().min(0).max(23), hours: z.number().int().min(1).max(4), notes: z.string().trim().max(500).default("") }).strict();
 export const idSchema = z.coerce.number().int().positive().safe();
 export const pageSchema = z.coerce.number().int().min(1).max(100000).default(1);
-/** How far ahead customers can book a pitch. Keep in sync with lakoh-sport/app/(storefront)/facilities/page.tsx. */
+/** How far ahead customers can book a pitch. Keep in sync with lakoh-sport-frontend/app/(storefront)/facilities/page.tsx. */
 export const BOOKING_DAYS_AHEAD = 30;
 
 export function bookingDay(date: string) {

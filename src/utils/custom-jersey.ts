@@ -2,7 +2,7 @@ import { Prisma } from "../generated/prisma/client";
 
 /**
  * Customer-designed jerseys: shared rules for pricing, placement zones and sizes.
- * Keep in sync with lakoh-sport/lib/custom-jersey.ts (frontend shows the same numbers,
+ * Keep in sync with lakoh-sport-frontend/lib/custom-jersey.ts (frontend shows the same numbers,
  * but the server's calculation is the one that is charged).
  */
 
@@ -26,7 +26,7 @@ export function customJerseyUnitPrice(totalQuantity: number): Prisma.Decimal {
 
 /**
  * Design format v2: the customer works on a flat template of the jersey's sewn
- * pattern pieces. Keep in sync with lakoh-sport/lib/jersey-design.ts.
+ * pattern pieces. Keep in sync with lakoh-sport-frontend/lib/jersey-design.ts.
  */
 export const JERSEY_PIECES = [
   "FRONT",
