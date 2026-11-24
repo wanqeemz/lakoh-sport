@@ -16,8 +16,11 @@ import {
   CalendarDays,
   Trophy,
   MessageSquareQuote,
+  MessagesSquare,
   TicketPercent
 } from "lucide-react";
+import { getChatWaiting } from "@/lib/api/chat";
+import { NOTIFICATIONS_REFRESH_EVENT } from "@/lib/api/notifications";
 
 import { BrandLogo } from "@/components/layout/brand-logo";
 import {
@@ -62,6 +65,7 @@ const menuItems = [
     icon: Users,
     roles: ["ADMIN"],
   },
+  { title: "Messages", url: "/office/chat", icon: MessagesSquare, roles: ["ADMIN", "SALES_ADMIN"] },
   { title: "Facilities", url: "/office/facilities", icon: Trophy, roles: ["ADMIN"] },
   { title: "Facility Bookings", url: "/office/facility-bookings", icon: CalendarDays, roles: ["ADMIN"] },
   { title: "Promo Codes", url: "/office/promo-codes", icon: TicketPercent, roles: ["ADMIN"] },
@@ -89,6 +93,24 @@ export function AppSidebar() {
 
 const [adminRole, setAdminRole] = useState<AdminRole | null>(null);
 const [loading, setLoading] = useState(true);
+// Conversations waiting for a reply (badge on Messages).
+const [waiting, setWaiting] = useState(0);
+
+useEffect(() => {
+  if (!adminRole) return;
+  const check = () => {
+    if (document.visibilityState === "visible") getChatWaiting().then(setWaiting).catch(() => {});
+  };
+  check();
+  const timer = window.setInterval(check, 20_000);
+  window.addEventListener("focus", check);
+  window.addEventListener(NOTIFICATIONS_REFRESH_EVENT, check);
+  return () => {
+    window.clearInterval(timer);
+    window.removeEventListener("focus", check);
+    window.removeEventListener(NOTIFICATIONS_REFRESH_EVENT, check);
+  };
+}, [adminRole]);
 
 
 useEffect(() => {
@@ -205,11 +227,16 @@ useEffect(() => {
                     >
                       <Link
                         href={item.url}
-                        className="flex items-center gap-3"
+                        className="flex w-full items-center gap-3"
                       >
                         <item.icon className="size-4" />
 
                         <span>{item.title}</span>
+                        {item.url === "/office/chat" && waiting > 0 && (
+                          <span className={`ml-auto rounded-full px-1.5 py-px text-[11px] font-bold ${isActive ? "bg-ink text-brand" : "bg-brand text-brand-foreground"}`}>
+                            {waiting > 99 ? "99+" : waiting}
+                          </span>
+                        )}
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>

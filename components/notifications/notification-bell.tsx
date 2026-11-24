@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Popover } from "@base-ui/react/popover";
-import { Bell, CalendarCheck, CheckCheck, CheckCircle2, CreditCard, Package, Palette, Star, Truck, XCircle } from "lucide-react";
+import { Bell, CalendarCheck, CheckCheck, CheckCircle2, CreditCard, MessageCircle, Package, Palette, Star, Truck, XCircle } from "lucide-react";
 
 import {
   getNotifications,
@@ -20,9 +20,10 @@ import { cn } from "@/lib/utils";
 // How often the bell asks for new notifications while the tab is visible.
 const POLL_MS = 45_000;
 
-const ICONS = { design: Palette, paid: CreditCard, shipped: Truck, done: CheckCircle2, cancelled: XCircle, booking: CalendarCheck, review: Star, order: Package };
+const ICONS = { design: Palette, paid: CreditCard, shipped: Truck, done: CheckCircle2, cancelled: XCircle, booking: CalendarCheck, review: Star, order: Package, chat: MessageCircle };
 
 function iconKey(type: string): keyof typeof ICONS {
+  if (type.startsWith("CHAT_")) return "chat";
   if (type.startsWith("STAGE_") || type === "DESIGN_UPDATED") return "design";
   if (type === "PAYMENT_CONFIRMED" || type === "ORDER_PAID") return "paid";
   if (type === "ORDER_SHIPPED") return "shipped";

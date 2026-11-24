@@ -7,7 +7,7 @@ Status: **Done** = already in the site · **Partly** = some of it exists · **To
 
 | # | Feature | Status | What exists / what is missing |
 |---|---------|--------|-------------------------------|
-| 1 | Chat with Admin (floating button, chat box, WhatsApp hand-off, unread badge) | To do | Nothing yet. Needs a messages table, customer + office chat views, unread counts. |
+| 1 | Chat with Admin (floating button, chat box, WhatsApp hand-off, unread badge) | Done | Lime chat button on every store page (unread badge), chat box with reply hours and greeting, "Continue on WhatsApp"; Office › Messages (inbox, search, replies, seen ticks) with a waiting-count badge in the sidebar; bell alerts on new messages/replies; Settings › Chat & WhatsApp. |
 | 2a | Designer: zoom out further | Done | Zoom range 2.4–14 (was 3–8) plus zoom in / zoom out / whole-jersey buttons on the 3D view. |
 | 2b | 2D mockup saved for customer and admin | Done | "Design mockup (2D)" on the customer and office order pages: front, back and all parts flat, per player, PNG download. Drawn from the saved design, so it always matches the latest version. |
 | 2c | Production-ready print template for admin | Done | Office order › Production print files: ZIP with every part at real size (100/150/200 DPI), 0.5 cm bleed, smooth cut line; name/number parts per player; README + players.csv. |
