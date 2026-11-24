@@ -10,6 +10,8 @@ import {
 import { generateAdminToken } from "../utils/jwt";
 import { authorizeAdmin } from "../middleware/authorizeAdmin";
 import { changeOrderStatus } from "../utils/order-stock";
+import { cancelBillplzBills } from "../utils/billplz";
+import { adminLoginLimit } from "../middleware/rate-limit";
 
 import {
   Prisma,
@@ -130,6 +132,7 @@ router.get(
 
 router.post(
   "/login",
+  adminLoginLimit,
   validate(loginAdminSchema),
   async (req, res) => {
     try {
@@ -459,11 +462,21 @@ router.patch(
           });
         }
 
+        if (result.error === "ALREADY_SHIPPED") {
+          return res.status(400).json({
+            success: false,
+            message: "This order has already been shipped, so it can't be cancelled. Handle it as a return instead.",
+          });
+        }
+
         return res.status(400).json({
           success: false,
           message: `Cannot change order status from ${result.currentStatus} to ${status}`,
         });
       }
+
+      // Open payment links of a cancelled order can no longer be paid.
+      cancelBillplzBills(result.cancelledBills);
 
       return res.status(200).json({
         success: true,

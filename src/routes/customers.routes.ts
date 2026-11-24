@@ -8,6 +8,7 @@ import sharp from "sharp";
 import { z } from "zod";
 
 import { validate } from "../middleware/validate";
+import { accountLimit, loginLimit } from "../middleware/rate-limit";
 
 import { 
     registerCustomerSchema,
@@ -17,6 +18,8 @@ import {
 import prisma from "../config/prisma";
 import { Prisma } from "../generated/prisma/client";
 import { generateToken } from "../utils/jwt";
+import { escapeHtml } from "../utils/html";
+import { sendEmail } from "../services/email.service";
 import {
   authenticate,
   AuthRequest,
@@ -90,6 +93,7 @@ router.get(
 
 router.post(
   "/login",
+  loginLimit,
   validate(loginCustomerSchema),
   async (req, res) => {
     try {
@@ -152,6 +156,7 @@ router.post(
 
 router.post(
   "/register",
+  accountLimit,
   validate(registerCustomerSchema),
   async (req, res) => {
 
@@ -289,7 +294,89 @@ router.delete("/me/avatar", authenticate, async (req: AuthRequest, res) => {
   }
 });
 
-router.post("/me/password", authenticate, async (req: AuthRequest, res) => {
+// --- Forgot password ---------------------------------------------------------
+const RESET_MINUTES = 30;
+const hashToken = (token: string) => crypto.createHash("sha256").update(token).digest("hex");
+const forgotSchema = z.object({ email: z.string().trim().toLowerCase().email("Enter a valid email address").max(191) }).strict();
+const resetSchema = z.object({
+  token: z.string().regex(/^[a-f0-9]{64}$/, "This reset link is invalid"),
+  password: z
+    .string()
+    .min(8, "Use at least 8 characters")
+    .refine((value) => Buffer.byteLength(value, "utf8") <= 72, "Password must not exceed 72 characters"),
+}).strict();
+
+// POST /api/customers/forgot-password — always the same answer, so it can't be used to find accounts.
+router.post("/forgot-password", accountLimit, async (req, res) => {
+  const body = forgotSchema.safeParse(req.body);
+  if (!body.success) return res.status(400).json({ success: false, message: body.error.issues[0]?.message });
+  const reply = { success: true, message: "If an account uses that email, we've sent a link to reset the password. Check your inbox." };
+  try {
+    const customer = await prisma.customer.findUnique({ where: { email: body.data.email }, select: { id: true, name: true, email: true } });
+    if (!customer) return res.json(reply);
+
+    const token = crypto.randomBytes(32).toString("hex");
+    // One live link at a time: requesting a new one retires the old ones.
+    await prisma.$transaction([
+      prisma.passwordReset.deleteMany({ where: { customerId: customer.id } }),
+      prisma.passwordReset.create({
+        data: { customerId: customer.id, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + RESET_MINUTES * 60000) },
+      }),
+    ]);
+
+    const frontend = (process.env.FRONTEND_URL || "http://localhost:3000").replace(/\/$/, "");
+    const link = `${frontend}/reset-password?token=${token}`;
+    const sent = await sendEmail({
+      to: customer.email,
+      subject: "Reset your Lakoh Sport password",
+      text: [
+        `Hi ${customer.name},`,
+        "",
+        "We received a request to reset your Lakoh Sport password. Open this link to choose a new one:",
+        link,
+        "",
+        `The link works once and expires in ${RESET_MINUTES} minutes. If you didn't ask for this, you can ignore this email.`,
+      ].join("\n"),
+      html: `
+        <p>Hi ${escapeHtml(customer.name)},</p>
+        <p>We received a request to reset your Lakoh Sport password.</p>
+        <p><a href="${link}">Choose a new password</a></p>
+        <p>The link works once and expires in ${RESET_MINUTES} minutes. If you didn't ask for this, you can ignore this email.</p>
+      `,
+    });
+    if (!sent) console.error(`Password reset email failed for customer ${customer.id}`);
+    return res.json(reply);
+  } catch (error) {
+    console.error("Forgot password failed:", error);
+    return res.status(500).json({ success: false, message: "Unable to send the reset link. Please try again." });
+  }
+});
+
+// POST /api/customers/reset-password — set a new password with the emailed link.
+router.post("/reset-password", accountLimit, async (req, res) => {
+  const body = resetSchema.safeParse(req.body);
+  if (!body.success) return res.status(400).json({ success: false, message: body.error.issues[0]?.message });
+  try {
+    const passwordHash = await bcrypt.hash(body.data.password, 12);
+    const done = await prisma.$transaction(async (tx) => {
+      const reset = await tx.passwordReset.findUnique({ where: { tokenHash: hashToken(body.data.token) } });
+      if (!reset || reset.usedAt || reset.expiresAt <= new Date()) return false;
+      // Claim the link first, so two requests with the same link can't both succeed.
+      const claimed = await tx.passwordReset.updateMany({ where: { id: reset.id, usedAt: null }, data: { usedAt: new Date() } });
+      if (!claimed.count) return false;
+      await tx.customer.update({ where: { id: reset.customerId }, data: { passwordHash } });
+      await tx.passwordReset.deleteMany({ where: { customerId: reset.customerId, id: { not: reset.id } } });
+      return true;
+    });
+    if (!done) return res.status(400).json({ success: false, message: "This reset link has expired or was already used. Please request a new one." });
+    return res.json({ success: true, message: "Your password has been reset. You can sign in now." });
+  } catch (error) {
+    console.error("Reset password failed:", error);
+    return res.status(500).json({ success: false, message: "Unable to reset your password. Please try again." });
+  }
+});
+
+router.post("/me/password", authenticate, loginLimit, async (req: AuthRequest, res) => {
   if (typeof req.customerId !== "number") return res.status(401).json({ success: false, message: "Authentication required" });
   const body = customerPasswordSchema.safeParse(req.body);
   if (!body.success) return res.status(400).json({ success: false, message: body.error.issues[0]?.message });

@@ -51,8 +51,25 @@ model Customer {
   facilityBookings FacilityBooking[]
   jerseyDesigns JerseyDesign[]
   customJerseyUploads CustomJerseyUpload[]
+  passwordResets PasswordReset[]
 
   @@map("customers")
+}
+
+// "Forgot password" links. Only a SHA-256 hash of the emailed token is stored;
+// each link works once and expires after 30 minutes.
+model PasswordReset {
+  id         Int       @id @default(autoincrement())
+  customerId Int
+  tokenHash  String    @unique @db.Char(64)
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@map("password_resets")
 }
 
 enum CustomJerseyUploadKind {

@@ -7,6 +7,7 @@ import { authenticate, type AuthRequest } from "../middleware/auth";
 import { authenticateAdmin, type AdminAuthRequest } from "../middleware/admin-auth";
 import { authorizeAdmin } from "../middleware/authorizeAdmin";
 import { facilitySchema, bookingSchema, idSchema, pageSchema, bookingDay, bookingWindow } from "../utils/booking";
+import { cancelBillplzBills } from "../utils/billplz";
 
 export const facilitiesRouter = Router();
 export const facilityBookingsRouter = Router();
@@ -100,6 +101,8 @@ facilityBookingsRouter.patch("/:id/cancel", async (req: AuthRequest, res) => {
       await tx.facilityBookingSlot.deleteMany({ where: { bookingId: current.id } });
       return tx.facilityBooking.update({ where: { id: current.id }, data: { status: "CANCELLED" } });
     });
+    // Its payment link can no longer be paid.
+    if (booking.billplzBillId) cancelBillplzBills([booking.billplzBillId]);
     return res.json({ success: true, data: booking });
   } catch (error) { return failure(res, error); }
 });
@@ -159,6 +162,7 @@ adminFacilitiesRouter.patch("/facility-bookings/:id", async (req: AdminAuthReque
       }
       throw new Error("INVALID_TRANSITION");
     });
+    if (action.data.action === "CANCEL" && result.billplzBillId) cancelBillplzBills([result.billplzBillId]);
     return res.json({ success: true, data: result });
   } catch (error) { return failure(res, error); }
 });

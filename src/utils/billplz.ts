@@ -66,6 +66,26 @@ export function verifyBillplzSignature(values: Record<string, unknown>, key: str
   return timingSafeEqual(expected, Buffer.from(signature, "hex"));
 }
 
+/** Delete a due bill at Billplz so it can no longer be paid (cancelled order, edited amount, expired hold). */
+export async function cancelBillplzBill(billId: string) {
+  try {
+    const config = billplzConfig();
+    const response = await fetch(`${config.origin}/api/v3/bills/${encodeURIComponent(billId)}`, {
+      method: "DELETE",
+      headers: { Authorization: `Basic ${Buffer.from(`${config.apiKey}:`).toString("base64")}` },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) console.warn(`Billplz bill ${billId} not deleted (HTTP ${response.status})`);
+  } catch (error) {
+    console.warn(`Billplz bill ${billId} not deleted:`, error instanceof Error ? error.message : error);
+  }
+}
+
+/** Fire-and-forget: delete each bill after the database change has been committed. */
+export function cancelBillplzBills(billIds: string[]) {
+  for (const billId of billIds) void cancelBillplzBill(billId);
+}
+
 export function amountInSen(amount: { toString(): string }) {
   const value = amount.toString();
   if (!/^\d+(\.\d{1,2})?$/.test(value)) throw new Error("Invalid payment amount");

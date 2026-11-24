@@ -13,7 +13,8 @@ export const registerCustomerSchema = z.object({
   password: z
     .string()
     .min(8, "Password must be at least 8 characters")
-    .max(100, "Password must not exceed 100 characters"),
+    // bcrypt only uses the first 72 bytes, so longer passwords would be silently cut.
+    .refine((value) => Buffer.byteLength(value, "utf8") <= 72, "Password must not exceed 72 characters"),
 
   phone: z
     .string()

@@ -1,7 +1,7 @@
 import { Router } from "express";
 import prisma from "../config/prisma";
 import { authenticate, type AuthRequest } from "../middleware/auth";
-import { billplzConfig, verifyBillplzSignature, amountInSen } from "../utils/billplz";
+import { billplzConfig, verifyBillplzSignature, amountInSen, cancelBillplzBills } from "../utils/billplz";
 import { idSchema } from "../utils/booking";
 export const facilityPaymentsRouter = Router();
 
@@ -12,10 +12,47 @@ async function recordVerifiedBookingPayment(booking: { id: number; facilityId: n
         await tx.$queryRaw`SELECT id FROM facility_bookings WHERE id = ${booking.id} FOR UPDATE`;
         const current = await tx.facilityBooking.findUniqueOrThrow({ where: { id: booking.id } });
         if (current.paymentStatus === "PAID" || current.paymentStatus === "REFUNDED") return;
-        const valid = current.status === "PENDING" && current.expiresAt > new Date() && current.startsAt > new Date();
+        const now = new Date();
+        let valid = current.status === "PENDING" && current.expiresAt > now && current.startsAt > now;
+        // Paid just after the hold ran out: still confirm it if nobody has taken the time since.
+        if (!valid && (current.status === "PENDING" || current.status === "EXPIRED") && current.startsAt > now) {
+          const hours = Math.round((current.endsAt.getTime() - current.startsAt.getTime()) / 3600000);
+          const times = Array.from({ length: hours }, (_, hour) => new Date(current.startsAt.getTime() + hour * 3600000));
+          const taken = await tx.facilityBookingSlot.count({
+            where: { facilityId: current.facilityId, startsAt: { in: times }, bookingId: { not: current.id } },
+          });
+          if (!taken) {
+            await tx.facilityBookingSlot.deleteMany({ where: { bookingId: current.id } });
+            await tx.facilityBookingSlot.createMany({ data: times.map((startsAt) => ({ facilityId: current.facilityId, bookingId: current.id, startsAt })) });
+            valid = true;
+          }
+        }
+        // Otherwise the money is recorded against a cancelled/expired booking for the office to refund.
         if (!valid) await tx.facilityBookingSlot.deleteMany({ where: { bookingId: current.id } });
         await tx.facilityBooking.update({ where: { id: current.id }, data: { paymentStatus: "PAID", status: valid ? "CONFIRMED" : current.status === "CANCELLED" ? "CANCELLED" : "EXPIRED" } });
       });
+}
+
+/**
+ * Release unpaid holds that have run out (every minute): free their slots and
+ * delete their Billplz bills, so nobody pays for a time they no longer hold.
+ */
+export async function expireUnpaidBookings() {
+  const now = new Date();
+  const expired = await prisma.facilityBooking.findMany({
+    where: { status: "PENDING", paymentStatus: "UNPAID", expiresAt: { lte: now } },
+    select: { id: true, billplzBillId: true },
+    take: 200,
+  });
+  if (!expired.length) return;
+  const ids = expired.map((booking) => booking.id);
+  // Expire first (only if still unpaid: a payment may have just arrived), then free
+  // the slots of the bookings that really expired.
+  await prisma.$transaction([
+    prisma.facilityBooking.updateMany({ where: { id: { in: ids }, status: "PENDING", paymentStatus: "UNPAID" }, data: { status: "EXPIRED" } }),
+    prisma.facilityBookingSlot.deleteMany({ where: { bookingId: { in: ids }, booking: { status: "EXPIRED", paymentStatus: "UNPAID" } } }),
+  ]);
+  cancelBillplzBills(expired.flatMap((booking) => (booking.billplzBillId ? [booking.billplzBillId] : [])));
 }
 
 facilityPaymentsRouter.post("/facility-bookings/:id/payments/billplz", authenticate, async (req: AuthRequest, res) => {

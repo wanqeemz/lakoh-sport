@@ -41,11 +41,15 @@ export async function restoreStock(tx: Prisma.TransactionClient, lines: StockLin
 export type ChangeStatusResult =
   | { error: "NOT_FOUND" }
   | { error: "INVALID_STATUS"; currentStatus: OrderStatus }
-  | { order: Prisma.OrderGetPayload<{}> };
+  // The parcel has left (or arrived): it can't be cancelled, and its stock is gone.
+  | { error: "ALREADY_SHIPPED" }
+  // cancelledBills: Billplz bills to delete once the transaction has committed.
+  | { order: Prisma.OrderGetPayload<{}>; cancelledBills: string[] };
 
 /**
  * Move an order to a new status inside a transaction: checks the allowed
- * transition, records history, and returns stock when the order is cancelled.
+ * transition, records history, and on cancellation returns stock and retires
+ * every unpaid bill (so an old payment link can no longer pay a cancelled order).
  * Pass customerId to restrict the change to that customer's own order.
  */
 export async function changeOrderStatus(
@@ -68,12 +72,20 @@ export async function changeOrderStatus(
     return { error: "INVALID_STATUS", currentStatus: existing.status };
   }
 
+  if (status === OrderStatus.CANCELLED && existing.shippingStatus !== "NOT_SHIPPED") {
+    return { error: "ALREADY_SHIPPED" };
+  }
+
   const order = await tx.order.update({ where: { id: orderId }, data: { status } });
   await tx.orderStatusHistory.create({ data: { orderId, status } });
 
+  let cancelledBills: string[] = [];
   if (status === OrderStatus.CANCELLED) {
     await restoreStock(tx, existing.items);
+    const open = await tx.payment.findMany({ where: { orderId, status: "UNPAID" }, select: { billplzBillId: true } });
+    await tx.payment.updateMany({ where: { orderId, status: "UNPAID" }, data: { status: "FAILED" } });
+    cancelledBills = open.flatMap((payment) => (payment.billplzBillId ? [payment.billplzBillId] : []));
   }
 
-  return { order };
+  return { order, cancelledBills };
 }

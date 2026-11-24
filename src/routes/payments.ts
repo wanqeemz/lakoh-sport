@@ -6,6 +6,7 @@ import {
   AuthRequest,
 } from "../middleware/auth";
 import { authenticateAdmin } from "../middleware/admin-auth";
+import { authorizeAdmin } from "../middleware/authorizeAdmin";
 
 const router = Router();
 
@@ -49,10 +50,10 @@ router.post(
         });
       }
 
-      if (order.status === "CANCELLED") {
+      if (order.status === "CANCELLED" || order.paymentStatus === "REFUNDED") {
         return res.status(400).json({
           success: false,
-          message: "Cannot pay for a cancelled order",
+          message: "Cannot pay for a cancelled or refunded order",
         });
       }
 
@@ -63,9 +64,11 @@ router.post(
         });
       }
 
+      // Only reuse a manual record (an open Billplz bill is not a bank transfer).
       const existingPayment = await prisma.payment.findFirst({
         where: {
           orderId: order.id,
+          provider: "MANUAL_BANK_TRANSFER",
           status: "UNPAID",
         },
         orderBy: {
@@ -127,14 +130,14 @@ router.post(
   }
 );
 
-// Admin: list payment records.
-router.get("/", authenticateAdmin, async (_req, res) => {
+// Admin: list payment records (customer contact details only, never the password hash).
+router.get("/", authenticateAdmin, authorizeAdmin("ADMIN"), async (_req, res) => {
   try {
     const payments = await prisma.payment.findMany({
       include: {
         order: {
           include: {
-            customer: true,
+            customer: { select: { id: true, name: true, email: true, phone: true } },
           },
         },
       },
@@ -161,6 +164,7 @@ router.get("/", authenticateAdmin, async (_req, res) => {
 router.patch(
   "/:paymentId/confirm",
   authenticateAdmin,
+  authorizeAdmin("ADMIN"),
   async (req, res) => {
     try {
       const paymentId = Number(req.params.paymentId);

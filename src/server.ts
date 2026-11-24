@@ -22,7 +22,7 @@ import { adminDashboardRouter } from "./routes/admin-dashboard.routes";
 
 import { facilitiesRouter, facilityBookingsRouter, adminFacilitiesRouter } from "./routes/facilities.routes";
 import { adminShippingRouter, shippingRouter } from "./routes/shipping.routes";
-import { facilityPaymentsRouter } from "./routes/facility-payments.routes";
+import { expireUnpaidBookings, facilityPaymentsRouter } from "./routes/facility-payments.routes";
 import { adminFabricsRouter, fabricsRouter } from "./routes/fabrics.routes";
 
 const app = express();
@@ -69,3 +69,9 @@ const PORT = 5000;
 app.listen(PORT, () => {
   console.log(`Lakoh Sport API running on port ${PORT}`);
 });
+
+// Release expired pitch holds (and their payment links) every minute.
+const sweepBookings = () =>
+  expireUnpaidBookings().catch((error) => console.error("Expiring pitch holds failed:", error instanceof Error ? error.message : error));
+void sweepBookings();
+setInterval(sweepBookings, 60_000).unref();

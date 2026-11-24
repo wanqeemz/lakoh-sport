@@ -25,7 +25,7 @@ import {
   customJerseyUnitPrice,
   CUSTOM_JERSEY_MAX_PLAYERS_PER_ORDER,
 } from "../utils/custom-jersey";
-import { billplzConfig } from "../utils/billplz";
+import { cancelBillplzBills } from "../utils/billplz";
 import {
   customJerseyItemFields,
   loadCustomerUploads,
@@ -484,11 +484,20 @@ router.patch(
           });
         }
 
+        if (result.error === "ALREADY_SHIPPED") {
+          return res.status(400).json({
+            success: false,
+            message: "This order has already been shipped, so it can't be cancelled. Handle it as a return instead.",
+          });
+        }
+
         return res.status(400).json({
           success: false,
           message: `Cannot change order status from ${result.currentStatus} to ${status}`,
         });
       }
+
+      cancelBillplzBills(result.cancelledBills);
 
       return res.status(200).json({
         success: true,
@@ -551,7 +560,7 @@ router.patch(
           });
         }
 
-        if (result.error === "LOCKED") {
+        if (result.error === "LOCKED" || result.error === "ALREADY_SHIPPED") {
           return res.status(400).json({
             success: false,
             message: "This order has already been paid or shipped. Please contact Lakoh Sport to cancel it.",
@@ -563,6 +572,9 @@ router.patch(
           message: `Cannot cancel order with status ${result.currentStatus}`,
         });
       }
+
+      // The order's open payment links can no longer be paid.
+      cancelBillplzBills(result.cancelledBills);
 
       return res.status(200).json({
         success: true,
@@ -745,9 +757,7 @@ router.patch(
       }, { timeout: 15000 });
 
       // Best effort: also delete the old bills at Billplz so they cannot be paid.
-      for (const billId of result.cancelledBills) {
-        void cancelBillplzBill(billId);
-      }
+      cancelBillplzBills(result.cancelledBills);
 
       return res.json({ success: true, message: "Jersey design updated", data: result.order });
     } catch (error) {
@@ -770,20 +780,6 @@ router.patch(
   }
 );
 
-/** Delete a due bill at Billplz so the old amount can no longer be paid. */
-async function cancelBillplzBill(billId: string) {
-  try {
-    const config = billplzConfig();
-    const response = await fetch(`${config.origin}/api/v3/bills/${encodeURIComponent(billId)}`, {
-      method: "DELETE",
-      headers: { Authorization: `Basic ${Buffer.from(`${config.apiKey}:`).toString("base64")}` },
-      signal: AbortSignal.timeout(10000),
-    });
-    if (!response.ok) console.warn(`Billplz bill ${billId} not deleted (HTTP ${response.status})`);
-  } catch (error) {
-    console.warn(`Billplz bill ${billId} not deleted:`, error instanceof Error ? error.message : error);
-  }
-}
 
 /**
  * Admin updates order shipping information.
@@ -807,69 +803,33 @@ router.patch(
 
       const { shippingStatus, courierName, trackingNumber } = req.body;
 
-      const existingOrder = await prisma.order.findUnique({
-        where: { id: orderId },
-      });
-
-      if (!existingOrder) {
-        return res.status(404).json({
-          success: false,
-          message: "Order not found",
-        });
-      }
-
-      if (
-        existingOrder.status === "CANCELLED" &&
-        shippingStatus !== "NOT_SHIPPED"
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: "Cannot ship a cancelled order",
-        });
-      }
-
-      // const now = new Date();
-
-      // const updatedOrder = await prisma.order.update({
-      //   where: { id: orderId },
-      //   data: {
-      //     shippingStatus,
-      //     courierName:
-      //       shippingStatus === "NOT_SHIPPED" ? null : courierName ?? null,
-      //     trackingNumber:
-      //       shippingStatus === "NOT_SHIPPED" ? null : trackingNumber ?? null,
-      //     shippedAt:
-      //       shippingStatus === "SHIPPED"
-      //         ? existingOrder.shippedAt ?? now
-      //         : shippingStatus === "DELIVERED"
-      //           ? existingOrder.shippedAt ?? now
-      //           : null,
-      //     deliveredAt:
-      //       shippingStatus === "DELIVERED"
-      //         ? existingOrder.deliveredAt ?? now
-      //         : null,
-      //   },
-      // });
-
-
       const now = new Date();
+      let shouldNotifyShipped = false;
 
-      const shouldNotifyShipped =
-        existingOrder.shippingStatus !== "SHIPPED" &&
-        shippingStatus === "SHIPPED";
+      const outcome = await prisma.$transaction(async (tx) => {
+        // Lock the order: a customer cancelling at the same moment must wait,
+        // so an order can never end up both cancelled and shipped.
+        await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`;
+        const existingOrder = await tx.order.findUnique({ where: { id: orderId } });
+        if (!existingOrder) return { error: "NOT_FOUND" as const };
 
-      // A delivered order is finished: mark it COMPLETED too (and record it in
-      // the status history), so it can't be left "PENDING" or cancelled after delivery.
-      const completeOnDelivery =
-        shippingStatus === "DELIVERED" &&
-        existingOrder.status !== "COMPLETED" &&
-        existingOrder.status !== "CANCELLED";
+        const leaving = shippingStatus !== "NOT_SHIPPED";
+        if (existingOrder.status === "CANCELLED" && leaving) return { error: "CANCELLED" as const };
+        // Only paid orders are sent out.
+        if (leaving && existingOrder.paymentStatus !== "PAID") return { error: "UNPAID" as const };
+        // A completed order stays delivered.
+        if (existingOrder.status === "COMPLETED" && shippingStatus !== "DELIVERED") return { error: "COMPLETED" as const };
 
-      const updatedOrder = await prisma.$transaction(async (tx) => {
+        shouldNotifyShipped = existingOrder.shippingStatus !== "SHIPPED" && shippingStatus === "SHIPPED";
+
+        // A delivered order is finished: mark it COMPLETED too (and record it in
+        // the status history), so it can't be left "PENDING" or cancelled after delivery.
+        const completeOnDelivery = shippingStatus === "DELIVERED" && existingOrder.status !== "COMPLETED";
+
         if (completeOnDelivery) {
           await tx.orderStatusHistory.create({ data: { orderId, status: "COMPLETED" } });
         }
-        return tx.order.update({
+        const order = await tx.order.update({
         where: { id: orderId },
         data: {
           ...(completeOnDelivery ? { status: "COMPLETED" as const } : {}),
@@ -898,7 +858,20 @@ router.patch(
           },
         },
       });
+        return { order };
       });
+
+      if ("error" in outcome) {
+        const errors = {
+          NOT_FOUND: [404, "Order not found"],
+          CANCELLED: [400, "Cannot ship a cancelled order"],
+          UNPAID: [400, "This order hasn't been paid yet. Confirm the payment before shipping it."],
+          COMPLETED: [400, "This order is already completed (delivered)."],
+        } as const;
+        const [statusCode, message] = errors[outcome.error];
+        return res.status(statusCode).json({ success: false, message });
+      }
+      const updatedOrder = outcome.order;
 
       if (shouldNotifyShipped) {
         const courier = updatedOrder.courierName?.toLowerCase() ?? "";
