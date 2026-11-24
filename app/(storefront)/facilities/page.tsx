@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -461,8 +462,11 @@ export default function FacilitiesPage() {
   return (
     <main className="min-h-screen">
       {/* Hero */}
-      <section className="bg-stadium relative overflow-hidden">
-        <PitchArt className="pointer-events-none absolute -right-24 top-1/2 hidden h-[130%] w-auto -translate-y-1/2 rotate-[-8deg] opacity-25 lg:block" />
+      <section className="relative overflow-hidden bg-ink text-ink-foreground">
+        {/* Floodlit stadium, darkened on the left and bottom so the text stays readable. */}
+        <Image src="/images/arena-stadium.webp" alt="" fill priority sizes="100vw" className="pointer-events-none object-cover object-[center_60%]" />
+        <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-r from-ink/95 via-ink/70 to-ink/20" />
+        <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink/80 via-transparent to-ink/30" />
         <div className="relative mx-auto max-w-6xl px-4 py-12 sm:py-16 lg:px-8">
           <p className="mb-3 flex items-center gap-2 text-sm font-semibold uppercase tracking-[.18em] text-brand">
             <Trophy className="size-5" /> Lakoh Arena
