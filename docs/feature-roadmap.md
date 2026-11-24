@@ -25,7 +25,7 @@ Status: **Done** = already in the site · **Partly** = some of it exists · **To
 | 6a | Home "Find your match" cards less square, more attractive | Done | Rounded cards with a light photo stage, lime corner, category and sold-out tags, hover lift. |
 | 6b | Simplify "Design your kit" section to the essential CTA | Done | Feature boxes turned into a plain list; one "Start customizing" button. |
 | 6c | Customer reviews on Home | Done | "What teams say" section: overall rating + up to 6 chosen reviews. |
-| 7 | Subtle cursor glow in the theme colours | To do | Must respect reduced-motion and touch devices. |
+| 7 | Subtle cursor glow in the theme colours | Done | Must respect reduced-motion and touch devices. |
 | 8 | Reviews: customers rate + comment, admin approves, selected ones on Home | Done | Profile › My Review; Office › Reviews (approve, reject, show on Home, delete). |
 | 9 | Notifications: bell icon, in-site + email on status change, admin alerts; new custom-jersey status flow | Done | Bell in the store and office headers (unread badge, mark read). Customers: order received, payment, every design/production stage, shipped, completed, cancelled, booking confirmed, review published (most also by email). Office: new order, payment, design edited, customer cancel, new review, new booking. Custom orders follow the 10-step flow on the order page. |
 | 10 | Admin order management: full details, status updates, approve design / request revision, download production template | Done | Custom Jersey Production card (review, approve, request revision, stages) and the print-file ZIP. |
