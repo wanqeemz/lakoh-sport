@@ -5,6 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { Loader2 } from "lucide-react";
 
 import { JerseyDesigner, type DesignerInitial, type DesignerMode } from "@/components/jersey/jersey-designer";
+import { getSavedDesign, SavedDesignError, type SavedDesign } from "@/lib/api/jersey-designs";
 import { getMyOrder } from "@/lib/api/orders";
 import { useCartStore } from "@/lib/store/cart-store";
 import type { JerseySizeOption } from "@/lib/custom-jersey";
@@ -15,6 +16,7 @@ import type { Order } from "@/lib/types/order";
  * /jersey-designer                     → design a new jersey
  * /jersey-designer?edit=<cartItemId>   → edit a custom jersey in the cart
  * /jersey-designer?order=<id>&item=<id> → edit a custom jersey in an order
+ * /jersey-designer?design=<id>         → open a saved design (profile › My Designs)
  */
 
 const noopSubscribe = () => () => {};
@@ -45,10 +47,72 @@ export default function JerseyDesignerPage() {
   const cartItemId = params.get("edit");
   const orderId = Number(params.get("order"));
   const itemId = Number(params.get("item"));
+  const savedId = Number(params.get("design"));
 
   if (cartItemId) return <EditCartJersey cartItemId={cartItemId} />;
   if (orderId > 0 && itemId > 0) return <EditOrderJersey orderId={orderId} itemId={itemId} />;
+  if (Number.isSafeInteger(savedId) && savedId > 0) return <OpenSavedDesign id={savedId} />;
   return <JerseyDesigner mode={{ kind: "new" }} />;
+}
+
+type SavedState =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "ready"; design: SavedDesign };
+
+function OpenSavedDesign({ id }: { id: number }) {
+  const [state, setState] = useState<SavedState>({ status: "loading" });
+
+  useEffect(() => {
+    let token: string | null = null;
+    try {
+      token = localStorage.getItem("customerToken");
+    } catch {}
+
+    if (!token) {
+      window.location.assign(`/login?redirect=${encodeURIComponent(`/jersey-designer?design=${id}`)}`);
+      return;
+    }
+
+    const controller = new AbortController();
+    getSavedDesign(token, id, controller.signal)
+      .then((design) => {
+        if (!isTemplateDesign(design.design) || !design.players.length) {
+          setState({ status: "error", message: "This saved design can't be opened in the designer." });
+          return;
+        }
+        setState({ status: "ready", design });
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        if (error instanceof SavedDesignError && error.status === 401) {
+          window.location.assign(`/login?redirect=${encodeURIComponent(`/jersey-designer?design=${id}`)}`);
+          return;
+        }
+        setState({ status: "error", message: error instanceof Error ? error.message : "Unable to load your design." });
+      });
+
+    return () => controller.abort();
+  }, [id]);
+
+  if (state.status === "loading") return <Loading />;
+  if (state.status === "error") {
+    return (
+      <Message title="Unable to open this design">
+        {state.message} <Link href="/profile/designs" className="underline">Back to My Designs</Link>
+      </Message>
+    );
+  }
+
+  const { design } = state;
+  return (
+    <JerseyDesigner
+      key={design.id}
+      mode={{ kind: "new" }}
+      initial={{ design: design.design, players: design.players }}
+      savedDesign={{ id: design.id, name: design.name }}
+    />
+  );
 }
 
 function EditCartJersey({ cartItemId }: { cartItemId: string }) {

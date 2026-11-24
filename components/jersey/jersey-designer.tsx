@@ -9,6 +9,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Bookmark,
   CheckCircle2,
   ClipboardList,
   X,
@@ -36,6 +37,7 @@ import { CustomJersey3D, type CaptureFn, type StudioMode } from "@/components/je
 import { clearDraft, readDraft, writeDraft } from "@/components/jersey/designer-draft";
 import { duplicateNumbers, parsePlayerRows, rowProblems, rowToPlayer, type ImportRow } from "@/components/jersey/player-import";
 import { ColorField } from "@/components/jersey/color-field";
+import { DesignNameDialog } from "@/components/jersey/design-name-dialog";
 import { useDesignAssets } from "@/components/jersey/template/design-images";
 import {
   createDefaultDesign,
@@ -58,6 +60,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { uploadCustomJerseyImage, CustomJerseyUploadError } from "@/lib/api/custom-jersey";
 import { getJerseyFabrics, surchargeLabel, type JerseyFabric } from "@/lib/api/fabrics";
+import { saveDesign, SavedDesignError } from "@/lib/api/jersey-designs";
 import { OrderApiError, updateCustomJerseyDesign } from "@/lib/api/orders";
 import { useCartStore } from "@/lib/store/cart-store";
 import {
@@ -202,6 +205,9 @@ export type DesignerInitial = {
   players: JerseyPlayer[];
 };
 
+/** The saved design (profile › My Designs) open in the designer. */
+export type SavedDesignRef = { id: number; name: string };
+
 // ---------------------------------------------------------------------------
 // Undo / redo history for the design
 // ---------------------------------------------------------------------------
@@ -237,7 +243,15 @@ function historyReducer(state: History, action: HistoryAction): History {
 
 // ---------------------------------------------------------------------------
 
-export function JerseyDesigner({ mode, initial: saved }: { mode: DesignerMode; initial?: DesignerInitial }) {
+export function JerseyDesigner({
+  mode,
+  initial: saved,
+  savedDesign,
+}: {
+  mode: DesignerMode;
+  initial?: DesignerInitial;
+  savedDesign?: SavedDesignRef;
+}) {
   // A new jersey picks up where the customer left off (unsaved draft in this browser).
   const [draft] = useState(() => (mode.kind === "new" && !saved ? readDraft() : null));
   const initial = saved ?? (draft ? { design: draft.design, players: draft.players } : undefined);
@@ -255,7 +269,15 @@ export function JerseyDesigner({ mode, initial: saved }: { mode: DesignerMode; i
       </main>
     );
   }
-  return <DesignerWorkspace template={state.template} mode={mode} initial={initial} restoredDraft={Boolean(draft)} />;
+  return (
+    <DesignerWorkspace
+      template={state.template}
+      mode={mode}
+      initial={initial}
+      restoredDraft={Boolean(draft)}
+      openedSavedDesign={savedDesign}
+    />
+  );
 }
 
 function DesignerWorkspace({
@@ -263,11 +285,13 @@ function DesignerWorkspace({
   mode,
   initial,
   restoredDraft,
+  openedSavedDesign,
 }: {
   template: JerseyTemplate;
   mode: DesignerMode;
   initial?: DesignerInitial;
   restoredDraft: boolean;
+  openedSavedDesign?: SavedDesignRef;
 }) {
   const router = useRouter();
   const token = useSyncExternalStore(subscribeToken, readToken, () => undefined);
@@ -322,6 +346,10 @@ function DesignerWorkspace({
     } catch {}
   }
   const [adding, setAdding] = useState(false);
+  // "Save design" (profile › My Designs): the saved copy this work updates, if any.
+  const [savedAs, setSavedAs] = useState<SavedDesignRef | null>(openedSavedDesign ?? null);
+  const [saveDialogOpen, setSaveDialogOpen] = useState(false);
+  const [savingDesign, setSavingDesign] = useState(false);
   const [showDraftNotice, setShowDraftNotice] = useState(restoredDraft);
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState("");
@@ -400,16 +428,18 @@ function DesignerWorkspace({
   const zoomBy = (step: number) => setCameraZoom((current) => ({ step, nonce: current.nonce + 1 }));
 
   // Keep unsaved work on a new jersey (not on first open, so visitors don't leave drafts).
+  // A saved design opened from My Designs has its own copy, so it leaves the draft alone.
+  const fromSavedDesign = Boolean(openedSavedDesign);
   const opened = useRef({ design, players });
   useEffect(() => {
-    if (mode.kind !== "new") return;
+    if (mode.kind !== "new" || fromSavedDesign) return;
     if (design === opened.current.design && players === opened.current.players) return;
     const timer = window.setTimeout(
       () => writeDraft(design, players.map(({ name, number, size }) => ({ name, number, size }))),
       600
     );
     return () => window.clearTimeout(timer);
-  }, [mode.kind, design, players]);
+  }, [mode.kind, fromSavedDesign, design, players]);
 
   function startOver() {
     clearDraft();
@@ -447,7 +477,11 @@ function DesignerWorkspace({
   }
 
   function handleAuthError(error: unknown) {
-    if ((error instanceof CustomJerseyUploadError || error instanceof OrderApiError) && error.status === 401) clearToken();
+    if (
+      (error instanceof CustomJerseyUploadError || error instanceof OrderApiError || error instanceof SavedDesignError) &&
+      error.status === 401
+    )
+      clearToken();
   }
 
   // --- Layers ---------------------------------------------------------------
@@ -792,9 +826,8 @@ function DesignerWorkspace({
   }
 
   // --- Save -------------------------------------------------------------------
-  async function handleSave() {
-    if (!token) return goToLogin();
-
+  /** Names and numbers the server accepts (checked before any save). */
+  function playersValid() {
     const invalid =
       withNames && players.find((player) => !NAME_PATTERN.test(player.name) || !/^\d{0,2}$/.test(player.number));
     if (invalid) {
@@ -803,8 +836,63 @@ function DesignerWorkspace({
         description: "Names can use letters, spaces, . ' - only. Numbers can have up to 2 digits.",
         type: "error",
       });
+    }
+    return !invalid;
+  }
+
+  const cleanPlayerList = () =>
+    players.map(({ name, number, size }) =>
+      withNames ? { name: name.trim().toUpperCase(), number, size } : { name: "", number: "", size }
+    );
+
+  // --- Save to My Designs (profile) ---------------------------------------------
+  function openSaveDesign() {
+    if (!token) return goToLogin();
+    if (!playersValid()) return;
+    setSaveDialogOpen(true);
+  }
+
+  /** Save the design to the customer's profile: update the open saved design, or keep a new one. */
+  async function handleSaveDesign(name: string, asNew: boolean) {
+    if (!token) return goToLogin();
+    if (!captureRef.current) {
+      toast.add({ title: "The 3D preview is still loading", description: "Please wait a moment.", type: "error" });
       return;
     }
+    const withFabric: JerseyDesign = fabricLocked || !selectedFabric ? design : { ...design, fabric: selectedFabric.code };
+
+    setSavingDesign(true);
+    try {
+      const previewBlob = await captureRef.current();
+      const preview = await uploadCustomJerseyImage(token, previewBlob, "PREVIEW", "jersey-preview.png");
+      const saved = await saveDesign(
+        token,
+        { name, design: designForRequest(withFabric), previewUploadId: preview.id, players: cleanPlayerList() },
+        asNew ? undefined : savedAs?.id
+      );
+      setSavedAs({ id: saved.id, name: saved.name });
+      setSaveDialogOpen(false);
+      toast.add({
+        title: asNew || !savedAs ? "Design saved" : "Design updated",
+        description: `“${saved.name}” is in Profile › My Designs.`,
+        type: "success",
+      });
+    } catch (error) {
+      handleAuthError(error);
+      toast.add({
+        title: "Unable to save the design",
+        description: error instanceof Error ? error.message : "Please try again.",
+        type: "error",
+      });
+    } finally {
+      setSavingDesign(false);
+    }
+  }
+
+  async function handleSave() {
+    if (!token) return goToLogin();
+
+    if (!playersValid()) return;
     if (inCart + players.length > CUSTOM_JERSEY_MAX_PLAYERS) {
       toast.add({ title: `Maximum ${CUSTOM_JERSEY_MAX_PLAYERS} custom jerseys per order`, type: "error" });
       return;
@@ -829,9 +917,7 @@ function DesignerWorkspace({
     try {
       const previewBlob = await captureRef.current();
       const preview = await uploadCustomJerseyImage(token, previewBlob, "PREVIEW", "jersey-preview.png");
-      const cleanPlayers = players.map(({ name, number, size }) =>
-        withNames ? { name: name.trim().toUpperCase(), number, size } : { name: "", number: "", size }
-      );
+      const cleanPlayers = cleanPlayerList();
 
       if (mode.kind === "order") {
         await updateCustomJerseyDesign(token, mode.orderId, mode.itemId, {
@@ -865,7 +951,7 @@ function DesignerWorkspace({
       }
 
       addItem(item);
-      clearDraft();
+      if (!fromSavedDesign) clearDraft();
       toast.add({
         title: "Custom jersey added to cart",
         description: `${players.length} jersey${players.length > 1 ? "s" : ""} · ${money(unitPrice)} each`,
@@ -914,7 +1000,11 @@ function DesignerWorkspace({
             Pick a style, add your artwork and sponsors, set the colours and the names. The live 3D view shows every change.
           </p>
         </div>
-        <nav aria-label="Design steps" className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1">
+        {/* Phones: one swipeable row. Wider screens: the steps wrap so all of them stay visible. */}
+        <nav
+          aria-label="Design steps"
+          className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 xl:max-w-xl xl:shrink-0 xl:justify-end"
+        >
           {DESIGN_STEPS.map((step, index) => (
             <a
               key={step.id}
@@ -947,6 +1037,18 @@ function DesignerWorkspace({
               <Link href={`/orders/${mode.orderId}`} className="underline">Cancel</Link>
             </p>
           )}
+        </div>
+      )}
+
+      {mode.kind === "new" && savedAs && (
+        <div className="flex flex-col gap-2 rounded-xl border border-brand-strong/30 bg-brand/10 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            <span className="font-medium">Working on your saved design “{savedAs.name}”.</span>{" "}
+            <span className="text-muted-foreground">Click Save design to keep your changes.</span>
+          </p>
+          <Link href="/profile/designs" className="shrink-0 underline">
+            My Designs
+          </Link>
         </div>
       )}
 
@@ -989,12 +1091,12 @@ function DesignerWorkspace({
         }}
       />
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_460px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_460px]">
         <div className="min-w-0 space-y-6">
         {/* Jersey style */}
         <section id="style" className="scroll-mt-24 space-y-4 rounded-2xl border bg-card p-5 shadow-sm">
           <StepTitle step={1} title="Jersey style" hint="Your artwork and lettering keep their place when you switch." />
-          <div className="grid gap-4 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <div className="space-y-2">
               <p className="text-xs font-medium text-muted-foreground">Collar</p>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -1249,7 +1351,7 @@ function DesignerWorkspace({
         </div>
 
 
-          <div className="grid gap-6 2xl:grid-cols-2">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-6 2xl:grid-cols-2">
         {/* Colours */}
         <div id="colours" className="scroll-mt-24 space-y-5 rounded-2xl border bg-card p-5 shadow-sm">
           <StepTitle step={4} title="Colours" />
@@ -1865,6 +1967,9 @@ function DesignerWorkspace({
                 saveLabel
               )}
             </Button>
+            <Button type="button" variant="outline" className="w-full" onClick={openSaveDesign} disabled={adding || uploading || savingDesign}>
+              <Bookmark className="size-4" /> {savedAs ? "Save design" : "Save to My Designs"}
+            </Button>
             <p className="text-center text-xs text-muted-foreground">Delivery is calculated at checkout.</p>
             </div>
           </section>
@@ -1881,12 +1986,40 @@ function DesignerWorkspace({
             </p>
             <p className="font-heading text-2xl font-bold leading-none">{money(unitPrice * players.length)}</p>
           </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className="size-11"
+            aria-label="Save design"
+            title="Save design"
+            onClick={openSaveDesign}
+            disabled={adding || uploading || savingDesign}
+          >
+            <Bookmark className="size-5" />
+          </Button>
           <Button type="button" variant="brand" size="lg" className="h-11 px-5" onClick={handleSave} disabled={adding || uploading}>
             {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             {adding ? "Saving..." : saveLabel}
           </Button>
         </div>
       </div>
+
+      <DesignNameDialog
+        open={saveDialogOpen}
+        onOpenChange={setSaveDialogOpen}
+        title={savedAs ? "Save design" : "Save to My Designs"}
+        description={
+          savedAs
+            ? "Update your saved design, or keep these changes as a new design."
+            : "Keep this jersey in your profile to open it again later. It is not added to your cart."
+        }
+        initialName={savedAs?.name ?? "My jersey design"}
+        submitLabel={savedAs ? "Update design" : "Save design"}
+        busy={savingDesign}
+        onSubmit={(name) => handleSaveDesign(name, false)}
+        secondary={savedAs ? { label: "Save as new", onClick: (name) => handleSaveDesign(name, true) } : undefined}
+      />
         </main>
   );
 }

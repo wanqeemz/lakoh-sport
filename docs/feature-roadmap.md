@@ -31,7 +31,7 @@ Status: **Done** = already in the site · **Partly** = some of it exists · **To
 | 10 | Admin order management: full details, status updates, approve design / request revision, download production template | Done | Custom Jersey Production card (review, approve, request revision, stages) and the print-file ZIP. |
 | 11a | Profile picture + username in header | Done | |
 | 11b | Order history | Done | Profile › My Orders. |
-| 11c | Saved designs in profile | To do | |
+| 11c | Saved designs in profile | Done | "Save to My Designs" in the designer (full design, players and a 3D preview; update or save as new); Profile › My Designs: cards with preview, style and jersey count, open in the designer, rename, delete (up to 50 per customer). |
 | 11d | Notifications in profile | Done | Profile › Notifications. |
 
 ## Suggested order
