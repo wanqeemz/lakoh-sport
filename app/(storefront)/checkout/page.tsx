@@ -7,6 +7,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowLeft, CreditCard, History, ImageOff, Landmark, Loader2, Lock, LogIn, MapPin, Pencil, ShieldCheck, ShoppingBag, UserRound } from "lucide-react";
 
+import { CustomerAvatar } from "@/components/account/account-shell";
 import { CheckoutSteps } from "@/components/shop/checkout-steps";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,7 +48,7 @@ const MALAYSIAN_STATES = [
   "W.P. Putrajaya",
 ];
 
-type StoredCustomer = { name: string; email: string; phone: string | null };
+type StoredCustomer = { name: string; email: string; phone: string | null; avatarUrl: string | null };
 
 // Cart and login live in this browser's storage: read them on the client only.
 const subscribeNothing = () => () => {};
@@ -99,7 +100,7 @@ export default function CheckoutPage() {
     const raw = stored.slice(2);
     if (raw) {
       const parsed = JSON.parse(raw);
-      customer = { name: parsed.name ?? "", email: parsed.email ?? "", phone: parsed.phone ?? null };
+      customer = { name: parsed.name ?? "", email: parsed.email ?? "", phone: parsed.phone ?? null, avatarUrl: parsed.avatarUrl ?? null };
     }
   } catch {}
 
@@ -322,9 +323,13 @@ export default function CheckoutPage() {
               >
                 {loggedIn && customer ? (
                   <div className="flex items-center gap-4">
-                    <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-brand font-heading text-lg font-extrabold text-brand-foreground">
-                      {(customer.name || "?").trim().charAt(0).toUpperCase()}
-                    </span>
+                    {/* Profile picture (initials when there is none), same as the header. */}
+                    <CustomerAvatar
+                      name={customer.name}
+                      avatarUrl={customer.avatarUrl}
+                      className="size-12 bg-brand text-brand-foreground"
+                      textClassName="text-lg"
+                    />
                     <div className="min-w-0 text-sm">
                       <p className="truncate font-semibold">{customer.name}</p>
                       <p className="truncate text-muted-foreground">{customer.email}</p>
