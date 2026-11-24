@@ -1,5 +1,6 @@
 
 import { Router } from "express";
+import { afterOrderPaid } from "../services/order-notifications";
 import { Prisma } from "../generated/prisma/client";
 import prisma from "../config/prisma";
 import { authenticate, type AuthRequest } from "../middleware/auth";
@@ -89,6 +90,8 @@ dummyPaymentRouter.post(
           isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
         }
       );
+
+      void afterOrderPaid(payment.orderId);
 
       return res.status(200).json({
         success: true,

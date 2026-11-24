@@ -7,6 +7,7 @@ import { authenticateAdmin } from "../middleware/admin-auth";
 import { authorizeAdmin } from "../middleware/authorizeAdmin";
 import { rateLimit } from "../middleware/rate-limit";
 import { Prisma, ReviewStatus } from "../generated/prisma/client";
+import { notifyAdmins, notifyCustomer } from "../services/notifications";
 
 /**
  * Customer reviews: a star rating (1-5) and a comment, one per customer.
@@ -120,6 +121,15 @@ reviewsRouter.put("/me", authenticate, reviewLimit, async (req: AuthRequest, res
       create: { customerId, ...body.data },
       update: { ...body.data, status: "PENDING", featured: false },
     });
+    void notifyAdmins(
+      {
+        type: "NEW_REVIEW",
+        title: `New review · ${review.rating}★`,
+        body: `"${review.comment.slice(0, 140)}" (waiting for approval)`,
+        link: "/office/reviews",
+      },
+      ["ADMIN", "SALES_ADMIN"]
+    );
     res.json({ success: true, message: "Thanks! Your review will appear once our team has checked it.", data: ownJson(review) });
   } catch (error) {
     console.error(error);
@@ -224,6 +234,17 @@ adminReviewsRouter.patch("/:id", async (req, res) => {
       }
     }
     const review = await prisma.review.update({ where: { id }, data: { status, featured } });
+    if (status !== current.status && status !== "PENDING") {
+      void notifyCustomer(review.customerId, {
+        type: `REVIEW_${status}`,
+        title: status === "APPROVED" ? "Your review is live" : "Your review wasn't published",
+        body:
+          status === "APPROVED"
+            ? "Thanks for your feedback! Your review is now shown on Lakoh Sport."
+            : "Our team couldn't publish your review. You can edit it and send it again.",
+        link: "/profile/review",
+      });
+    }
     res.json({ success: true, data: { id: review.id, status: review.status, featured: review.featured } });
   } catch (error) {
     if (notFound(res, error)) return;

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { afterOrderPaid } from "../services/order-notifications";
 import prisma from "../config/prisma";
 import { authenticate, type AuthRequest } from "../middleware/auth";
 import { BillplzConfigurationError, billplzConfig, verifyBillplzSignature, amountInSen } from "../utils/billplz";
@@ -87,6 +88,7 @@ if (!payment || payment.provider !== "BILLPLZ_SANDBOX") {
         await tx.payment.update({ where: { id: payment.id }, data: { status: "PAID", paidAt: new Date() } });
         await tx.order.updateMany({ where: { id: payment.orderId, paymentStatus: { not: "REFUNDED" } }, data: { paymentStatus: "PAID" } });
       });
+      void afterOrderPaid(payment.orderId);
     }
     // Unsuccessful attempts leave a bill due and retryable; never downgrade PAID.
     return res.json({ success: true });
@@ -234,6 +236,7 @@ billplzRouter.post(
             });
           }
         });
+        void afterOrderPaid(orderId);
       }
 
       // Report what was actually recorded (a retired bill never marks the order paid).

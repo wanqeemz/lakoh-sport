@@ -1,5 +1,6 @@
 
 import { Router } from "express";
+import { afterOrderPaid } from "../services/order-notifications";
 import prisma from "../config/prisma";
 import {
   authenticate,
@@ -263,6 +264,8 @@ router.patch(
           message: response.message,
         });
       }
+
+      void afterOrderPaid(result.payment.orderId);
 
       return res.status(200).json({
         success: true,

@@ -31,7 +31,7 @@ model Product {
   updatedAt   DateTime        @updatedAt
 
   orderItems OrderItem[]
-  variants ProductVariant[]
+  variants   ProductVariant[]
 
   @@index([category])
   @@map("products")
@@ -47,12 +47,13 @@ model Customer {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  orders       Order[]
-  facilityBookings FacilityBooking[]
-  jerseyDesigns JerseyDesign[]
+  orders              Order[]
+  facilityBookings    FacilityBooking[]
+  jerseyDesigns       JerseyDesign[]
   customJerseyUploads CustomJerseyUpload[]
-  passwordResets PasswordReset[]
-  review       Review?
+  passwordResets      PasswordReset[]
+  review              Review?
+  notifications       Notification[]
 
   @@map("customers")
 }
@@ -113,13 +114,13 @@ model OrderItemPlayer {
 }
 
 model Order {
-  id             Int            @id @default(autoincrement())
-  orderNumber    String         @unique
-  customerId     Int
-  status         OrderStatus    @default(PENDING)
-  total          Decimal        @db.Decimal(10, 2)
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  id          Int         @id @default(autoincrement())
+  orderNumber String      @unique
+  customerId  Int
+  status      OrderStatus @default(PENDING)
+  total       Decimal     @db.Decimal(10, 2)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
 
   // Shipping management
   shippingStatus ShippingStatus @default(NOT_SHIPPED)
@@ -131,29 +132,35 @@ model Order {
   customer      Customer             @relation(fields: [customerId], references: [id])
   items         OrderItem[]
   statusHistory OrderStatusHistory[]
+  stageHistory  OrderStageHistory[]
   paymentStatus PaymentStatus        @default(UNPAID)
-  payments      Payment[]
 
+  // Custom jersey production progress. Null for shop-only orders and for custom
+  // orders that aren't paid yet; set to DESIGN_SUBMITTED once paid.
+  productionStage ProductionStage?
+  // Latest message to the customer about the design (e.g. what to revise).
+  productionNote  String?          @db.VarChar(1000)
+  payments        Payment[]
 
   // Delivery charge included in total (zone + weight at the time of ordering).
-  shippingFee       Decimal @default(0) @db.Decimal(10, 2)
-  shippingZone      String?
-  shippingWeight    Int?
-  shippingName      String?
-  shippingPhone     String?
-  shippingAddress   String? @db.Text
-  shippingPostcode  String?
-  shippingCity      String?
-  shippingState     String?
+  shippingFee      Decimal @default(0) @db.Decimal(10, 2)
+  shippingZone     String?
+  shippingWeight   Int?
+  shippingName     String?
+  shippingPhone    String?
+  shippingAddress  String? @db.Text
+  shippingPostcode String?
+  shippingCity     String?
+  shippingState    String?
   // Customer note for the order (delivery instructions, needed-by date, ...).
-  orderNotes        String? @db.Text
+  orderNotes       String? @db.Text
 
   // Promo code used (code kept as typed, in case the promo is deleted later) and the
   // discount taken off the items. total = items - discount + shippingFee.
-  promoCodeId       Int?
-  promoCode         String? @db.VarChar(40)
-  discount          Decimal @default(0) @db.Decimal(10, 2)
-  promo             PromoCode? @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
+  promoCodeId Int?
+  promoCode   String?    @db.VarChar(40)
+  discount    Decimal    @default(0) @db.Decimal(10, 2)
+  promo       PromoCode? @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
 
   @@index([customerId])
   @@index([promoCodeId])
@@ -162,17 +169,17 @@ model Order {
 }
 
 model OrderItem {
-  id           Int      @id @default(autoincrement())
-  orderId      Int
+  id      Int @id @default(autoincrement())
+  orderId Int
 
   // Normal product (optional for custom jerseys)
-  productId    Int?
+  productId Int?
 
   // Custom jersey template
   jerseyTemplateId Int?
 
-  quantity     Int
-  size         String
+  quantity Int
+  size     String
 
   // Jersey customization
   jerseyColor  String?
@@ -180,8 +187,8 @@ model OrderItem {
   playerNumber String?
 
   // Purchase-time snapshot
-  itemName     String?
-  textureUrl   String?
+  itemName   String?
+  textureUrl String?
 
   // Customer-designed jersey: colour + image placements (JSON snapshot),
   // the captured 3D preview, and the list of players.
@@ -196,9 +203,9 @@ model OrderItem {
   fabricSurcharge Decimal?          @db.Decimal(10, 2)
 
   // Unit price at purchase
-  price        Decimal  @db.Decimal(10, 2)
+  price Decimal @db.Decimal(10, 2)
 
-  createdAt    DateTime @default(now())
+  createdAt DateTime @default(now())
 
   order          Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product        Product?        @relation(fields: [productId], references: [id])
@@ -216,6 +223,19 @@ enum OrderStatus {
   PROCESSING
   COMPLETED
   CANCELLED
+}
+
+// Custom jersey flow after payment. Order Received, Payment Confirmed and
+// Completed come from createdAt, paymentStatus and status.
+enum ProductionStage {
+  DESIGN_SUBMITTED
+  DESIGN_UNDER_REVIEW
+  REVISION_REQUESTED
+  DESIGN_APPROVED
+  SENT_TO_PRODUCTION
+  IN_PRODUCTION
+  PRODUCTION_COMPLETED
+  READY
 }
 
 enum PaymentStatus {
@@ -247,6 +267,7 @@ model Admin {
   updatedAt    DateTime  @updatedAt
 
   jerseyTemplates JerseyTemplate[]
+  notifications   Notification[]
 
   @@index([role])
   @@map("admins")
@@ -279,18 +300,52 @@ model OrderStatusHistory {
   @@map("order_status_history")
 }
 
+model OrderStageHistory {
+  id        Int             @id @default(autoincrement())
+  orderId   Int
+  stage     ProductionStage
+  note      String?         @db.VarChar(1000)
+  createdAt DateTime        @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@map("order_stage_history")
+}
+
+// In-site notification for one customer or one office user. dedupeKey stops the
+// same event (e.g. a payment callback arriving twice) from notifying twice.
+model Notification {
+  id         Int       @id @default(autoincrement())
+  customerId Int?
+  adminId    Int?
+  type       String    @db.VarChar(40)
+  title      String    @db.VarChar(150)
+  body       String    @db.VarChar(500)
+  link       String?   @db.VarChar(255)
+  dedupeKey  String?   @unique @db.VarChar(120)
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  admin    Admin?    @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, createdAt])
+  @@index([adminId, createdAt])
+  @@map("notifications")
+}
 
 model Payment {
-  id              Int           @id @default(autoincrement())
-  orderId         Int
-  provider        String        @default("MANUAL_BANK_TRANSFER")
-  billplzBillId   String?       @unique
-  amount          Decimal       @db.Decimal(10, 2)
-  status          PaymentStatus @default(UNPAID)
-  paymentUrl      String?       @db.Text
-  paidAt          DateTime?
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  id            Int           @id @default(autoincrement())
+  orderId       Int
+  provider      String        @default("MANUAL_BANK_TRANSFER")
+  billplzBillId String?       @unique
+  amount        Decimal       @db.Decimal(10, 2)
+  status        PaymentStatus @default(UNPAID)
+  paymentUrl    String?       @db.Text
+  paidAt        DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
@@ -316,92 +371,91 @@ model JerseyDesign {
   @@map("jersey_designs")
 }
 
-
 model JerseyTemplate {
-  id          Int      @id @default(autoincrement())
+  id          Int     @id @default(autoincrement())
   name        String
-  description String?  @db.Text
-  price       Decimal  @db.Decimal(10, 2)
+  description String? @db.Text
+  price       Decimal @db.Decimal(10, 2)
 
   // Uploaded template assets
-  thumbnail   String?
-  modelUrl    String?
+  thumbnail String?
+  modelUrl  String?
 
   // Publication status
-  isPublished Boolean  @default(false)
+  isPublished Boolean @default(false)
 
   // Sales Admin who created the template
   createdById Int
-  createdBy   Admin     @relation(fields: [createdById], references: [id])
+  createdBy   Admin @relation(fields: [createdById], references: [id])
 
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  jerseyColor   String @default("#173B72")
-  patternColor  String @default("#FFFFFF")
-  jerseyPattern String @default("plain")
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  jerseyColor   String      @default("#173B72")
+  patternColor  String      @default("#FFFFFF")
+  jerseyPattern String      @default("plain")
   frontImageUrl String?
   backImageUrl  String?
-  textureUrl String?
-  orderItems OrderItem[]
+  textureUrl    String?
+  orderItems    OrderItem[]
 
   @@index([createdById])
   @@index([isPublished])
   @@map("jersey_templates")
 }
 
-
-
-
 model Facility {
-  id Int @id @default(autoincrement())
-  name String @db.VarChar(150)
-  description String @db.Text
-  location String @db.VarChar(250)
-  hourlyRate Decimal @db.Decimal(10,2)
-  opensAt Int @default(8)
-  closesAt Int @default(24)
-  isActive Boolean @default(false)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  bookings FacilityBooking[]
-  slots FacilityBookingSlot[]
-  closures Closure[]
+  id          Int                   @id @default(autoincrement())
+  name        String                @db.VarChar(150)
+  description String                @db.Text
+  location    String                @db.VarChar(250)
+  hourlyRate  Decimal               @db.Decimal(10, 2)
+  opensAt     Int                   @default(8)
+  closesAt    Int                   @default(24)
+  isActive    Boolean               @default(false)
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+  bookings    FacilityBooking[]
+  slots       FacilityBookingSlot[]
+  closures    Closure[]
+
   @@map("facilities")
 }
 
 model FacilityBooking {
-  id Int @id @default(autoincrement())
-  reference String @unique @db.VarChar(50)
-  customerId Int
-  facilityId Int
-  facilityName String @db.VarChar(150)
-  location String @db.VarChar(250)
-  startsAt DateTime
-  endsAt DateTime
-  total Decimal @db.Decimal(10,2)
-  status FacilityBookingStatus @default(PENDING)
-  expiresAt DateTime
-  billplzBillId String? @unique
-  paymentUrl String? @db.Text
-  paymentStatus PaymentStatus @default(UNPAID)
-  notes String? @db.VarChar(500)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  customer Customer @relation(fields: [customerId], references: [id])
-  facility Facility @relation(fields: [facilityId], references: [id])
-  slots FacilityBookingSlot[]
+  id            Int                   @id @default(autoincrement())
+  reference     String                @unique @db.VarChar(50)
+  customerId    Int
+  facilityId    Int
+  facilityName  String                @db.VarChar(150)
+  location      String                @db.VarChar(250)
+  startsAt      DateTime
+  endsAt        DateTime
+  total         Decimal               @db.Decimal(10, 2)
+  status        FacilityBookingStatus @default(PENDING)
+  expiresAt     DateTime
+  billplzBillId String?               @unique
+  paymentUrl    String?               @db.Text
+  paymentStatus PaymentStatus         @default(UNPAID)
+  notes         String?               @db.VarChar(500)
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+  customer      Customer              @relation(fields: [customerId], references: [id])
+  facility      Facility              @relation(fields: [facilityId], references: [id])
+  slots         FacilityBookingSlot[]
+
   @@index([customerId, createdAt])
   @@index([facilityId, startsAt])
   @@map("facility_bookings")
 }
 
 model FacilityBookingSlot {
-  id Int @id @default(autoincrement())
+  id         Int             @id @default(autoincrement())
   facilityId Int
-  bookingId Int
-  startsAt DateTime
-  facility Facility @relation(fields: [facilityId], references: [id])
-  booking FacilityBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  bookingId  Int
+  startsAt   DateTime
+  facility   Facility        @relation(fields: [facilityId], references: [id])
+  booking    FacilityBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
   @@unique([facilityId, startsAt])
   @@index([bookingId])
   @@map("facility_booking_slots")
@@ -434,23 +488,23 @@ model JerseyFabric {
 
 // Courier rates by zone and weight (one row, id 1). Edited in Office > Settings.
 model ShippingSettings {
-  id               Int      @id @default(1)
+  id                Int      @id @default(1)
   // Peninsular Malaysia
-  westFirstKg      Decimal  @default(8.00) @db.Decimal(10, 2)
-  westExtraKg      Decimal  @default(3.00) @db.Decimal(10, 2)
+  westFirstKg       Decimal  @default(8.00) @db.Decimal(10, 2)
+  westExtraKg       Decimal  @default(3.00) @db.Decimal(10, 2)
   // Sabah, Sarawak, Labuan
-  eastFirstKg      Decimal  @default(15.00) @db.Decimal(10, 2)
-  eastExtraKg      Decimal  @default(8.00) @db.Decimal(10, 2)
+  eastFirstKg       Decimal  @default(15.00) @db.Decimal(10, 2)
+  eastExtraKg       Decimal  @default(8.00) @db.Decimal(10, 2)
   // Free delivery when the items total reaches this (null = never).
-  freeShippingMin  Decimal? @db.Decimal(10, 2)
+  freeShippingMin   Decimal? @db.Decimal(10, 2)
   // Weights in grams, used to work out the parcel weight.
-  packagingGrams   Int      @default(100)
-  jerseyGrams      Int      @default(250)
-  pantsGrams       Int      @default(300)
-  socksGrams       Int      @default(100)
-  accessoryGrams   Int      @default(150)
-  customJerseyGrams Int     @default(250)
-  updatedAt        DateTime @updatedAt
+  packagingGrams    Int      @default(100)
+  jerseyGrams       Int      @default(250)
+  pantsGrams        Int      @default(300)
+  socksGrams        Int      @default(100)
+  accessoryGrams    Int      @default(150)
+  customJerseyGrams Int      @default(250)
+  updatedAt         DateTime @updatedAt
 
   @@map("shipping_settings")
 }

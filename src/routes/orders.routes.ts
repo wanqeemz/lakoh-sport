@@ -35,6 +35,14 @@ import { categoryGrams, getShippingSettings, parcelGrams, shippingQuote } from "
 import { resolveFabric, withSurcharge } from "../utils/fabrics";
 import { sendEmail } from "../services/email.service";
 import { PromoError, reapplyPromo, redeemPromo } from "../utils/promo";
+import {
+  notifyCustomerCancelled,
+  notifyDesignEdited,
+  notifyOrderPlaced,
+  notifyShipped,
+  notifyStatusChanged,
+  PRODUCTION_LOCKED,
+} from "../services/order-notifications";
 
 const router = Router();
 
@@ -256,6 +264,8 @@ router.post(
         });
       }, { timeout: 15000 });
 
+      void notifyOrderPlaced(order.id);
+
       return res.status(201).json({
         success: true,
         message: "Order created successfully",
@@ -440,6 +450,7 @@ router.get(
               createdAt: "asc",
             },
           },
+          stageHistory: { orderBy: { createdAt: "asc" } },
         },
       });
 
@@ -510,6 +521,7 @@ router.patch(
       }
 
       cancelBillplzBills(result.cancelledBills);
+      void notifyStatusChanged(orderId, status);
 
       return res.status(200).json({
         success: true,
@@ -587,6 +599,7 @@ router.patch(
 
       // The order's open payment links can no longer be paid.
       cancelBillplzBills(result.cancelledBills);
+      void notifyCustomerCancelled(orderId);
 
       return res.status(200).json({
         success: true,
@@ -649,7 +662,8 @@ router.patch(
 
         const editable =
           (order.status === "PENDING" || order.status === "CONFIRMED") &&
-          order.paymentStatus !== "REFUNDED";
+          order.paymentStatus !== "REFUNDED" &&
+          !(order.productionStage && PRODUCTION_LOCKED.includes(order.productionStage));
         if (!editable) throw new Error("LOCKED");
 
         const paid = order.paymentStatus === "PAID";
@@ -691,6 +705,13 @@ router.patch(
             designUpdatedAt: new Date(),
           },
         });
+
+        // A design already in review (or sent back for changes) goes back to
+        // "Design submitted" so the office checks the new version.
+        if (order.productionStage && order.productionStage !== "DESIGN_SUBMITTED") {
+          await tx.order.update({ where: { id: orderId }, data: { productionStage: "DESIGN_SUBMITTED", productionNote: null } });
+          await tx.orderStageHistory.create({ data: { orderId, stage: "DESIGN_SUBMITTED", note: "Customer updated the design" } });
+        }
 
         let cancelledBills: string[] = [];
 
@@ -764,14 +785,16 @@ router.patch(
           include: {
             items: { include: { product: true, players: { orderBy: { id: "asc" } } } },
             statusHistory: { orderBy: { createdAt: "asc" } },
+            stageHistory: { orderBy: { createdAt: "asc" } },
           },
         });
 
-        return { order: updated, cancelledBills };
+        return { order: updated, cancelledBills, designVersion: item.designVersion + 1 };
       }, { timeout: 15000 });
 
       // Best effort: also delete the old bills at Billplz so they cannot be paid.
       cancelBillplzBills(result.cancelledBills);
+      void notifyDesignEdited(orderId, result.designVersion);
 
       return res.json({ success: true, message: "Jersey design updated", data: result.order });
     } catch (error) {
@@ -872,7 +895,7 @@ router.patch(
           },
         },
       });
-        return { order };
+        return { order, completed: completeOnDelivery };
       });
 
       if ("error" in outcome) {
@@ -886,6 +909,8 @@ router.patch(
         return res.status(statusCode).json({ success: false, message });
       }
       const updatedOrder = outcome.order;
+      if (shouldNotifyShipped) void notifyShipped(orderId, updatedOrder.courierName, updatedOrder.trackingNumber);
+      if (outcome.completed) void notifyStatusChanged(orderId, "COMPLETED");
 
       if (shouldNotifyShipped) {
         const courier = updatedOrder.courierName?.toLowerCase() ?? "";

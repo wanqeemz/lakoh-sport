@@ -3,6 +3,39 @@ import prisma from "../config/prisma";
 import { authenticate, type AuthRequest } from "../middleware/auth";
 import { billplzConfig, verifyBillplzSignature, amountInSen, cancelBillplzBills } from "../utils/billplz";
 import { idSchema } from "../utils/booking";
+import { notifyAdmins, notifyCustomer } from "../services/notifications";
+
+const bookingTime = (date: Date) =>
+  new Intl.DateTimeFormat("en-MY", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kuala_Lumpur" }).format(date);
+
+/** Bell (and email) once a booking is paid and confirmed. Never throws. */
+async function notifyBookingConfirmed(bookingId: number) {
+  try {
+    const booking = await prisma.facilityBooking.findUnique({ where: { id: bookingId }, include: { customer: { select: { name: true } } } });
+    if (!booking || booking.status !== "CONFIRMED" || booking.paymentStatus !== "PAID") return;
+    const when = bookingTime(booking.startsAt);
+    await notifyCustomer(
+      booking.customerId,
+      {
+        type: "BOOKING_CONFIRMED",
+        title: `Booking confirmed · ${booking.facilityName}`,
+        body: `Your booking ${booking.reference} for ${when} is confirmed. See you at ${booking.location}!`,
+        link: "/profile/bookings",
+        dedupeKey: `booking:${booking.id}:paid`,
+      },
+      { email: true }
+    );
+    await notifyAdmins({
+      type: "BOOKING_PAID",
+      title: `New booking · ${booking.facilityName}`,
+      body: `${booking.customer.name} paid RM ${booking.total.toFixed(2)} for ${when} (${booking.reference}).`,
+      link: "/office/facility-bookings",
+      dedupeKey: `booking:${booking.id}:paid`,
+    });
+  } catch (error) {
+    console.error(`Booking notification for ${bookingId} failed:`, error);
+  }
+}
 export const facilityPaymentsRouter = Router();
 
 async function recordVerifiedBookingPayment(booking: { id: number; facilityId: number }) {
@@ -31,6 +64,7 @@ async function recordVerifiedBookingPayment(booking: { id: number; facilityId: n
         if (!valid) await tx.facilityBookingSlot.deleteMany({ where: { bookingId: current.id } });
         await tx.facilityBooking.update({ where: { id: current.id }, data: { paymentStatus: "PAID", status: valid ? "CONFIRMED" : current.status === "CANCELLED" ? "CANCELLED" : "EXPIRED" } });
       });
+      void notifyBookingConfirmed(booking.id);
 }
 
 /**

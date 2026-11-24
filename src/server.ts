@@ -26,6 +26,7 @@ import { expireUnpaidBookings, facilityPaymentsRouter } from "./routes/facility-
 import { adminFabricsRouter, fabricsRouter } from "./routes/fabrics.routes";
 import { adminReviewsRouter, reviewsRouter } from "./routes/reviews.routes";
 import { adminPromoRouter, promoRouter } from "./routes/promo.routes";
+import { adminNotificationsRouter, notificationsRouter } from "./routes/notifications.routes";
 
 const app = express();
 
@@ -58,6 +59,8 @@ app.use("/api/admin/reviews", adminReviewsRouter);
 app.use("/api/reviews", reviewsRouter);
 app.use("/api/admin/promo-codes", adminPromoRouter);
 app.use("/api/promo-codes", promoRouter);
+app.use("/api/admin/notifications", adminNotificationsRouter);
+app.use("/api/notifications", notificationsRouter);
 app.use("/api/shipping", shippingRouter);
 app.use("/api/admin/dashboard", adminDashboardRouter);
 app.use(/^\/api\/admin(?=\/(?:facilities|facility-bookings)(?:\/|$))/, adminFacilitiesRouter);
