@@ -171,25 +171,34 @@ export function ProductForm({ product, onSuccess }: ProductFormProps) {
       <div>
         <p className="text-sm font-medium">Sizes & Stock</p>
         <p className="text-xs text-muted-foreground">Tick the sizes this product comes in. Free size = one size fits all (socks, accessories).</p>
-        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+        <div className="mt-2 grid grid-cols-2 gap-2">
           {PRODUCT_SIZES.map((size, index) => {
             const offered = variants?.[index]?.offered;
             return (
-              <div key={size} className={cn("flex items-center gap-3 rounded-md border px-3 py-2", !offered && "bg-muted/40")}>
-                <label className="flex w-28 shrink-0 cursor-pointer items-center gap-2 text-sm font-medium">
-                  <input type="checkbox" className="size-4" {...register(`variants.${index}.offered`)} />
-                  {sizeLabel(size)}
+              <div
+                key={size}
+                className={cn(
+                  "min-w-0 space-y-2 rounded-lg border p-2.5 transition-colors",
+                  offered ? "border-brand-strong/50 bg-brand/[.06]" : "bg-muted/40"
+                )}
+              >
+                <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+                  <input type="checkbox" className="size-4 shrink-0" {...register(`variants.${index}.offered`)} />
+                  <span className="truncate">{sizeLabel(size)}</span>
                 </label>
-                <input
-                  type="number"
-                  min="0"
-                  aria-label={`Stock for ${sizeLabel(size)}`}
-                  readOnly={!offered}
-                  tabIndex={offered ? undefined : -1}
-                  {...register(`variants.${index}.stock`, { valueAsNumber: true })}
-                  className="w-full min-w-0 rounded-md border bg-background px-3 py-1.5 text-sm read-only:opacity-40"
-                  placeholder="Stock"
-                />
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-muted-foreground">Stock</span>
+                  <input
+                    type="number"
+                    min="0"
+                    aria-label={`Stock for ${sizeLabel(size)}`}
+                    readOnly={!offered}
+                    tabIndex={offered ? undefined : -1}
+                    {...register(`variants.${index}.stock`, { valueAsNumber: true })}
+                    className="h-8 w-full min-w-0 rounded-md border bg-background px-2 text-sm read-only:opacity-40"
+                    placeholder="0"
+                  />
+                </div>
                 {errors.variants?.[index]?.stock && <p className="text-xs text-red-500">{errors.variants[index]?.stock?.message}</p>}
               </div>
             );
