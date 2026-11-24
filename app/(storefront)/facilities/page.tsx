@@ -25,15 +25,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { facilityMoney, facilityRequest, facilityTime, malaysiaDate, type Facility, type FacilityBooking } from "@/lib/api/facilities";
+import { BOOKING_DAYS_AHEAD, facilityMoney, facilityRequest, facilityTime, malaysiaDate, type Facility, type FacilityBooking } from "@/lib/api/facilities";
 import { directionsUrl, mapEmbedUrl } from "@/lib/maps";
 import { cn } from "@/lib/utils";
 
 type Slot = { hour: number; available: boolean };
 
 const DATE_STRIP_DAYS = 14;
-// How far ahead a pitch can be booked (the server allows the same: BOOKING_DAYS_AHEAD).
-const BOOKING_DAYS_AHEAD = 30;
 // Last day offered in the date picker: today + 29 more days = 30 days.
 const MAX_DAYS_AHEAD = BOOKING_DAYS_AHEAD - 1;
 

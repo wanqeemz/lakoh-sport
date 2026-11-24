@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -8,16 +8,21 @@ import {
   ArrowUpRight,
   Box,
   CalendarDays,
+  Check,
   ChevronRight,
+  Clock,
+  FileSpreadsheet,
   Layers3,
   MapPin,
   Package,
   Shirt,
   SlidersHorizontal,
   Sparkles,
+  Trophy,
   Users,
 } from "lucide-react";
 import { getProducts, type Product } from "@/lib/api/products";
+import { BOOKING_DAYS_AHEAD, MAX_BOOKING_HOURS } from "@/lib/api/facilities";
 import { API_URL } from "@/lib/config";
 
 const brandLink =
@@ -27,26 +32,62 @@ const ghostLink =
 const imageUrl = (path: string) => (/^https?:\/\//.test(path) ? path : `${API_URL?.replace(/\/$/, "")}/${path.replace(/^\//, "")}`);
 const money = (price: string) => new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(Number(price));
 
-/** Placeholder kit in the brand colours (shown when there's no product photo). */
-function JerseyArtwork() {
+type Kit = { body: [string, string]; trim: string; ink: string; number: string };
+const BRAND_KIT: Kit = { body: ["#24375f", "#0b1220"], trim: "#c6f432", ink: "#f1f5f9", number: "10" };
+
+/** Flat jersey drawing in any colours (placeholder when there's no product photo, and the promo fan). */
+function JerseyArtwork({ kit = BRAND_KIT, shadow = true }: { kit?: Kit; shadow?: boolean }) {
+  const gradient = `kit-${useId().replace(/:/g, "")}`;
   return (
     <svg viewBox="0 0 400 440" fill="none" className="h-full w-full drop-shadow-2xl" aria-hidden="true">
       <defs>
-        <linearGradient id="kit" x1="100" y1="60" x2="320" y2="380" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#24375f" />
-          <stop offset="1" stopColor="#0b1220" />
+        <linearGradient id={gradient} x1="100" y1="60" x2="320" y2="380" gradientUnits="userSpaceOnUse">
+          <stop stopColor={kit.body[0]} />
+          <stop offset="1" stopColor={kit.body[1]} />
         </linearGradient>
       </defs>
-      <ellipse cx="200" cy="404" rx="120" ry="12" fill="#000" opacity=".35" />
-      <path d="M145 52 96 74 32 155 101 198 127 167 117 381Q200 395 283 381L273 167 299 198 368 155 304 74 255 52Q200 95 145 52Z" fill="url(#kit)" stroke="#3b4f7a" />
-      <path d="M145 52Q200 102 255 52L241 84Q200 118 159 84Z" fill="#c6f432" />
-      <path d="M32 155l69 43 7-20-62-37zM368 155l-69 43-7-20 62-37z" fill="#c6f432" />
-      <path d="M150 120 250 330" stroke="#c6f432" strokeWidth="30" opacity=".14" />
-      <text x="200" y="159" textAnchor="middle" fill="#c6f432" fontSize="11" fontFamily="sans-serif" letterSpacing="5">LAKOH</text>
-      <text x="200" y="277" textAnchor="middle" fill="#f1f5f9" fontSize="108" fontFamily="sans-serif" fontWeight="800" letterSpacing="-8">10</text>
+      {shadow && <ellipse cx="200" cy="404" rx="120" ry="12" fill="#000" opacity=".35" />}
+      <path d="M145 52 96 74 32 155 101 198 127 167 117 381Q200 395 283 381L273 167 299 198 368 155 304 74 255 52Q200 95 145 52Z" fill={`url(#${gradient})`} stroke="#000" strokeOpacity=".2" />
+      <path d="M145 52Q200 102 255 52L241 84Q200 118 159 84Z" fill={kit.trim} />
+      <path d="M32 155l69 43 7-20-62-37zM368 155l-69 43-7-20 62-37z" fill={kit.trim} />
+      <path d="M150 120 250 330" stroke={kit.trim} strokeWidth="30" opacity=".14" />
+      <text x="200" y="159" textAnchor="middle" fill={kit.trim} fontSize="11" fontFamily="sans-serif" letterSpacing="5">LAKOH</text>
+      <text x="200" y="277" textAnchor="middle" fill={kit.ink} fontSize="108" fontFamily="sans-serif" fontWeight="800" letterSpacing="-8">{kit.number}</text>
     </svg>
   );
 }
+
+// Three kits fanned out in the "Designed by you" promo; they spread a little on hover.
+const FAN: { kit: Kit; className: string }[] = [
+  {
+    kit: { body: ["#dc2626", "#7f1d1d"], trim: "#ffffff", ink: "#ffffff", number: "7" },
+    className: "[transform:translateX(-103%)_rotate(-12deg)_scale(.84)] group-hover:[transform:translateX(-116%)_rotate(-16deg)_scale(.86)]",
+  },
+  {
+    kit: { body: ["#f8fafc", "#cbd5e1"], trim: "#1d4ed8", ink: "#1e3a8a", number: "9" },
+    className: "[transform:translateX(3%)_rotate(12deg)_scale(.84)] group-hover:[transform:translateX(16%)_rotate(16deg)_scale(.86)]",
+  },
+  {
+    kit: BRAND_KIT,
+    className: "z-10 [transform:translateX(-50%)] group-hover:[transform:translateX(-50%)_translateY(-14px)]",
+  },
+];
+const SWATCHES = ["#c6f432", "#dc2626", "#1d4ed8", "#f8fafc", "#f59e0b", "#0b1220"];
+
+const DESIGN_PERKS = [
+  { icon: Box, label: "Live 3D preview" },
+  { icon: Users, label: "Names & numbers" },
+  { icon: Layers3, label: "Choice of fabrics" },
+  { icon: FileSpreadsheet, label: "Import players from Excel" },
+];
+
+// Illustration only: what picking a time on the Facilities page looks like.
+const SAMPLE_SLOTS = [
+  { label: "6 PM", state: "free" },
+  { label: "7 PM", state: "picked" },
+  { label: "8 PM", state: "picked" },
+  { label: "9 PM", state: "taken" },
+] as const;
 
 const WAYS = [
   { icon: Shirt, title: "Find your next kit", text: "Explore the jersey collection", href: "/products" },
@@ -265,45 +306,141 @@ export default function HomePage() {
       </section>
 
       {/* Promos */}
-      <section className="mx-auto grid w-full max-w-7xl gap-5 px-6 pb-16 sm:pb-24 lg:grid-cols-[1.15fr_1fr] lg:px-8">
-        <div className="bg-stadium relative isolate overflow-hidden rounded-2xl p-7 sm:p-10">
-          <div className="relative z-10 max-w-[280px]">
-            <p className="text-[11px] font-semibold uppercase tracking-[.22em] text-brand">Designed by you</p>
+      <section className="mx-auto grid w-full max-w-7xl gap-5 px-4 pb-16 sm:px-6 sm:pb-24 lg:grid-cols-[1.15fr_1fr] lg:px-8">
+        {/* Custom jerseys */}
+        <div className="group relative isolate flex min-h-[560px] flex-col overflow-hidden rounded-3xl bg-ink p-7 text-ink-foreground ring-1 ring-white/10 sm:p-10">
+          <Image
+            src="/images/custom-kit-bg.webp"
+            alt=""
+            fill
+            // Served as-is: the file is already tuned (2560px, sharpened) and is drawn wider than the card.
+            unoptimized
+            className="-z-20 object-cover object-right transition-transform duration-700 ease-out group-hover:scale-105 motion-reduce:transition-none"
+          />
+          {/* Darken behind the text so it stays readable over the artwork. */}
+          <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-ink/80 via-ink/25 to-transparent" />
+          <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-1/3 bg-gradient-to-t from-ink/60 to-transparent" />
+
+          <div className="relative z-20 sm:max-w-[260px]">
+            <p className="inline-flex items-center gap-2 rounded-full border border-brand/40 bg-brand/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[.2em] text-brand">
+              <Sparkles className="size-3.5" /> Designed by you
+            </p>
             <h2 className="text-display mt-5 text-5xl font-extrabold sm:text-6xl">
               One team.
               <br />
               <span className="text-brand">Your design.</span>
             </h2>
-            <p className="mt-5 max-w-[240px] text-sm leading-6 text-ink-muted">
-              Your colours. Your name. Your number. Build a jersey that belongs to your team.
+            <p className="mt-5 text-sm leading-6 text-ink-muted">
+              Pick a style, your colours and fabric, then add every player&apos;s name and number. See it all live in 3D before you order.
             </p>
-            <Link href="/jersey-designer" className={`${brandLink} mt-7 min-h-11 text-xs`}>
+          </div>
+
+          {/* Fanned kits + palette (decorative) */}
+          <div
+            aria-hidden
+            className="pointer-events-none relative mx-auto mt-8 h-52 w-full max-w-[320px] sm:absolute sm:right-6 sm:top-28 sm:mt-0 sm:h-64 sm:w-[300px] lg:right-8"
+          >
+            {FAN.map(({ kit, className }) => (
+              <div
+                key={kit.number}
+                className={`absolute bottom-0 left-1/2 h-full w-1/2 origin-bottom transition-transform duration-500 ease-out motion-reduce:transition-none ${className}`}
+              >
+                <JerseyArtwork kit={kit} shadow={false} />
+              </div>
+            ))}
+            <div className="absolute -bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-white/15 bg-ink/70 p-1.5 shadow-xl backdrop-blur">
+              {SWATCHES.map((color, index) => (
+                <span
+                  key={color}
+                  className={`size-5 rounded-full ring-1 ring-white/20 ${index === 0 ? "ring-2 ring-white ring-offset-2 ring-offset-ink" : ""}`}
+                  style={{ background: color }}
+                />
+              ))}
+            </div>
+          </div>
+
+          <div className="relative z-20 mt-auto pt-8">
+            <ul className="grid grid-cols-2 gap-2 sm:max-w-md">
+              {DESIGN_PERKS.map((perk) => (
+                <li key={perk.label} className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium backdrop-blur">
+                  <perk.icon className="size-4 shrink-0 text-brand" />
+                  {perk.label}
+                </li>
+              ))}
+            </ul>
+            <Link href="/jersey-designer" className={`${brandLink} mt-6 min-h-11 text-xs`}>
               Start customizing <ArrowUpRight className="size-4" />
             </Link>
           </div>
-          <div className="pointer-events-none absolute -right-16 bottom-0 h-[320px] w-[290px] rotate-12 opacity-40 sm:-right-6 sm:h-[380px] sm:w-[330px] sm:opacity-90">
-            <JerseyArtwork />
-          </div>
         </div>
-        <div className="relative overflow-hidden rounded-2xl bg-brand p-7 text-brand-foreground sm:p-10">
-          {/* Pitch markings */}
-          <div aria-hidden className="absolute -right-20 -top-12 h-80 w-64 rotate-[-20deg] border-2 border-ink/15">
-            <div className="absolute inset-4 border-2 border-ink/15" />
-            <div className="absolute inset-x-4 top-1/2 border-t-2 border-ink/15" />
-            <div className="absolute left-1/2 top-1/2 size-20 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ink/15" />
+
+        {/* Pitch booking */}
+        <div className="group relative isolate flex min-h-[560px] flex-col overflow-hidden rounded-3xl bg-ink p-7 text-ink-foreground ring-1 ring-white/10 sm:p-10">
+          <Image
+            src="/images/arena-night.webp"
+            alt=""
+            fill
+            // object-cover draws it about 1.8x wider than tall, so ask for a wide enough copy.
+            sizes="(max-width: 640px) 1400px, 1200px"
+            className="-z-20 object-cover object-[60%_center] transition-transform duration-700 ease-out group-hover:scale-105 motion-reduce:transition-none"
+          />
+          <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-b from-ink/90 via-ink/60 to-ink" />
+          <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-1/2 bg-gradient-to-t from-brand/10 to-transparent" />
+
+          <p className="inline-flex w-fit items-center gap-2 rounded-full border border-brand/40 bg-ink/50 px-3 py-1 text-[11px] font-semibold uppercase tracking-[.2em] text-brand backdrop-blur">
+            <Trophy className="size-3.5" /> Lakoh Arena
+          </p>
+          <h2 className="text-display mt-5 text-5xl font-extrabold sm:text-6xl">
+            Less planning.
+            <br />
+            <span className="text-brand">More playing.</span>
+          </h2>
+          <p className="mt-5 max-w-xs text-sm leading-6 text-ink-muted">Find your football pitch, choose a time and get the team together.</p>
+
+          {/* What booking looks like (illustration) */}
+          <div aria-hidden className="mt-8 max-w-sm rounded-2xl border border-white/15 bg-white/[.07] p-4 shadow-2xl backdrop-blur-md">
+            <div className="flex items-center justify-between text-xs">
+              <span className="flex items-center gap-1.5 font-semibold">
+                <Clock className="size-3.5 text-brand" /> Pick your time
+              </span>
+              <span className="text-ink-muted">1 – {MAX_BOOKING_HOURS} hours</span>
+            </div>
+            <div className="mt-3 grid grid-cols-4 gap-2">
+              {SAMPLE_SLOTS.map((slot) => (
+                <span
+                  key={slot.label}
+                  className={
+                    slot.state === "picked"
+                      ? "rounded-lg bg-brand py-2 text-center text-xs font-bold text-brand-foreground shadow-[0_0_20px_-6px_var(--brand)]"
+                      : slot.state === "taken"
+                        ? "rounded-lg border border-white/10 py-2 text-center text-xs text-ink-muted/60 line-through"
+                        : "rounded-lg border border-white/20 py-2 text-center text-xs font-medium"
+                  }
+                >
+                  {slot.label}
+                </span>
+              ))}
+            </div>
+            <p className="mt-3 flex items-center gap-1.5 text-[11px] text-ink-muted">
+              <Check className="size-3.5 text-brand" /> 2 hours selected · pay online to confirm
+            </p>
           </div>
-          <div className="relative">
-            <p className="text-[11px] font-semibold uppercase tracking-[.22em] text-ink/70">Beyond the jersey</p>
-            <h2 className="text-display mt-5 text-5xl font-extrabold sm:text-6xl">
-              Less planning.
-              <br />
-              More playing.
-            </h2>
-            <p className="mt-5 max-w-xs text-sm leading-6 text-ink/75">Find your football pitch, choose a time and get the team together.</p>
-            <Link
-              href="/facilities"
-              className="mt-7 inline-flex min-h-11 items-center gap-2.5 rounded-lg bg-ink px-6 text-xs font-semibold text-ink-foreground transition-colors hover:bg-ink/85"
-            >
+
+          <div className="mt-auto pt-8">
+            <dl className="grid grid-cols-3 gap-3 border-t border-white/15 pt-5">
+              {[
+                { value: `${BOOKING_DAYS_AHEAD} days`, label: "Book ahead" },
+                { value: `1–${MAX_BOOKING_HOURS} hrs`, label: "Per booking" },
+                { value: "Online", label: "Pay with Billplz" },
+              ].map((item) => (
+                <div key={item.label}>
+                  <dt className="sr-only">{item.label}</dt>
+                  <dd className="font-heading text-2xl font-bold leading-none sm:text-3xl">{item.value}</dd>
+                  <dd className="mt-1 text-[11px] uppercase tracking-wider text-ink-muted">{item.label}</dd>
+                </div>
+              ))}
+            </dl>
+            <Link href="/facilities" className={`${brandLink} mt-6 min-h-11 text-xs`}>
               Book a football pitch <ArrowUpRight className="size-4" />
             </Link>
           </div>
