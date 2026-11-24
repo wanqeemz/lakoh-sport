@@ -3,7 +3,6 @@ import { Header } from "@/components/layout/header";
 import { AdminGuard } from "@/components/auth/admin-guard";
 import {
   SidebarProvider,
-  SidebarTrigger,
 } from "@/components/ui/sidebar";
 
 export default function DashboardLayout({

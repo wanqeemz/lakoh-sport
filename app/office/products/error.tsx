@@ -21,7 +21,7 @@ export default function ProductsError({
         </h2>
 
         <p className="mt-1 text-sm text-muted-foreground">
-          We couldn't load the products.
+          We couldn&apos;t load the products.
         </p>
       </div>
 

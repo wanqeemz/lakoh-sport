@@ -36,7 +36,7 @@ const registerSchema = z.object({
   password: z
     .string()
     .min(8, "Password must be at least 8 characters")
-    .max(100, "Password must not exceed 100 characters"),
+    .refine((value) => new TextEncoder().encode(value).length <= 72, "Password must not exceed 72 characters"),
 
   phone: z
     .string()

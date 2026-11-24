@@ -7,7 +7,7 @@ import { ChevronRight, Package, Search, Store } from "lucide-react";
 
 import { ORDER_TABS, STAGE_LABEL, STAGE_STYLE, isOrderTab, orderStage } from "@/components/account/order-tabs";
 import { Button } from "@/components/ui/button";
-import { getMyOrders, OrderApiError } from "@/lib/api/orders";
+import { getAllMyOrders, OrderApiError } from "@/lib/api/orders";
 import type { Order, OrderItem } from "@/lib/types/order";
 import { cn } from "@/lib/utils";
 
@@ -125,8 +125,8 @@ function OrdersView() {
       const token = localStorage.getItem("customerToken");
       if (!token) return;
       try {
-        const result = await getMyOrders(token);
-        if (active) setOrders(result.data ?? []);
+        const all = await getAllMyOrders(token);
+        if (active) setOrders(all);
       } catch (err) {
         if (!active) return;
         if (err instanceof OrderApiError && err.status === 401) {

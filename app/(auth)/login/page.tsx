@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { loginCustomer } from "@/lib/api/auth";
+import { safeRedirect } from "@/lib/safe-redirect";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -56,21 +57,9 @@ export default function LoginPage() {
         "customer",
         JSON.stringify(result.data.customer)
         );
-      // window.location.href = "/dashboard";
-
-      const params = new URLSearchParams(window.location.search);
-const requestedRedirect = params.get("redirect");
-
-const redirectTo =
-  requestedRedirect &&
-  requestedRedirect.startsWith("/") &&
-  !requestedRedirect.startsWith("//")
-    ? requestedRedirect
-    : "/";
-
-window.location.href = redirectTo;
-
-      console.log("Login successful:", result);
+      // Only go back to a page on this site ("/\evil.com" and "//evil.com" would leave it).
+      const requested = new URLSearchParams(window.location.search).get("redirect");
+      window.location.assign(safeRedirect(requested));
 
     } catch (error) {
       setServerError(
@@ -130,7 +119,12 @@ window.location.href = redirectTo;
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="password">Password</Label>
+                <Link href="/forgot-password" className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+                  Forgot password?
+                </Link>
+              </div>
 
               <div className="relative">
                 <Input
@@ -185,7 +179,7 @@ window.location.href = redirectTo;
             </Button>
 
             <p className="text-center text-sm text-muted-foreground">
-              Don't have an account?{" "}
+              Don&apos;t have an account?{" "}
               <Link
                 href="/register"
                 className="font-medium text-foreground underline-offset-4 hover:underline"

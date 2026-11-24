@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 
-import { getMyOrder, cancelMyOrder } from "@/lib/api/orders";
+import { getMyOrder } from "@/lib/api/orders";
 import type { Order } from "@/lib/types/order";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
@@ -13,10 +13,7 @@ import { Separator } from "@/components/ui/separator";
 import { Package } from "lucide-react";
 import type { OrderStatus } from "@/lib/types/order";
 import { Badge } from "@/components/ui/badge";
-import { useRouter } from "next/navigation";
-import { XCircle } from "lucide-react";
 
-import { toast } from "@/components/ui/toast";
 import { OrderCancelDialog } from "@/components/orders/order-cancel-dialog";
 import { OrderStatusTimeline } from "@/components/orders/order-status-timeline";
 import { DeliveryDetails } from "@/components/orders/delivery-details";

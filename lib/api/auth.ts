@@ -67,3 +67,20 @@ export async function getCustomerProfile(token: string) {
 
   return result;
 }
+
+async function postAccount(path: string, body: unknown): Promise<string> {
+  const response = await fetch(`${API_URL}/api/customers/${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result?.success) throw new Error(result?.message || "Something went wrong. Please try again.");
+  return result.message as string;
+}
+
+/** Email a password reset link (the reply is the same whether or not the account exists). */
+export const requestPasswordReset = (email: string) => postAccount("forgot-password", { email });
+
+/** Set a new password with the token from the emailed link. */
+export const resetPassword = (token: string, password: string) => postAccount("reset-password", { token, password });

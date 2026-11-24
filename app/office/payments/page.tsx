@@ -124,6 +124,7 @@ export default function PaymentsPage() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads data from the API
     void loadPayments();
   }, [loadPayments, refreshKey]);
 

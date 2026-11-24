@@ -2,7 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { CreditCard, Loader2, ShieldCheck } from "lucide-react";
 
 import { verifyBillplzPayment } from "@/lib/api/billplz-payment";
@@ -24,7 +24,8 @@ export default function PaymentPage() {
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState("");
 
-  const [returned, setReturned] = useState(false);
+  // Back from the Billplz page (the payment may still be confirming).
+  const returned = useSearchParams().get("returned") === "1";
 
   
 useEffect(() => {

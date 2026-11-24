@@ -8,6 +8,9 @@ const nextConfig: NextConfig = {
       { source: "/orders", destination: "/profile/orders", permanent: false },
       { source: "/bookings", destination: "/profile/bookings", permanent: false },
       { source: "/shop", destination: "/products", permanent: false },
+      // The old customer dashboard was replaced by My Account.
+      { source: "/dashboard", destination: "/profile", permanent: false },
+      { source: "/orders_old", destination: "/profile/orders", permanent: false },
     ];
   },
   images: {

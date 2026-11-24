@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
-  Eye,
   Loader2,
   RefreshCw,
   ShoppingCart,
@@ -131,6 +130,7 @@ export default function OrdersPage() {
   }, [page, status, refreshKey]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads data from the API
     void loadOrders();
   }, [loadOrders]);
 

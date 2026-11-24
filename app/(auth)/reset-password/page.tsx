@@ -1,0 +1,145 @@
+"use client";
+
+import Link from "next/link";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { CheckCircle2, Eye, EyeOff, Loader2 } from "lucide-react";
+
+import { BrandLogo } from "@/components/layout/brand-logo";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { resetPassword } from "@/lib/api/auth";
+
+const byteLength = (value: string) => new TextEncoder().encode(value).length;
+
+function ResetPasswordForm() {
+  const token = useSearchParams().get("token") ?? "";
+  const validLink = /^[a-f0-9]{64}$/.test(token);
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [show, setShow] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState("");
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+    if (password.length < 8) return setError("Use at least 8 characters.");
+    if (byteLength(password) > 72) return setError("Password must not exceed 72 characters.");
+    if (password !== confirm) return setError("The two passwords don't match.");
+    setSaving(true);
+    setError("");
+    try {
+      setDone(await resetPassword(token, password));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to reset your password. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (done) {
+    return (
+      <div role="status" className="space-y-4 text-center">
+        <CheckCircle2 className="mx-auto size-10 text-brand-strong" />
+        <p className="text-sm">{done}</p>
+        <Button className="w-full" nativeButton={false} render={<Link href="/login" />}>
+          Sign in
+        </Button>
+      </div>
+    );
+  }
+
+  if (!validLink) {
+    return (
+      <div className="space-y-4 text-center">
+        <p className="text-sm text-destructive">This reset link is invalid or incomplete.</p>
+        <Button variant="outline" className="w-full" nativeButton={false} render={<Link href="/forgot-password" />}>
+          Request a new link
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-5">
+      {error && (
+        <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {error}{" "}
+          {error.includes("expired") && (
+            <Link href="/forgot-password" className="font-medium underline">
+              Request a new link
+            </Link>
+          )}
+        </p>
+      )}
+      <div className="space-y-2">
+        <Label htmlFor="new-password">New password</Label>
+        <div className="relative">
+          <Input
+            id="new-password"
+            type={show ? "text" : "password"}
+            autoComplete="new-password"
+            required
+            minLength={8}
+            value={password}
+            disabled={saving}
+            onChange={(event) => setPassword(event.target.value)}
+            className="pr-10"
+          />
+          <button
+            type="button"
+            onClick={() => setShow((value) => !value)}
+            aria-label={show ? "Hide password" : "Show password"}
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+          >
+            {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
+        </div>
+        <p className="text-xs text-muted-foreground">At least 8 characters.</p>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="confirm-password">Confirm new password</Label>
+        <Input
+          id="confirm-password"
+          type={show ? "text" : "password"}
+          autoComplete="new-password"
+          required
+          value={confirm}
+          disabled={saving}
+          onChange={(event) => setConfirm(event.target.value)}
+        />
+      </div>
+      <Button type="submit" className="w-full" disabled={saving}>
+        {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+        {saving ? "Saving..." : "Set new password"}
+      </Button>
+    </form>
+  );
+}
+
+export default function ResetPasswordPage() {
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-stadium px-4 py-10">
+      <Card className="w-full max-w-md shadow-2xl shadow-black/40">
+        <CardHeader className="space-y-3 text-center">
+          <Link href="/" aria-label="Lakoh Sport home" className="mx-auto">
+            <BrandLogo tone="dark" priority className="h-16" />
+          </Link>
+          <div>
+            <CardTitle className="text-2xl">Choose a new password</CardTitle>
+            <CardDescription className="mt-2">You&apos;ll use it to sign in to Lakoh Sport.</CardDescription>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <Suspense fallback={<Loader2 className="mx-auto size-6 animate-spin text-muted-foreground" />}>
+            <ResetPasswordForm />
+          </Suspense>
+        </CardContent>
+      </Card>
+    </main>
+  );
+}

@@ -12,7 +12,6 @@ import {
 } from "@/components/ui/dialog";
 
 import { Button } from "@/components/ui/button";
-import { XCircle } from "lucide-react";
 import { cancelMyOrder, getMyOrder } from "@/lib/api/orders";
 import { toast } from "@/components/ui/toast";
 import type { Order } from "@/lib/types/order";

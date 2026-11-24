@@ -1,5 +1,6 @@
 import { API_URL } from "@/lib/config";
 import type { designForRequest } from "@/lib/jersey-design";
+import type { Order } from "@/lib/types/order";
 
 export class OrderApiError extends Error {
   constructor(message: string, public readonly status: number) {
@@ -54,6 +55,19 @@ export async function getMyOrders(
   );
 
   return readOrderResponse(response);
+}
+
+/** Every order of the signed-in customer, newest first (reads all pages). */
+export async function getAllMyOrders(token: string): Promise<Order[]> {
+  const pageSize = 100;
+  const orders: Order[] = [];
+  for (let page = 1; page <= 50; page++) {
+    const result = await getMyOrders(token, page, pageSize);
+    orders.push(...((result.data ?? []) as Order[]));
+    const totalPages = result.pagination?.totalPages ?? 1;
+    if (page >= totalPages) break;
+  }
+  return orders;
 }
 
 export type CreateOrderShipping = {

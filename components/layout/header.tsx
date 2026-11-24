@@ -23,6 +23,7 @@ export function Header() {
 
     if (storedAdmin) {
       try {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- the signed-in admin lives in localStorage
         setAdmin(JSON.parse(storedAdmin) as AdminUser);
       } catch {
         localStorage.removeItem("admin");

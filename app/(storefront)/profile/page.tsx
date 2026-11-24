@@ -20,7 +20,7 @@ import {
 } from "@/lib/api/customer-profile";
 
 const AVATAR_MAX_BYTES = 3 * 1024 * 1024;
-import { getMyOrders } from "@/lib/api/orders";
+import { getAllMyOrders } from "@/lib/api/orders";
 
 const STAGES: { stage: OrderStage; label: string; icon: typeof CreditCard }[] = [
   { stage: "to-pay", label: "To Pay", icon: CreditCard },
@@ -73,7 +73,7 @@ export default function ProfilePage() {
       try {
         const token = localStorage.getItem("customerToken");
         if (!token) return;
-        const orders = (await getMyOrders(token)).data ?? [];
+        const orders = await getAllMyOrders(token);
         if (controller.signal.aborted) return;
         const next = { "to-pay": 0, processing: 0, shipped: 0, completed: 0, cancelled: 0 };
         for (const order of orders) next[orderStage(order)]++;

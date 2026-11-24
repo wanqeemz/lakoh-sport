@@ -149,6 +149,7 @@ export default function OrderDetailPage() {
   }, [orderId, refreshKey]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads data from the API
     void loadOrder();
   }, [loadOrder]);
 

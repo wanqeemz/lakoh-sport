@@ -739,7 +739,9 @@ function DesignerWorkspace({
       next = players.map((player, index) => (imported[index] ? { ...player, ...imported[index] } : player));
       added = Math.min(imported.length, players.length);
     } else {
-      const keep = replace ? [] : players.filter((player) => player.name || player.number);
+      // "Add" keeps the filled-in rows (empty placeholder rows go). Without names
+      // every row is just a size, so all of them are kept.
+      const keep = replace ? [] : withNames ? players.filter((player) => player.name || player.number) : players;
       const room = Math.max(0, CUSTOM_JERSEY_MAX_PLAYERS - inCart - keep.length);
       added = Math.min(imported.length, room);
       next = [...keep, ...imported.slice(0, added).map((row) => ({ ...row, id: crypto.randomUUID() }))];

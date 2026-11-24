@@ -8,7 +8,6 @@ import type {
   CartItem,
   CustomJerseyCartItem,
   JerseySize,
-  ProductCartItem,
 } from "@/lib/types/cart";
 
 type CartStore = {
