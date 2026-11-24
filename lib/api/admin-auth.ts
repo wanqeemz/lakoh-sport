@@ -9,6 +9,8 @@ export interface AdminUser {
   id: number;
   name: string;
   email: string;
+  /** This admin's own office theme. */
+  theme?: "light" | "dark" | "system";
 }
 
 interface AdminLoginResponse {

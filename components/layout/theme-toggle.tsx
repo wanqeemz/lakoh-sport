@@ -3,8 +3,8 @@
 import { useSyncExternalStore } from "react";
 import { Menu } from "@base-ui/react/menu";
 import { Check, Monitor, Moon, Sun } from "lucide-react";
-import { useTheme } from "next-themes";
-
+import { useTheme } from "@/components/theme-provider";
+import { isTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 const OPTIONS = [
@@ -19,7 +19,8 @@ const useMounted = () => useSyncExternalStore(subscribe, () => true, () => false
 
 /**
  * Light / Dark / System picker. `className` styles the trigger so it fits the
- * dark storefront header or the light office header.
+ * dark storefront header or the light office header. The choice is saved on the
+ * signed-in account only (customer in the store, admin in the office).
  */
 export function ThemeToggle({ className }: { className?: string }) {
   const { theme, resolvedTheme, setTheme } = useTheme();
@@ -42,7 +43,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       <Menu.Portal>
         <Menu.Positioner sideOffset={8} align="end" className="z-[60]">
           <Menu.Popup className="min-w-36 rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-lg outline-none">
-            <Menu.RadioGroup value={current} onValueChange={(value) => setTheme(String(value))}>
+            <Menu.RadioGroup value={current} onValueChange={(value) => isTheme(value) && setTheme(value)}>
               {OPTIONS.map(({ value, label, icon: OptionIcon }) => (
                 <Menu.RadioItem
                   key={value}

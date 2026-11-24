@@ -8,6 +8,7 @@ import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 
 import { loginAdmin } from "@/lib/api/admin-auth";
+import { rememberTheme } from "@/lib/theme";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -58,6 +59,8 @@ export default function AdminLoginPage() {
         "admin",
         JSON.stringify(result.data.admin)
       );
+      // This admin's own office theme (separate from any customer's).
+      rememberTheme("admin", result.data.admin.id, result.data.admin.theme);
 
       router.replace("/office/dashboard");
     } catch (error) {

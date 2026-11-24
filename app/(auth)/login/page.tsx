@@ -10,6 +10,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { loginCustomer } from "@/lib/api/auth";
 import { safeRedirect } from "@/lib/safe-redirect";
 import { claimShopperData } from "@/lib/customer-session";
+import { rememberTheme } from "@/lib/theme";
 import { isLoginNotice, LOGIN_NOTICES, takeLoginEmail } from "@/lib/login-handoff";
 
 import { Button } from "@/components/ui/button";
@@ -88,6 +89,8 @@ export default function LoginPage() {
         );
       // A different customer's jersey draft and cart must not carry over on a shared browser.
       claimShopperData(result.data.customer.id);
+      // This customer's own theme, ready for the first paint of the next page.
+      rememberTheme("customer", result.data.customer.id, result.data.customer.theme);
       // Only go back to a page on this site ("/\evil.com" and "//evil.com" would leave it).
       const requested = new URLSearchParams(window.location.search).get("redirect");
       window.location.assign(safeRedirect(requested));
