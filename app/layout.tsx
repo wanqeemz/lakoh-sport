@@ -21,7 +21,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Lakoh Sport · Jerseys, custom kits & football pitches",
+  title: "Lakoh Sport",
   description: "Shop jerseys, design your own team kit in 3D, and book a football pitch with Lakoh Sport.",
 };
 
