@@ -9,6 +9,7 @@ import { migrateDesign } from "@/components/jersey/template/migrate-design";
 import { Button } from "@/components/ui/button";
 import { designStyle, isTemplateDesign, type JerseyDesign, type TemplateDesign } from "@/lib/jersey-design";
 import { buildPrintZip, PRINT_DPI_OPTIONS, renderMockup, type PrintDpi } from "@/lib/print-files";
+import { PRINT_FORMAT_LABELS, PRINT_FORMATS, type PrintFormat } from "@/lib/print-formats";
 import { downloadBlob } from "@/lib/zip";
 
 type DesignItem = {
@@ -52,6 +53,8 @@ function Ready({ template, saved, item, orderNumber, production }: { template: J
   const player = players[Math.min(playerIndex, players.length - 1)];
   const [mockup, setMockup] = useState<string | null>(null);
   const [dpi, setDpi] = useState<PrintDpi>(150);
+  const [format, setFormat] = useState<PrintFormat>("png");
+  const [grade, setGrade] = useState(true);
   const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState("");
 
@@ -80,12 +83,14 @@ function Ready({ template, saved, item, orderNumber, production }: { template: J
         images,
         players,
         dpi,
+        format,
+        grade,
         orderNumber,
         itemLabel: `${item.itemName ?? "Custom jersey"} (${item.quantity} pcs)`,
         fabricName: item.fabricName,
         onProgress: (done, total) => setProgress(`Drawing ${done} of ${total}…`),
       });
-      downloadBlob(zip, `${fileName(orderNumber)}_item-${item.id}_print-files_${dpi}dpi.zip`);
+      downloadBlob(zip, `${fileName(orderNumber)}_item-${item.id}_print-files_${format}_${dpi}dpi${grade ? "_graded" : ""}.zip`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to create the print files.");
     } finally {
@@ -134,7 +139,7 @@ function Ready({ template, saved, item, orderNumber, production }: { template: J
             <FileArchive className="size-4" /> Production print files
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Every part at real size (size {template.size} pattern) with 0.5 cm bleed and a cut line. Parts with a name or number come once per player. Includes a README and players.csv.
+            Every part at real size with 0.5 cm bleed and a cut line, graded to each size (or all at size {template.size}). Parts with a name or number come once per player. Includes a README and players.csv.
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <select
@@ -146,10 +151,27 @@ function Ready({ template, saved, item, orderNumber, production }: { template: J
             >
               {PRINT_DPI_OPTIONS.map((option) => (
                 <option key={option} value={option}>
-                  {option} DPI{option === 150 ? " (recommended)" : ""}
+                  {option} DPI{option === 150 ? " (recommended)" : option === 300 ? " (slow, large)" : ""}
                 </option>
               ))}
             </select>
+            <select
+              aria-label="File format"
+              value={format}
+              disabled={Boolean(progress)}
+              onChange={(event) => setFormat(event.target.value as PrintFormat)}
+              className="h-9 rounded-md border bg-background px-2 text-sm"
+            >
+              {PRINT_FORMATS.map((option) => (
+                <option key={option} value={option}>
+                  {PRINT_FORMAT_LABELS[option]}
+                </option>
+              ))}
+            </select>
+            <label className="flex h-9 items-center gap-2 rounded-md border bg-background px-2.5 text-sm">
+              <input type="checkbox" checked={grade} disabled={Boolean(progress)} onChange={(event) => setGrade(event.target.checked)} className="size-4 accent-brand" />
+              Grade to each size
+            </label>
             <Button type="button" size="sm" disabled={version === 0 || Boolean(progress)} onClick={downloadPrintFiles}>
               {progress ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : <Download className="mr-1.5 size-4" />}
               {progress ?? "Download ZIP"}

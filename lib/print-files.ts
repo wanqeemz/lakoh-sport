@@ -1,6 +1,8 @@
-import type { JerseyTemplate } from "@/components/jersey/template/jersey-template";
+import type { JerseyTemplate, Point, TemplatePiece } from "@/components/jersey/template/jersey-template";
 import { renderTemplate, smoothPiecePath, type Player } from "@/components/jersey/template/render-template";
 import { COLLAR_LABELS, SLEEVE_LABELS, pieceLabel, printsNames, type JerseyDesign, type JerseyPiece } from "@/lib/jersey-design";
+import { JERSEY_SIZE_CHART, JERSEY_SIZES } from "@/lib/custom-jersey";
+import { encodePrintFile, PRINT_FORMAT_LABELS, type PrintFormat } from "@/lib/print-formats";
 import { createZip, type ZipEntry } from "@/lib/zip";
 
 /**
@@ -8,7 +10,7 @@ import { createZip, type ZipEntry } from "@/lib/zip";
  * designer and the 3D shirt, so the files match what the customer approved.
  */
 
-export const PRINT_DPI_OPTIONS = [100, 150, 200] as const;
+export const PRINT_DPI_OPTIONS = [100, 150, 200, 300] as const;
 export type PrintDpi = (typeof PRINT_DPI_OPTIONS)[number];
 
 // Colour and artwork run this far past each cut line.
@@ -16,24 +18,68 @@ const PRINT_BLEED_CM = 0.5;
 
 type PrintPlayer = { name: string; number: string; size: string };
 
-function canvasToPng(canvas: HTMLCanvasElement): Promise<Uint8Array> {
-  return new Promise((resolve, reject) =>
-    canvas.toBlob(
-      (blob) => (blob ? blob.arrayBuffer().then((buffer) => resolve(new Uint8Array(buffer)), reject) : reject(new Error("Unable to create the image"))),
-      "image/png"
-    )
-  );
+// Grading follows the custom jersey size chart (the one customers see in the Size Guide).
+const GRADING_CHART: Record<string, { width: number; length: number }> = JERSEY_SIZE_CHART;
+
+// Body parts grade by width and length separately; the rest (sleeves, trims) evenly.
+const BODY_PIECES = new Set<JerseyPiece>(["FRONT", "BACK", "SIDE_LEFT", "SIDE_RIGHT"]);
+
+/** Width and length factors from the template's size to `size`, or null when the size is not in the chart. */
+export function gradeFactors(templateSize: string, size: string) {
+  const from = GRADING_CHART[templateSize] ?? GRADING_CHART.M;
+  const to = GRADING_CHART[size];
+  if (!to) return null;
+  return { sx: to.width / from.width, sy: to.length / from.length };
 }
 
-/** One pattern piece at real size (size M pattern) with bleed and a cut line. */
+/**
+ * The template and design with one part graded to `size`: the outline is
+ * scaled about the part's centre and logos, names and numbers move with it.
+ * They keep their size on bigger jerseys and shrink in step on smaller ones
+ * (so they never run into each other on kids' sizes); artwork covering most
+ * of the part is scaled to keep covering it.
+ */
+function gradePiece(template: JerseyTemplate, design: JerseyDesign, key: JerseyPiece, size: string | undefined) {
+  const factors = size ? gradeFactors(template.size, size) : null;
+  const piece = template.pieces[key];
+  if (!factors || !piece) return { template, design };
+  const even = (factors.sx + factors.sy) / 2;
+  const sx = BODY_PIECES.has(key) ? factors.sx : even;
+  const sy = BODY_PIECES.has(key) ? factors.sy : even;
+  if (sx === 1 && sy === 1) return { template, design };
+
+  const { x: cx, y: cy } = piece.center;
+  const move = ([x, y]: Point): Point => [cx + (x - cx) * sx, cy + (y - cy) * sy];
+  const [x0, y0] = move([piece.bbox.x0, piece.bbox.y0]);
+  const [x1, y1] = move([piece.bbox.x1, piece.bbox.y1]);
+  const graded: TemplatePiece = { ...piece, islands: piece.islands.map((island) => island.map(move)), bbox: { x0, y0, x1, y1 } };
+  const pieceWidth = piece.bbox.x1 - piece.bbox.x0;
+  const pieceHeight = piece.bbox.y1 - piece.bbox.y0;
+  const layers = design.layers.map((layer) => {
+    if (layer.piece !== key) return layer;
+    const [x, y] = move([layer.x, layer.y]);
+    if (layer.kind === "image" && (layer.w >= pieceWidth * 0.6 || layer.h >= pieceHeight * 0.6)) {
+      const k = Math.max(sx, sy);
+      return { ...layer, x, y, w: layer.w * k, h: layer.h * k };
+    }
+    const k = Math.min(1, sx, sy);
+    if (layer.kind === "image") return { ...layer, x, y, w: layer.w * k, h: layer.h * k };
+    return { ...layer, x, y, size: layer.size * k };
+  });
+  return { template: { ...template, pieces: { ...template.pieces, [key]: graded } }, design: { ...design, layers } };
+}
+
+/** One pattern piece at real size (graded to `size` when given) with bleed and a cut line. */
 export function renderPrintPiece(
-  template: JerseyTemplate,
-  design: JerseyDesign,
+  baseTemplate: JerseyTemplate,
+  baseDesign: JerseyDesign,
   images: Map<string, CanvasImageSource>,
   player: Player,
   key: JerseyPiece,
-  dpi: number
+  dpi: number,
+  size?: string
 ) {
+  const { template, design } = gradePiece(baseTemplate, baseDesign, key, size);
   const piece = template.pieces[key];
   if (!piece) return null;
   const scale = (template.cmPerUnit / 2.54) * dpi; // pixels per template unit
@@ -59,9 +105,15 @@ export function renderPrintPiece(
 
 const safe = (value: string) => value.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "");
 
+const sizeRank = (size: string) => {
+  const index = (JERSEY_SIZES as readonly string[]).indexOf(size);
+  return index === -1 ? JERSEY_SIZES.length : index;
+};
+
 /**
  * ZIP with every piece of every jersey at real size. Parts with a name or
- * number are made once per player; the rest once for the whole order item.
+ * number are made once per player; the rest once per size when grading (or
+ * once for the whole order item when not).
  */
 export async function buildPrintZip(options: {
   template: JerseyTemplate;
@@ -69,12 +121,15 @@ export async function buildPrintZip(options: {
   images: Map<string, CanvasImageSource>;
   players: PrintPlayer[];
   dpi: PrintDpi;
+  format: PrintFormat;
+  /** Grade each part to the player's size (from JERSEY_SIZE_CHART). */
+  grade: boolean;
   orderNumber: string;
   itemLabel: string;
   fabricName?: string | null;
   onProgress?: (done: number, total: number) => void;
 }): Promise<Blob> {
-  const { template, design, images, players, dpi } = options;
+  const { template, design, images, players, dpi, format, grade } = options;
   const withNames = printsNames(design);
   const lettered = new Set<JerseyPiece>(
     withNames ? design.layers.flatMap((layer) => (layer.kind === "image" ? [] : [layer.piece])) : []
@@ -82,28 +137,40 @@ export async function buildPrintZip(options: {
   const keys = template.pieceKeys.filter((key) => template.pieces[key]?.islands.length);
   const shared = keys.filter((key) => !lettered.has(key));
   const perPlayer = keys.filter((key) => lettered.has(key));
-  const total = shared.length + perPlayer.length * players.length;
+
+  const sizes = new Map<string, number>();
+  for (const player of [...players].sort((a, b) => sizeRank(a.size) - sizeRank(b.size))) sizes.set(player.size, (sizes.get(player.size) ?? 0) + 1);
+  const ungraded = grade ? [...sizes.keys()].filter((size) => !gradeFactors(template.size, size)) : [];
+
+  const total = shared.length * (grade ? sizes.size : 1) + perPlayer.length * players.length;
   let done = 0;
   const entries: ZipEntry[] = [];
   const blank: Player = { name: "", number: "" };
+  const extension = format === "tiff" ? "tif" : format;
 
-  const add = async (folder: string, key: JerseyPiece, player: Player) => {
-    const canvas = renderPrintPiece(template, design, images, player, key, dpi);
-    if (canvas) entries.push({ name: `${folder}/${safe(pieceLabel(key, template.style))}.png`, data: await canvasToPng(canvas) });
+  const add = async (folder: string, key: JerseyPiece, player: Player, size: string | undefined) => {
+    const canvas = renderPrintPiece(template, design, images, player, key, dpi, size);
+    if (canvas) entries.push({ name: `${folder}/${safe(pieceLabel(key, template.style))}.${extension}`, data: await encodePrintFile(canvas, format, dpi) });
     done += 1;
     options.onProgress?.(done, total);
     // Let the page breathe between big images.
     await new Promise((resolve) => setTimeout(resolve, 0));
   };
 
-  for (const key of shared) await add(`all-jerseys`, key, blank);
+  if (grade) {
+    for (const [size, count] of sizes) for (const key of shared) await add(`sizes/${safe(size)}_print-x${count}`, key, blank, size);
+  } else {
+    for (const key of shared) await add(`all-jerseys`, key, blank, undefined);
+  }
   for (const [index, player] of players.entries()) {
     const folder = `players/${String(index + 1).padStart(2, "0")}_${player.size}_${safe(player.number) || "NO-NUMBER"}_${safe(player.name) || "NO-NAME"}`;
-    for (const key of perPlayer) await add(folder, key, player);
+    for (const key of perPlayer) await add(folder, key, player, grade ? player.size : undefined);
   }
 
-  const sizes = new Map<string, number>();
-  for (const player of players) sizes.set(player.size, (sizes.get(player.size) ?? 0) + 1);
+  const chart = (size: string) => {
+    const row = GRADING_CHART[size];
+    return row ? `${size.padEnd(4)} width ${row.width} cm, length ${row.length} cm` : `${size.padEnd(4)} not in the chart: printed at size ${template.size}`;
+  };
   const readme = [
     `LAKOH SPORT - PRODUCTION PRINT FILES`,
     `Order: ${options.orderNumber}`,
@@ -113,11 +180,18 @@ export async function buildPrintZip(options: {
     `Jerseys: ${players.length} (${[...sizes].map(([size, count]) => `${size} x${count}`).join(", ")})`,
     withNames ? null : `WITHOUT NAME & NUMBER - plain jerseys.`,
     ``,
-    `Resolution: ${dpi} DPI, real size of the size ${template.size} pattern. Grade each piece to the player's size.`,
+    `Format: ${PRINT_FORMAT_LABELS[format]}, ${dpi} DPI, real size (1:1). ${format === "png" ? "Transparent outside the parts." : "White outside the parts."} RGB colour.`,
     `Bleed: ${PRINT_BLEED_CM} cm past the cut line (thin black/white outline).`,
+    grade
+      ? `Sizes: every part is graded to its size from the size ${template.size} pattern. Logos, names and numbers keep their size on bigger sizes and shrink in step on smaller ones; full-part artwork is scaled to cover.`
+      : `Sizes: NOT graded - every part is the size ${template.size} pattern. Grade each part to the player's size before printing.`,
     ``,
-    `all-jerseys/  parts that are the same on every jersey: print ${players.length} of each.`,
+    grade
+      ? `sizes/        parts that are the same on every jersey, one folder per size: print the number in the folder name (x3 = 3 of each).`
+      : `all-jerseys/  parts that are the same on every jersey: print ${players.length} of each.`,
     perPlayer.length ? `players/      parts with the player's name or number: one folder per jersey (size_number_name).` : null,
+    ...(grade ? [``, `Grading chart (flat body width x length; sleeves and trims scale evenly, check the fit):`, ...[...sizes.keys()].map(chart)] : []),
+    ungraded.length ? `WARNING: ${ungraded.join(", ")} not in the grading chart - those parts are at size ${template.size}.` : null,
     ``,
     `Players:`,
     ...players.map((player, index) => `${String(index + 1).padStart(2, "0")}  ${player.size.padEnd(4)} ${player.number.padEnd(3) || "-  "} ${player.name || "-"}`),
