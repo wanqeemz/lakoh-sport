@@ -1,5 +1,6 @@
 import { clearDraft } from "@/components/jersey/designer-draft";
 import { useCartStore } from "@/lib/store/cart-store";
+import { CUSTOMER_TOKEN_EVENT } from "@/lib/login-gate";
 
 /**
  * The jersey designer draft and the cart live in this browser's localStorage,
@@ -34,4 +35,5 @@ export function signOutCustomer() {
     localStorage.removeItem(OWNER_KEY);
   } catch {}
   clearShopperData();
+  window.dispatchEvent(new Event(CUSTOMER_TOKEN_EVENT));
 }

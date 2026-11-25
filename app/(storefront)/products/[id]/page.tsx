@@ -5,12 +5,14 @@ import { ArrowUpRight, ChevronRight, ImageOff, MessageCircle, PackageX, ShieldCh
 import { Button } from "@/components/ui/button";
 import { ProductPurchase } from "@/components/products/product-purchase";
 import { TeamOrderBuilder } from "@/components/products/team-order-builder";
+import { ProductGallery } from "@/components/products/product-gallery";
 import {
   CATEGORY_LABELS,
   CATEGORY_LABEL_ONE,
   PRODUCT_SIZES,
   getProduct,
   getProducts,
+  productImages,
   sizeLabel,
   totalStock,
   type Product,
@@ -39,13 +41,13 @@ const PERKS = [
   { icon: MessageCircle, title: "Need help?", text: "Contact Lakoh Sport about your order" },
 ];
 
-function NotFound() {
+function NotFound({ hidden = false }: { hidden?: boolean }) {
   return (
     <main className="flex flex-1 items-center justify-center px-4 py-24">
       <div className="text-center">
         <PackageX className="mx-auto size-12 text-muted-foreground" />
-        <h1 className="mt-4 font-heading text-3xl font-bold uppercase">Product not found</h1>
-        <p className="mt-2 text-sm text-muted-foreground">It may have been removed from the shop.</p>
+        <h1 className="mt-4 font-heading text-3xl font-bold uppercase">{hidden ? "Not available right now" : "Product not found"}</h1>
+        <p className="mt-2 text-sm text-muted-foreground">{hidden ? "This product isn't available right now. Have a look at the rest of the shop." : "It may have been removed from the shop."}</p>
         <Button className="mt-6" variant="brand" size="lg" nativeButton={false} render={<Link href="/products" />}>
           Back to Shop
         </Button>
@@ -65,6 +67,8 @@ export default async function ProductPage({ params }: ProductPageProps) {
   } catch {
     return <NotFound />;
   }
+  // Hidden from the shop by the office: not shown or sold.
+  if (product.isActive === false) return <NotFound hidden />;
 
   // A few more from the same category (not essential).
   let related: Product[] = [];
@@ -99,32 +103,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-14">
           {/* Image */}
           <div className="lg:sticky lg:top-24 lg:self-start">
-            <div className="relative aspect-square overflow-hidden rounded-3xl border bg-[radial-gradient(circle_at_50%_40%,#ffffff_0%,#ffffff_45%,oklch(0.95_0.03_125)_100%)] shadow-sm">
-              {/* Pitch lines behind the product */}
-              <div aria-hidden className="pointer-events-none absolute inset-6 rounded-2xl border border-ink/[.05]">
-                <div className="absolute inset-x-0 top-1/2 border-t border-ink/[.05]" />
-                <div className="absolute left-1/2 top-1/2 size-32 -translate-x-1/2 -translate-y-1/2 rounded-full border border-ink/[.05]" />
-              </div>
-              {product.image ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={imageUrl(product.image)}
-                  alt={product.name}
-                  className="relative h-full w-full object-contain p-8 mix-blend-multiply transition-transform duration-700 hover:scale-105 sm:p-12"
-                />
-              ) : (
-                <div className="relative flex h-full flex-col items-center justify-center gap-3 text-muted-foreground">
-                  <ImageOff className="size-14 stroke-[1.2]" />
-                  <span className="text-sm">Photo coming soon</span>
-                </div>
-              )}
-              <span className="absolute left-4 top-4 rounded-full bg-ink px-3 py-1 text-xs font-semibold uppercase tracking-wide text-ink-foreground">
-                {CATEGORY_LABEL_ONE[product.category]}
-              </span>
-              {!stock && (
-                <span className="absolute right-4 top-4 rounded-full bg-red-600 px-3 py-1 text-xs font-semibold uppercase text-white">Sold out</span>
-              )}
-            </div>
+            <ProductGallery images={productImages(product).map(imageUrl)} name={product.name} badge={CATEGORY_LABEL_ONE[product.category]} soldOut={!stock} />
           </div>
 
           {/* Details */}
@@ -146,7 +125,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
             </p>
 
             <div className="mt-2 border-t pt-1">
-              <ProductPurchase productId={product.id} name={product.name} image={product.image} price={Number(product.price)} variants={product.variants} />
+              <ProductPurchase productId={product.id} name={product.name} image={product.image} price={Number(product.price)} variants={product.variants} category={product.category} sizeChart={product.sizeChart} />
             </div>
 
             <ul className="mt-8 grid gap-2 sm:grid-cols-3 sm:gap-3">
@@ -194,7 +173,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
 
         {product.category === "JERSEY" && (
           <Suspense fallback={null}>
-            <TeamOrderBuilder productId={product.id} name={product.name} image={product.image} price={Number(product.price)} variants={product.variants} />
+            <TeamOrderBuilder productId={product.id} name={product.name} image={product.image} price={Number(product.price)} variants={product.variants} sizeChart={product.sizeChart} />
           </Suspense>
         )}
 

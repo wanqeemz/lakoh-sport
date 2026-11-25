@@ -7,10 +7,10 @@ import { CheckCircle2, Eye, EyeOff, Loader2 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { loginCustomer } from "@/lib/api/auth";
-import { safeRedirect } from "@/lib/safe-redirect";
-import { claimShopperData } from "@/lib/customer-session";
-import { rememberTheme } from "@/lib/theme";
+import { loginCustomer, verifyLogin, type Verification } from "@/lib/api/auth";
+import { completeLogin } from "@/lib/complete-login";
+import { CodeStep } from "@/components/auth/code-step";
+import { SocialButtons } from "@/components/auth/social-buttons";
 import { isLoginNotice, LOGIN_NOTICES, takeLoginEmail } from "@/lib/login-handoff";
 
 import { Button } from "@/components/ui/button";
@@ -57,6 +57,14 @@ function LoginNoticeBanner() {
 export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState("");
+  // Two-step sign-in: the emailed code is asked for after the password.
+  const [verification, setVerification] = useState<Verification | null>(null);
+  const [registerHref, setRegisterHref] = useState("/register");
+  useEffect(() => {
+    const redirect = new URLSearchParams(window.location.search).get("redirect");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read the URL once on the client
+    if (redirect) setRegisterHref(`/register?redirect=${encodeURIComponent(redirect)}`);
+  }, []);
 
   const {
     register,
@@ -81,20 +89,11 @@ export default function LoginPage() {
 
     try {
       const result = await loginCustomer(data);
-
-      localStorage.setItem("customerToken", result.data.token);
-      localStorage.setItem(
-        "customer",
-        JSON.stringify(result.data.customer)
-        );
-      // A different customer's jersey draft and cart must not carry over on a shared browser.
-      claimShopperData(result.data.customer.id);
-      // This customer's own theme, ready for the first paint of the next page.
-      rememberTheme("customer", result.data.customer.id, result.data.customer.theme);
-      // Only go back to a page on this site ("/\evil.com" and "//evil.com" would leave it).
-      const requested = new URLSearchParams(window.location.search).get("redirect");
-      window.location.assign(safeRedirect(requested));
-
+      if ("otpRequired" in result) {
+        setVerification(result.verification);
+        return;
+      }
+      completeLogin(result);
     } catch (error) {
       setServerError(
         error instanceof Error
@@ -124,6 +123,20 @@ export default function LoginPage() {
         </CardHeader>
 
         <CardContent>
+          {verification ? (
+            <CodeStep
+              verification={verification}
+              title="Check your email"
+              description="Two-step sign-in is on. We sent a 6-digit code to"
+              verify={verifyLogin}
+              onDone={completeLogin}
+              onBack={() => setVerification(null)}
+            />
+          ) : (
+          <>
+          <div className="mb-5">
+            <SocialButtons onSignedIn={completeLogin} />
+          </div>
           <form
             onSubmit={handleSubmit(onSubmit)}
             className="space-y-5"
@@ -219,13 +232,15 @@ export default function LoginPage() {
             <p className="text-center text-sm text-muted-foreground">
               Don&apos;t have an account?{" "}
               <Link
-                href="/register"
+                href={registerHref}
                 className="font-medium text-foreground underline-offset-4 hover:underline"
               >
                 Create account
               </Link>
             </p>
           </form>
+          </>
+          )}
         </CardContent>
       </Card>
     </main>

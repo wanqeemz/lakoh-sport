@@ -8,6 +8,10 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { PRODUCT_SIZES, sizeLabel, type ProductSize } from "@/lib/api/products";
 import { useCartStore } from "@/lib/store/cart-store";
+import { requireLogin } from "@/lib/login-gate";
+import { hasSizeChart } from "@/lib/api/size-charts";
+import { SizeChartButton } from "@/components/shop/size-chart-dialog";
+import type { ProductSizeChart } from "@/lib/types/product";
 import { cn } from "@/lib/utils";
 
 type ProductVariant = {
@@ -23,12 +27,14 @@ type ProductPurchaseProps = {
   image: string | null;
   price: number;
   variants: ProductVariant[];
+  category: string;
+  sizeChart?: ProductSizeChart | null;
 };
 
 const LOW_STOCK = 5;
 const money = (value: number) => new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(value);
 
-export function ProductPurchase({ productId, name, image, price, variants }: ProductPurchaseProps) {
+export function ProductPurchase({ productId, name, image, price, variants, category, sizeChart }: ProductPurchaseProps) {
   const router = useRouter();
   const addItem = useCartStore((state) => state.addItem);
 
@@ -45,6 +51,7 @@ export function ProductPurchase({ productId, name, image, price, variants }: Pro
   const soldOut = available.length === 0;
 
   function addToCart(goToCheckout: boolean) {
+    if (!requireLogin(goToCheckout ? "buy this item" : "add items to your cart")) return;
     if (!selected) {
       toast.add({ title: "Choose a size first", type: "error" });
       return;
@@ -67,7 +74,10 @@ export function ProductPurchase({ productId, name, image, price, variants }: Pro
           <p className="text-sm font-semibold uppercase tracking-wider">
             Size{selected && <span className="ml-2 font-normal normal-case tracking-normal text-muted-foreground">{sizeLabel(selected.size)}</span>}
           </p>
-          {soldOut && <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700 dark:bg-red-500/15 dark:text-red-300">Sold out</span>}
+          <div className="flex items-center gap-3">
+            {soldOut && <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700 dark:bg-red-500/15 dark:text-red-300">Sold out</span>}
+            {hasSizeChart(category) && <SizeChartButton category={category} productChart={sizeChart} selectedSize={selectedSize} />}
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           {sorted.map((variant) => {

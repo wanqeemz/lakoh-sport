@@ -2,6 +2,7 @@
 
 import { ProductEditDialog } from "./product-edit-dialog";
 import { ProductDeleteDialog } from "./product-delete-dialog";
+import { VisibilityToggle } from "./visibility-toggle";
 import { API_URL } from "@/lib/config";
 import type { Product } from "@/lib/types/product";
 
@@ -69,6 +70,9 @@ export function ProductTable({
 
               <TableCell className="min-w-[180px] font-medium">
                 {product.name}
+                {product.isActive === false && (
+                  <span className="ml-2 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold uppercase text-amber-700 dark:text-amber-300">Hidden</span>
+                )}
               </TableCell>
 
               <TableCell>
@@ -96,6 +100,7 @@ export function ProductTable({
 
               <TableCell>
                 <div className="flex justify-end gap-2">
+                  <VisibilityToggle product={product} />
                   <ProductEditDialog product={product} />
 
                   <ProductDeleteDialog product={product} />

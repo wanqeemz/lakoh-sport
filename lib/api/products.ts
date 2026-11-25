@@ -1,4 +1,5 @@
 import { API_URL } from "@/lib/config";
+import type { ProductSizeChart } from "@/lib/types/product";
 
 export const PRODUCT_CATEGORIES = ["JERSEY", "PANTS", "SOCKS", "ACCESSORY"] as const;
 export type ProductCategory = (typeof PRODUCT_CATEGORIES)[number];
@@ -37,6 +38,12 @@ export type Product = {
   description: string | null;
   price: string;
   image: string | null;
+  /** Every picture in gallery order (first = main); older products only have `image`. */
+  images?: string[] | null;
+  /** Shown in the shop (false = hidden by the office). */
+  isActive?: boolean;
+  /** Own size chart (jersey / pants); null = the standard chart for the category. */
+  sizeChart?: ProductSizeChart | null;
   createdAt: string;
   updatedAt: string;
 
@@ -113,4 +120,9 @@ export async function getProduct(id: number) {
   }
 
   return result;
+}
+
+/** A product's pictures in gallery order (older products only have `image`). */
+export function productImages(product: { image: string | null; images?: string[] | null }) {
+  return product.images?.length ? product.images : product.image ? [product.image] : [];
 }

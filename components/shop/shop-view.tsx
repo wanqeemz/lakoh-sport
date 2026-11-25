@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowUpRight, ImageOff, Loader2, PackageSearch, Search, ShoppingBag, SlidersHorizontal, Sparkles, X } from "lucide-react";
+import { ArrowUpRight, ImageOff, Loader2, PackageSearch, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { API_URL } from "@/lib/config";
@@ -246,18 +247,34 @@ export function ShopView() {
   return (
     <main className="mx-auto w-full max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:py-10">
       {/* Banner + search */}
-      <section className="bg-stadium rounded-2xl p-6 sm:p-10">
+      <section className="bg-stadium relative isolate overflow-hidden rounded-2xl p-6 sm:p-10">
+        {/* The Lakoh store (racks and the lit LAKOH sign), darkened on the left so the text stays readable. */}
+        <Image
+          src="/images/shop-hero.webp"
+          alt=""
+          fill
+          priority
+          sizes="(max-width: 1280px) 100vw, 1232px"
+          className="pointer-events-none -z-20 object-cover object-[62%_38%]"
+        />
+        <div aria-hidden className="absolute inset-0 -z-10 bg-ink/60 sm:bg-transparent sm:bg-gradient-to-r sm:from-ink/95 sm:via-ink/55 sm:to-ink/15" />
+        <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-2/5 bg-gradient-to-t from-ink/70 to-transparent" />
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <p className="mb-3 flex items-center gap-2 text-sm font-semibold uppercase tracking-[.18em] text-brand">
-              <ShoppingBag className="size-5" /> Lakoh Sport store
+            <p className="mb-3 flex items-center gap-3 font-heading text-sm font-bold uppercase tracking-[.18em] text-ink-foreground/80">
+              <span aria-hidden className="h-[3px] w-10 bg-brand" />
+              Lakoh Sport store
             </p>
             <h1 className="text-display text-5xl font-extrabold sm:text-6xl">Shop</h1>
-            <p className="mt-3 max-w-xl text-ink-muted">Jerseys, pants, socks and more, ready to wear. Or design a kit that is all yours.</p>
+            <p className="mt-3 max-w-xl text-balance text-ink-muted">
+              Jerseys, pants, socks and more, ready to wear.
+              {/* Second sentence on its own line, so no word is left alone at the end. */}
+              <span className="sm:block"> Or design a kit that is all yours.</span>
+            </p>
           </div>
           <Link
             href="/jersey-designer"
-            className="inline-flex h-11 w-fit shrink-0 items-center gap-2 rounded-lg border border-white/20 px-5 text-sm font-semibold hover:bg-white/10"
+            className="inline-flex h-11 w-fit shrink-0 items-center gap-2 rounded-lg border border-white/20 bg-ink/70 px-5 text-sm font-semibold backdrop-blur-sm hover:bg-ink/85"
           >
             <Sparkles className="size-4 text-brand" /> Design your own
           </Link>

@@ -22,3 +22,9 @@ export function uploadCustomerAvatar(file: File) {
   return request<{ data: CustomerProfile }>("/avatar", { method: "POST", body });
 }
 export const removeCustomerAvatar = () => request<{ data: CustomerProfile }>("/avatar", { method: "DELETE" });
+
+/** Password, two-step sign-in (email code) and linked Google / Facebook. */
+export type CustomerSecurity = { email: string; hasPassword: boolean; twoFactorEnabled: boolean; google: boolean; facebook: boolean };
+export const getCustomerSecurity = () => request<{ data: CustomerSecurity }>("/security").then((result) => result.data);
+export const setTwoFactor = (enabled: boolean, currentPassword: string) =>
+  request<{ message: string; data: { twoFactorEnabled: boolean } }>("/two-factor", { method: "PUT", body: JSON.stringify({ enabled, currentPassword }) });

@@ -95,7 +95,7 @@ const GROUPS = [
     icon: UserRound,
     links: [
       { href: "/profile", label: "Profile", icon: UserRound },
-      { href: "/profile/password", label: "Change Password", icon: KeyRound },
+      { href: "/profile/password", label: "Password & Security", icon: KeyRound },
       { href: "/profile/notifications", label: "Notifications", icon: Bell },
       { href: "/profile/review", label: "My Review", icon: Star },
     ],

@@ -1,56 +1,71 @@
 import { API_URL } from "@/lib/config";
 
-export async function registerCustomer(data: {
-  name: string;
-  email: string;
-  password: string;
-  phone?: string;
-}) {
-  const response = await fetch(
-    `${API_URL}/api/customers/register`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(data),
-    }
-  );
+/** A signed-in customer as the sign-in endpoints return it. */
+export type SignedIn = {
+  customer: { id: number; name: string; email: string; phone: string | null; avatarUrl: string | null; theme?: "light" | "dark" | "system" };
+  token: string;
+};
 
-  const result = await response.json();
+/** An emailed 6-digit code waiting to be entered (sign-up or two-step sign-in). */
+export type Verification = { ticket: string; email: string; expiresAt: string; resendAt: string };
 
-  if (!response.ok) {
+export type AuthConfig = { google: { clientId: string } | null; facebook: { appId: string } | null };
+
+async function post<T>(path: string, body: unknown, fallback: string): Promise<{ data: T; message: string }> {
+  const response = await fetch(`${API_URL}/api/customers/${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result?.success) {
     // Validation replies carry the real reason in errors[0] (e.g. which password rule failed).
-    throw new Error(result.errors?.[0]?.message || result.message || "Registration failed");
+    throw new Error(result?.errors?.[0]?.message || result?.message || fallback);
   }
-
-  return result;
+  return { data: result.data as T, message: result.message as string };
 }
 
-export async function loginCustomer(data: {
-  email: string;
-  password: string;
-}) {
-  const response = await fetch(
-    `${API_URL}/api/customers/login`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(data),
-    }
-  );
-
-  const result = await response.json();
-
-  if (!response.ok) {
-    throw new Error(result.message || "Login failed");
-  }
-
-  return result;
+/** Check the details and email a code; the account is created by verifyRegistration. */
+export async function registerCustomer(data: { name: string; email: string; password: string; phone?: string }) {
+  return (await post<{ verification: Verification }>("register", data, "Registration failed")).data.verification;
 }
 
+export async function verifyRegistration(ticket: string, code: string) {
+  return (await post<SignedIn>("register/verify", { ticket, code }, "Unable to check the code")).data;
+}
+
+/** Signed in, or a code is needed first (two-step sign-in). */
+export async function loginCustomer(data: { email: string; password: string }) {
+  return (await post<SignedIn | { otpRequired: true; verification: Verification }>("login", data, "Login failed")).data;
+}
+
+export async function verifyLogin(ticket: string, code: string) {
+  return (await post<SignedIn>("login/verify", { ticket, code }, "Unable to check the code")).data;
+}
+
+export async function resendEmailCode(ticket: string) {
+  return (await post<{ verification: Verification }>("email-code/resend", { ticket }, "Unable to send a new code")).data.verification;
+}
+
+export async function socialLogin(provider: "google", credential: string): Promise<SignedIn>;
+export async function socialLogin(provider: "facebook", accessToken: string): Promise<SignedIn>;
+export async function socialLogin(provider: "google" | "facebook", token: string) {
+  const body = provider === "google" ? { credential: token } : { accessToken: token };
+  return (await post<SignedIn>(`auth/${provider}`, body, "Sign-in failed")).data;
+}
+
+let config: Promise<AuthConfig> | null = null;
+/** Which sign-in providers are set up on the server (cached). */
+export function getAuthConfig() {
+  config ??= fetch(`${API_URL}/api/customers/auth-config`, { cache: "no-store" })
+    .then((response) => response.json())
+    .then((result) => (result?.data ?? { google: null, facebook: null }) as AuthConfig)
+    .catch(() => {
+      config = null;
+      return { google: null, facebook: null };
+    });
+  return config;
+}
 
 export async function getCustomerProfile(token: string) {
   const response = await fetch(`${API_URL}/api/customers/me`, {
@@ -70,14 +85,7 @@ export async function getCustomerProfile(token: string) {
 }
 
 async function postAccount(path: string, body: unknown): Promise<string> {
-  const response = await fetch(`${API_URL}/api/customers/${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const result = await response.json().catch(() => null);
-  if (!response.ok || !result?.success) throw new Error(result?.message || "Something went wrong. Please try again.");
-  return result.message as string;
+  return (await post<unknown>(path, body, "Something went wrong. Please try again.")).message;
 }
 
 /** Email a password reset link (the reply is the same whether or not the account exists). */

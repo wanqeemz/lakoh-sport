@@ -14,10 +14,19 @@ export type Product = {
   description: string | null;
   price: string;
   image: string | null;
+  /** Every picture in gallery order (first = main). */
+  images?: string[] | null;
+  /** Shown in the shop (false = hidden). */
+  isActive?: boolean;
+  /** This product's own size chart (jersey / pants, cm). Null = the standard chart for its category. */
+  sizeChart?: ProductSizeChart | null;
   createdAt: string;
   updatedAt: string;
   variants: ProductVariant[];
 };
+
+/** Size chart values per size (cm by column key) and a note under the chart. */
+export type ProductSizeChart = { rows: Record<string, Record<string, number | null>>; note: string };
 
 export type ProductPagination = {
   page: number;
@@ -58,5 +67,8 @@ export type ProductInput = {
   description?: string | null;
   price: number;
   image?: string;
+  images?: string[];
+  isActive?: boolean;
+  sizeChart?: { rows: { size: string; values: Record<string, number | null> }[]; note: string } | null;
   variants: { size: ProductVariant["size"]; stock: number }[];
 };

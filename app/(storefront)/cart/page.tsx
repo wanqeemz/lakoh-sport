@@ -36,6 +36,7 @@ import {
 } from "@/lib/custom-jersey";
 import { designStyle, imageCount, printsNames, styleLabel } from "@/lib/jersey-design";
 import { useCartStore } from "@/lib/store/cart-store";
+import { useUnavailableProducts } from "@/lib/use-unavailable-products";
 import { hasCartItemId, type CartItem } from "@/lib/types/cart";
 import { teamSizeSummary } from "@/lib/team-order";
 
@@ -67,6 +68,8 @@ export default function CartPage() {
   const pieces = cartItems.reduce((sum, item) => sum + cartLine(item, cartItems).quantity, 0);
   const customCount = customJerseyQuantity(cartItems);
   const nextTier = customCount ? nextPriceTier(customCount) : null;
+  const unavailable = useUnavailableProducts(cartItems);
+  const blocked = cartItems.some((item) => item.type !== "CUSTOM_JERSEY" && unavailable.has(item.productId));
   const tierPrice = customCount ? customJerseyUnitPrice(customCount) : null;
 
   function remove(item: CartItem) {
@@ -160,13 +163,14 @@ export default function CartPage() {
                 const image = assetUrl(item.image);
                 const isCustom = item.type === "CUSTOM_JERSEY";
                 const isTeam = item.type === "TEAM_ORDER";
+                const gone = !isCustom && unavailable.has(item.productId);
                 const editHref = isCustom
                   ? `/jersey-designer?edit=${encodeURIComponent(item.cartItemId)}`
                   : isTeam
                     ? `/products/${item.productId}?team=${encodeURIComponent(item.cartItemId)}#team-order`
                     : `/products/${item.productId}`;
                 return (
-                  <article key={itemKey(item)} className="flex gap-4 rounded-2xl border bg-card p-4 shadow-sm sm:gap-5 sm:p-5">
+                  <article key={itemKey(item)} className={`flex gap-4 rounded-2xl border bg-card p-4 shadow-sm sm:gap-5 sm:p-5 ${gone ? "border-destructive/50 opacity-80" : ""}`}>
                     <Link
                       href={editHref}
                       className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-white sm:size-32"
@@ -185,6 +189,11 @@ export default function CartPage() {
                           {isCustom && (
                             <span className="mb-1 inline-flex items-center gap-1 rounded-full bg-ink px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand">
                               <Sparkles className="size-3" /> Custom
+                            </span>
+                          )}
+                          {gone && (
+                            <span className="mb-1 mr-1.5 inline-flex items-center rounded-full bg-destructive px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
+                              No longer available
                             </span>
                           )}
                           {isTeam && (
@@ -343,9 +352,20 @@ export default function CartPage() {
                   </div>
                 </dl>
                 <div className="space-y-3 px-5 pb-5">
-                  <Button variant="brand" size="lg" className="h-12 w-full text-base" nativeButton={false} render={<Link href="/checkout" />}>
-                    Checkout <ArrowRight className="size-5" />
-                  </Button>
+                  {blocked ? (
+                    <>
+                      <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                        Some items are no longer available. Remove them to continue to checkout.
+                      </p>
+                      <Button variant="brand" size="lg" className="h-12 w-full text-base" disabled>
+                        Checkout <ArrowRight className="size-5" />
+                      </Button>
+                    </>
+                  ) : (
+                    <Button variant="brand" size="lg" className="h-12 w-full text-base" nativeButton={false} render={<Link href="/checkout" />}>
+                      Checkout <ArrowRight className="size-5" />
+                    </Button>
+                  )}
                   <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
                     <Lock className="size-3" /> Secure payment with Billplz
                   </p>

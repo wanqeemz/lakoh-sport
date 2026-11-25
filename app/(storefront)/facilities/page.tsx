@@ -43,6 +43,7 @@ import { DayStatusBadge, DayStatusPanel } from "@/components/facilities/day-stat
 import { ClosureNotice } from "@/components/facilities/closure-notice";
 import { directionsUrl, mapEmbedUrl } from "@/lib/maps";
 import { cn } from "@/lib/utils";
+import { requireLogin } from "@/lib/login-gate";
 
 type Slot = DayAvailability["slots"][number];
 
@@ -148,10 +149,7 @@ function BookingPanel({ facility, closures }: { facility: Facility; closures: Cl
   async function book(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving || start === null) return;
-    if (!localStorage.getItem("customerToken")) {
-      setError("Please sign in before confirming your booking.");
-      return;
-    }
+    if (!requireLogin("book a pitch")) return;
     setSaving(true);
     setError("");
     try {
@@ -584,8 +582,9 @@ export default function FacilitiesPage() {
         <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-r from-ink/95 via-ink/70 to-ink/20" />
         <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink/80 via-transparent to-ink/30" />
         <div className="relative mx-auto max-w-6xl px-4 py-12 sm:py-16 lg:px-8">
-          <p className="mb-3 flex items-center gap-2 text-sm font-semibold uppercase tracking-[.18em] text-brand">
-            <Trophy className="size-5" /> Lakoh Arena
+          <p className="mb-3 flex items-center gap-3 font-heading text-sm font-bold uppercase tracking-[.18em] text-ink-foreground/80">
+            <span aria-hidden className="h-[3px] w-10 bg-brand" />
+            Lakoh Arena
           </p>
           <h1 className="text-display max-w-2xl text-5xl font-extrabold leading-[0.95] sm:text-7xl">
             Book the pitch.

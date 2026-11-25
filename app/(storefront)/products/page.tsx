@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { ShopView } from "@/components/shop/shop-view";
 
 export const metadata: Metadata = {
-  title: "Shop · Lakoh Sport",
+  title: "Lakoh Sport",
   description: "Jerseys, pants, socks and accessories from Lakoh Sport.",
 };
 

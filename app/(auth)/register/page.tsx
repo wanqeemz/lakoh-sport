@@ -1,17 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 
-import { registerCustomer } from "@/lib/api/auth";
+import { registerCustomer, verifyRegistration, type Verification } from "@/lib/api/auth";
 import { passwordProblem } from "@/lib/password-policy";
-import { loginUrl } from "@/lib/login-handoff";
+import { completeLogin } from "@/lib/complete-login";
 import { PasswordChecklist } from "@/components/account/password-checklist";
+import { CodeStep } from "@/components/auth/code-step";
+import { SocialButtons } from "@/components/auth/social-buttons";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -54,7 +55,14 @@ type RegisterForm = z.infer<typeof registerSchema>;
 export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState("");
-  const router = useRouter();
+  // Step 2: the 6-digit code emailed to confirm the address.
+  const [verification, setVerification] = useState<Verification | null>(null);
+  const [loginHref, setLoginHref] = useState("/login");
+  useEffect(() => {
+    const redirect = new URLSearchParams(window.location.search).get("redirect");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read the URL once on the client
+    if (redirect) setLoginHref(`/login?redirect=${encodeURIComponent(redirect)}`);
+  }, []);
 
   const {
     register,
@@ -70,10 +78,8 @@ export default function RegisterPage() {
     setServerError("");
 
     try {
-      await registerCustomer(data);
-      // Straight to sign-in with a "created" message, so it's clear the account exists.
-      const redirect = new URLSearchParams(window.location.search).get("redirect");
-      router.replace(loginUrl("created", { email: data.email, redirect }));
+      // The account is created once the emailed code is entered.
+      setVerification(await registerCustomer(data));
     } catch (error) {
       setServerError(
         error instanceof Error
@@ -103,6 +109,20 @@ export default function RegisterPage() {
         </CardHeader>
 
         <CardContent>
+          {verification ? (
+            <CodeStep
+              verification={verification}
+              title="Confirm your email"
+              description="Enter the 6-digit code we sent to"
+              verify={verifyRegistration}
+              onDone={completeLogin}
+              onBack={() => setVerification(null)}
+            />
+          ) : (
+          <>
+          <div className="mb-5">
+            <SocialButtons onSignedIn={completeLogin} label="Sign up" />
+          </div>
           <form
             onSubmit={handleSubmit(onSubmit)}
             className="space-y-5"
@@ -231,13 +251,15 @@ export default function RegisterPage() {
             <p className="text-center text-sm text-muted-foreground">
               Already have an account?{" "}
               <Link
-                href="/login"
+                href={loginHref}
                 className="font-medium text-foreground underline-offset-4 hover:underline"
               >
                 Sign in
               </Link>
             </p>
           </form>
+          </>
+          )}
         </CardContent>
       </Card>
     </main>

@@ -25,7 +25,6 @@ import {
   Moon,
   Plus,
   Redo2,
-  Sparkles,
   Sun,
   Trash2,
   Undo2,
@@ -39,6 +38,8 @@ import { clearDraft, readDraft, writeDraft } from "@/components/jersey/designer-
 import { duplicateNumbers, parsePlayerRows, rowProblems, rowToPlayer, type ImportRow } from "@/components/jersey/player-import";
 import { ColorField } from "@/components/jersey/color-field";
 import { DesignNameDialog } from "@/components/jersey/design-name-dialog";
+import { SizeGuide } from "@/components/jersey/size-guide";
+import { CUSTOMER_TOKEN_EVENT } from "@/lib/login-gate";
 import { useDesignAssets } from "@/components/jersey/template/design-images";
 import {
   createDefaultDesign,
@@ -171,7 +172,7 @@ const newPlayer = (size: JerseySizeOption = "M", number = ""): PlayerRow => ({
 const money = (value: number) => `RM ${value.toFixed(2)}`;
 
 // Customer login token from localStorage. undefined = not known yet (server render).
-const TOKEN_EVENT = "customer-token-change";
+const TOKEN_EVENT = CUSTOMER_TOKEN_EVENT;
 function subscribeToken(onChange: () => void) {
   window.addEventListener("storage", onChange);
   window.addEventListener(TOKEN_EVENT, onChange);
@@ -1002,8 +1003,9 @@ function DesignerWorkspace({
         />
         <div aria-hidden className="absolute inset-0 -z-10 bg-ink/55 sm:bg-transparent sm:bg-gradient-to-r sm:from-ink/90 sm:via-ink/45 sm:to-transparent" />
         <div className="space-y-3">
-          <p className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.2em] text-brand">
-            <Sparkles className="size-4" /> Lakoh Sport Sublimation
+          <p className="flex items-center gap-3 font-heading text-sm font-bold uppercase tracking-[.18em] text-ink-foreground/80">
+            <span aria-hidden className="h-[3px] w-10 bg-brand" />
+            Lakoh Sport Sublimation
           </p>
           <h1 className="text-display text-5xl font-extrabold sm:text-6xl">
             {mode.kind === "new" ? (
@@ -1016,8 +1018,9 @@ function DesignerWorkspace({
               </>
             )}
           </h1>
-          <p className="max-w-2xl text-ink-muted">
-            Pick a style, add your artwork and sponsors, set the colours and the names. The live 3D view shows every change.
+          <p className="max-w-2xl text-balance text-ink-muted">
+            Pick a style, add your artwork and sponsors, set the colours and the names.
+            <span className="sm:block"> The live 3D view shows every change.</span>
           </p>
         </div>
         {/* Phones: one swipeable row. Wider screens: the steps wrap so all of them stay visible. */}
@@ -1622,6 +1625,10 @@ function DesignerWorkspace({
             )}
           </div>
           <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2 px-1">
+              <p className="text-xs text-muted-foreground">Not sure of the size?</p>
+              <SizeGuide picked={players.map((player) => player.size)} />
+            </div>
             <div className={`grid ${playerGrid} gap-2 px-1 text-xs font-medium text-muted-foreground`}>
               <span />
               {withNames ? (

@@ -144,8 +144,9 @@ export default function HomePage() {
         <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-40 bg-gradient-to-t from-ink/90 to-transparent" />
         <div className="mx-auto flex min-h-[600px] max-w-[1440px] items-center px-6 py-16 sm:px-12 sm:py-24 lg:min-h-[680px] xl:px-20">
           <div className="max-w-2xl">
-            <p className="mb-7 inline-flex items-center gap-2 rounded-full border border-brand/40 bg-brand/10 px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[.2em] text-brand">
-              <Sparkles className="size-3.5" /> The Lakoh Sport collection
+            <p className="mb-7 flex items-center gap-3 font-heading text-sm font-bold uppercase tracking-[.18em] text-ink-foreground/80">
+              <span aria-hidden className="h-[3px] w-10 bg-brand" />
+              Jerseys · Custom kits · Pitch booking
             </p>
             <h1 className="text-display text-[clamp(3.6rem,8.5vw,8rem)] font-extrabold">
               Your game.

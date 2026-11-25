@@ -11,6 +11,9 @@ import { CustomJerseyUploadError, uploadCustomJerseyImage } from "@/lib/api/cust
 import { PRODUCT_SIZES, sizeLabel, type ProductSize } from "@/lib/api/products";
 import { assetUrl } from "@/lib/custom-jersey";
 import { useCartStore } from "@/lib/store/cart-store";
+import { requireLogin } from "@/lib/login-gate";
+import { SizeChartButton } from "@/components/shop/size-chart-dialog";
+import type { ProductSizeChart } from "@/lib/types/product";
 import { sizeCounts, teamSizeSummary, TEAM_NAME_MAX, TEAM_ORDER_MAX_PLAYERS } from "@/lib/team-order";
 import type { JerseySize, TeamOrderCartItem } from "@/lib/types/cart";
 import { cn } from "@/lib/utils";
@@ -28,7 +31,7 @@ const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? 
  * name and number, plus an optional team logo and notes. Goes into the cart
  * as one line; the order splits it per size for stock.
  */
-export function TeamOrderBuilder({ productId, name, image, price, variants }: { productId: number; name: string; image: string | null; price: number; variants: Variant[] }) {
+export function TeamOrderBuilder({ productId, name, image, price, variants, sizeChart }: { productId: number; name: string; image: string | null; price: number; variants: Variant[]; sizeChart?: ProductSizeChart | null }) {
   const router = useRouter();
   const search = useSearchParams();
   const editId = search.get("team");
@@ -106,11 +109,9 @@ export function TeamOrderBuilder({ productId, name, image, price, variants }: { 
   }
 
   async function uploadLogo(file: File) {
+    if (!requireLogin("upload your team logo", `/products/${productId}#team-order`)) return;
     const token = localStorage.getItem("customerToken");
-    if (!token) {
-      router.push(`/login?redirect=${encodeURIComponent(`/products/${productId}#team-order`)}`);
-      return;
-    }
+    if (!token) return;
     setUploading(true);
     try {
       const upload = await uploadCustomJerseyImage(token, file, "ARTWORK", file.name);
@@ -124,6 +125,7 @@ export function TeamOrderBuilder({ productId, name, image, price, variants }: { 
   }
 
   function save() {
+    if (!requireLogin("add a team order to your cart", `/products/${productId}#team-order`)) return;
     setTried(true);
     if (!players.length) {
       toast.add({ title: "Add at least one player", description: "Type a name or a number for each jersey.", type: "error" });
@@ -193,9 +195,12 @@ export function TeamOrderBuilder({ productId, name, image, price, variants }: { 
               <p className="text-sm font-semibold uppercase tracking-wider">
                 Players <span className="font-normal normal-case tracking-normal text-muted-foreground">({players.length} jersey{players.length === 1 ? "" : "s"})</span>
               </p>
-              <Button type="button" variant="outline" size="sm" onClick={() => setPasteOpen((value) => !value)}>
-                <ClipboardPaste className="size-4" /> Paste a list
-              </Button>
+              <div className="flex flex-wrap items-center gap-3">
+                <SizeChartButton category="JERSEY" productChart={sizeChart} />
+                <Button type="button" variant="outline" size="sm" onClick={() => setPasteOpen((value) => !value)}>
+                  <ClipboardPaste className="size-4" /> Paste a list
+                </Button>
+              </div>
             </div>
 
             {pasteOpen && (

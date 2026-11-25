@@ -53,6 +53,8 @@ export async function getProducts({
 
   params.set("page", String(page));
   params.set("limit", String(limit));
+  // The office list shows hidden products too (the shop never does).
+  params.set("includeHidden", "1");
 
   const response = await fetch(
     `${API_URL}/api/products?${params.toString()}`

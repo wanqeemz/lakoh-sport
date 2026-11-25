@@ -40,6 +40,41 @@ export const JERSEY_SIZE_GROUPS = [
   { label: "Adult", sizes: ADULT_JERSEY_SIZES },
 ] as const;
 
+/**
+ * Custom jersey size chart: the finished jersey laid flat, in cm.
+ *   width    armpit to armpit (chest all round = width x 2)
+ *   length   highest point of the shoulder to the hem
+ *   shoulder shoulder seam to shoulder seam, across the back
+ *   sleeve   short sleeve, shoulder seam to the sleeve end
+ * The customer Size Guide shows it, and the production print files grade each
+ * part from width and length, so both always agree. Change it here to match
+ * the tailor's chart.
+ */
+export type JerseySizeMeasurements = { width: number; length: number; shoulder: number; sleeve: number };
+export const JERSEY_SIZE_CHART: Record<JerseySizeOption, JerseySizeMeasurements> = {
+  "4Y": { width: 36, length: 50, shoulder: 30, sleeve: 13 },
+  "6Y": { width: 38, length: 54, shoulder: 32, sleeve: 14 },
+  "8Y": { width: 41, length: 58, shoulder: 34, sleeve: 15 },
+  "10Y": { width: 43, length: 62, shoulder: 36, sleeve: 16 },
+  "12Y": { width: 45, length: 65, shoulder: 38, sleeve: 17 },
+  "14Y": { width: 47, length: 68, shoulder: 40, sleeve: 18 },
+  XS: { width: 47, length: 70, shoulder: 41, sleeve: 19 },
+  S: { width: 49, length: 72, shoulder: 43, sleeve: 20 },
+  M: { width: 51, length: 74, shoulder: 45, sleeve: 21 },
+  L: { width: 54, length: 76, shoulder: 47, sleeve: 22 },
+  XL: { width: 57, length: 78, shoulder: 49, sleeve: 23 },
+  XXL: { width: 60, length: 80, shoulder: 51, sleeve: 24 },
+};
+
+/** Room a jersey needs over the body (cm, all round) for a regular sports fit. */
+export const JERSEY_CHEST_EASE_CM = 8;
+
+/** Smallest size whose chest fits a body chest of `chestCm` (all round), or null when even the biggest is too small. */
+export function recommendJerseySize(chestCm: number, group: "kids" | "adult"): JerseySizeOption | null {
+  const sizes = group === "kids" ? KIDS_JERSEY_SIZES : ADULT_JERSEY_SIZES;
+  return sizes.find((size) => JERSEY_SIZE_CHART[size].width * 2 >= chestCm + JERSEY_CHEST_EASE_CM) ?? null;
+}
+
 // Order matters: full designs are printed first, logos on top of them.
 export const CUSTOM_JERSEY_ZONES = [
   "FRONT_FULL",

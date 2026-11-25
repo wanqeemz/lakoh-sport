@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ScrollText } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "Terms & Conditions · Lakoh Sport",
+  title: "Lakoh Sport",
   description: "Terms for shopping, custom jerseys, delivery and pitch bookings at Lakoh Sport.",
 };
 

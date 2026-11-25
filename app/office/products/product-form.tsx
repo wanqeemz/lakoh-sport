@@ -12,6 +12,8 @@ import { CATEGORY_LABEL_ONE, PRODUCT_CATEGORIES, PRODUCT_SIZES, sizeLabel, type 
 import { productSchema, type ProductFormData } from "@/lib/validations/product.schema";
 import type { Product } from "@/lib/types/product";
 import { cn } from "@/lib/utils";
+import { SizeChartFields, sizeChartPayload, type SizeChartDraft } from "./size-chart-fields";
+import { ProductImagesField, savedImages, type ProductImageItem } from "./product-images-field";
 
 type ProductFormProps = {
   product?: Product;
@@ -30,7 +32,9 @@ const field = "mt-2 w-full rounded-md border bg-background px-3 py-2 text-sm";
 
 export function ProductForm({ product, onSuccess }: ProductFormProps) {
   const router = useRouter();
-  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [pictures, setPictures] = useState<ProductImageItem[]>(() => savedImages(product));
+  const [sizeChart, setSizeChart] = useState<SizeChartDraft | null>(null);
+  const [isActive, setIsActive] = useState(product?.isActive !== false);
 
   const initialCategory: ProductCategory = product?.category ?? "JERSEY";
   const {
@@ -60,6 +64,8 @@ export function ProductForm({ product, onSuccess }: ProductFormProps) {
   });
 
   const variants = useWatch({ control, name: "variants" });
+  const category = useWatch({ control, name: "category" });
+  const offeredSizes = (variants ?? []).filter((variant) => variant.offered).map((variant) => variant.size);
 
   // New product: switching the category switches the default sizes.
   function onCategoryChange(category: ProductCategory) {
@@ -69,10 +75,10 @@ export function ProductForm({ product, onSuccess }: ProductFormProps) {
 
   async function onSubmit(data: ProductFormData) {
     try {
-      let imageUrl = product?.image ?? undefined;
-      if (imageFile) {
-        const response = await uploadProductImage(imageFile);
-        imageUrl = response.data.imageUrl;
+      // Upload the newly chosen pictures, keeping the gallery order.
+      const images: string[] = [];
+      for (const picture of pictures) {
+        images.push(picture.file ? (await uploadProductImage(picture.file)).data.imageUrl : picture.url);
       }
 
       const payload = {
@@ -80,7 +86,11 @@ export function ProductForm({ product, onSuccess }: ProductFormProps) {
         category: data.category,
         description: data.description || null,
         price: data.price,
-        image: imageUrl,
+        image: images[0],
+        images,
+        isActive,
+        // Jersey / pants: this product's own size chart (other kinds have none).
+        sizeChart: data.category === "JERSEY" || data.category === "PANTS" ? sizeChartPayload(sizeChart, offeredSizes) : null,
         variants: data.variants.filter((variant) => variant.offered).map(({ size, stock }) => ({ size, stock })),
       };
 
@@ -94,6 +104,7 @@ export function ProductForm({ product, onSuccess }: ProductFormProps) {
 
       onSuccess?.();
       reset();
+      if (!product) setPictures([]);
       router.refresh();
     } catch (error) {
       console.error(error);
@@ -157,18 +168,17 @@ export function ProductForm({ product, onSuccess }: ProductFormProps) {
         {errors.description && <p className="mt-1 text-sm text-red-500">{errors.description.message}</p>}
       </div>
 
-      <div>
-        <label className="text-sm font-medium" htmlFor="product-image">
-          Product Image
-        </label>
-        <input
-          id="product-image"
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          onChange={(event) => setImageFile(event.target.files?.[0] ?? null)}
-          className={field}
-        />
-      </div>
+      <ProductImagesField items={pictures} onChange={setPictures} />
+
+      <label className="flex cursor-pointer items-start gap-3 rounded-lg border p-3">
+        <input type="checkbox" checked={isActive} onChange={(event) => setIsActive(event.target.checked)} className="mt-0.5 size-4 shrink-0" />
+        <span>
+          <span className="block text-sm font-medium">Show in shop</span>
+          <span className="block text-xs text-muted-foreground">
+            Untick to hide it: customers can&apos;t find, add or buy it. Stock, pictures and past orders stay.
+          </span>
+        </span>
+      </label>
       </div>
 
       {/* Right: sizes and stock */}
@@ -212,6 +222,8 @@ export function ProductForm({ product, onSuccess }: ProductFormProps) {
           <p className="mt-1 text-sm text-red-500">{errors.variants?.root?.message ?? errors.variants?.message}</p>
         )}
       </div>
+
+      <SizeChartFields category={category} sizes={offeredSizes} initial={product?.sizeChart} draft={sizeChart} onChange={setSizeChart} />
 
       <div className="flex justify-end border-t pt-4 md:col-span-2">
       <button

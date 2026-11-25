@@ -3,6 +3,7 @@ import { StorefrontHeader } from "@/components/layout/storefront-header";
 import { Suspense } from "react";
 import { ClosureBanner } from "@/components/layout/closure-banner";
 import { ChatWidget } from "@/components/chat/chat-widget";
+import { LoginPrompt } from "@/components/auth/login-prompt";
 
 export default function StorefrontLayout({
   children,
@@ -18,6 +19,7 @@ export default function StorefrontLayout({
       <Suspense fallback={null}>
         <ChatWidget />
       </Suspense>
+      <LoginPrompt />
     </>
   );
 }
