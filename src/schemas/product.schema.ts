@@ -37,6 +37,28 @@ const productFields = {
     .string()
     .optional(),
 
+  // Gallery in order (first = main picture). Only files uploaded to this shop.
+  images: z
+    .array(z.string().regex(/^\/uploads\/products\/[\w.-]+$/, "Invalid product image"))
+    .max(8, "Up to 8 pictures per product")
+    .refine((list) => new Set(list).size === list.length, "Each picture can only be added once")
+    .optional(),
+
+  // Jersey / pants only: this product's own size chart (cm). Null = the standard chart.
+  sizeChart: z
+    .object({
+      rows: z
+        .array(z.object({ size: z.enum(["XS", "S", "M", "L", "XL", "XXL"]), values: z.record(z.string().max(20), z.number().min(0).max(300).nullable()) }).strict())
+        .max(6),
+      note: z.string().trim().max(500),
+    })
+    .strict()
+    .nullable()
+    .optional(),
+
+  // Show in the shop (false = hidden).
+  isActive: z.boolean().optional(),
+
   variants: z
     .array(productVariantSchema)
     .min(1, "At least one product size is required")

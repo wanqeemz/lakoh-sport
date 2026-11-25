@@ -15,8 +15,22 @@ import {
 import { validate } from "../middleware/validate";
 import { uploadProductImage } from "../config/upload";
 import { deleteProductImage } from "../utils/product-image";
+import { productSizeChart } from "./size-charts.routes";
 
 const router = Router();
+
+/** `image` + `images` from a request: the gallery in order, the first is the main picture. */
+function gallery(body: { image?: string; images?: string[] }) {
+  const images = body.images ?? (body.image ? [body.image] : []);
+  return { image: images[0] ?? null, images };
+}
+
+/** Every picture of a product (older products only have `image`). */
+function galleryOf(product: { image: string | null; images?: unknown } | null) {
+  if (!product) return [];
+  const list = Array.isArray(product.images) ? product.images.filter((item): item is string => typeof item === "string") : [];
+  return list.length ? list : product.image ? [product.image] : [];
+}
 
 // ### Use the pagination and limit
 router.get("/", async (req, res) => {
@@ -80,7 +94,10 @@ router.get("/", async (req, res) => {
     const skip = (page - 1) * limit;
 
     // Everything except the category, so the category tabs can show their counts.
+    // The office list asks for hidden products too (?includeHidden=1); the shop never shows them.
+    const includeHidden = req.query.includeHidden === "1";
     const baseWhere: Prisma.ProductWhereInput = {
+      ...(includeHidden ? {} : { isActive: true }),
       ...(search ? { OR: [{ name: { contains: search } }, { description: { contains: search } }] } : {}),
       ...(minPrice !== undefined || maxPrice !== undefined
         ? { price: { ...(minPrice !== undefined ? { gte: minPrice } : {}), ...(maxPrice !== undefined ? { lte: maxPrice } : {}) } }
@@ -106,7 +123,7 @@ router.get("/", async (req, res) => {
 
       prisma.product.groupBy({ by: ["category"], where: baseWhere, _count: { _all: true } }),
 
-      prisma.product.aggregate({ _min: { price: true }, _max: { price: true } }),
+      prisma.product.aggregate({ where: includeHidden ? {} : { isActive: true }, _min: { price: true }, _max: { price: true } }),
     ]);
 
     const totalPages = Math.ceil(total / limit);
@@ -158,7 +175,9 @@ router.post(
         category: req.body.category,
         description: req.body.description,
         price: req.body.price,
-        image: req.body.image,
+        ...gallery(req.body),
+        isActive: req.body.isActive ?? true,
+        sizeChart: productSizeChart(req.body.category, req.body.sizeChart) ?? Prisma.DbNull,
 
         variants: {
           create: req.body.variants,
@@ -261,7 +280,11 @@ router.put(
           category: req.body.category,
           description: req.body.description,
           price: req.body.price,
-          image: req.body.image,
+          // Pictures left out of the request = keep the current ones.
+          ...(req.body.images === undefined && req.body.image === undefined ? {} : gallery(req.body)),
+          ...(typeof req.body.isActive === "boolean" ? { isActive: req.body.isActive } : {}),
+          // Left out of the request = keep the current chart.
+          ...(req.body.sizeChart === undefined ? {} : { sizeChart: productSizeChart(req.body.category, req.body.sizeChart) ?? Prisma.DbNull }),
         },
       });
 
@@ -292,6 +315,10 @@ router.put(
       });
     });
 
+      // Pictures taken out of the gallery: remove their files.
+      const kept = new Set(galleryOf(product));
+      for (const old of galleryOf(existingProduct)) if (!kept.has(old)) await deleteProductImage(old);
+
       res.json({
         success: true,
         data: product,
@@ -306,6 +333,21 @@ router.put(
     }
   }
 );
+
+// PATCH /api/products/:id/visibility { isActive } — show in / hide from the shop.
+router.patch("/:id/visibility", authenticateAdmin, authorizeAdmin("ADMIN", "SALES_ADMIN"), async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ success: false, message: "Invalid product ID" });
+  if (typeof req.body?.isActive !== "boolean") return res.status(400).json({ success: false, message: "Choose show or hide" });
+  try {
+    const product = await prisma.product.update({ where: { id }, data: { isActive: req.body.isActive }, include: { variants: true } });
+    return res.json({ success: true, data: product, message: product.isActive ? "Product is shown in the shop" : "Product is hidden from the shop" });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") return res.status(404).json({ success: false, message: "Product not found" });
+    console.error("Failed to change product visibility:", error);
+    return res.status(500).json({ success: false, message: "Unable to update the product" });
+  }
+});
 
 // delete product
 router.delete(
@@ -352,7 +394,7 @@ router.delete(
       where: { id },
     });
 
-    await deleteProductImage(existingProduct.image);
+    for (const image of galleryOf(existingProduct)) await deleteProductImage(image);
 
     res.json({
       success: true,

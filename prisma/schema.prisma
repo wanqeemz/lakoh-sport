@@ -26,7 +26,16 @@ model Product {
   category    ProductCategory @default(JERSEY)
   description String?         @db.Text
   price       Decimal         @db.Decimal(10, 2)
+  // Main picture (always the first of `images`; used by the cart, orders and lists).
   image       String?
+  // Every picture in gallery order (up to 8), e.g. ["/uploads/products/a.png", …].
+  images      Json?
+  // This product's own size chart (jersey / pants): { rows: [{ size, values }], note }, in cm.
+  // Null = use the standard chart for its category (Office > Settings).
+  sizeChart   Json?
+  // Shown in the shop. Hidden products can't be found, added to the cart or bought;
+  // the office still sees them and past orders keep them.
+  isActive    Boolean         @default(true)
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
 
@@ -34,6 +43,7 @@ model Product {
   variants   ProductVariant[]
 
   @@index([category])
+  @@index([isActive])
   @@map("products")
 }
 
@@ -41,7 +51,14 @@ model Customer {
   id              Int             @id @default(autoincrement())
   name            String
   email           String          @unique
-  passwordHash    String
+  // Null for accounts made with Google / Facebook until a password is set.
+  passwordHash    String?
+  // Set once the email address is confirmed (sign-up code, Google or Facebook).
+  emailVerifiedAt DateTime?
+  googleId        String?         @unique @db.VarChar(64)
+  facebookId      String?         @unique @db.VarChar(64)
+  // Two-step sign-in: a code is emailed after the password.
+  twoFactorEnabled Boolean        @default(false)
   phone           String?
   avatarUrl       String?         @db.VarChar(255)
   themePreference ThemePreference @default(SYSTEM)
@@ -55,7 +72,7 @@ model Customer {
   passwordResets      PasswordReset[]
   review              Review?
   notifications       Notification[]
-  chatThread          ChatThread?
+  chatThreads         ChatThread[]
 
   @@map("customers")
 }
@@ -278,6 +295,8 @@ model Admin {
   passwordHash    String
   role            AdminRole       @default(ADMIN)
   themePreference ThemePreference @default(SYSTEM)
+  // Last request from the office (the store chat box shows "online" while it's recent).
+  lastSeenAt      DateTime?
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
@@ -612,21 +631,31 @@ model Closure {
   @@map("closures")
 }
 
-// "Chat with us": one conversation per customer with the office.
+// "Chat with us": conversations between a customer and the office. A customer
+// can start a new conversation; closed ones stay readable as history.
 enum ChatSender {
   CUSTOMER
   ADMIN
 }
 
+enum ChatThreadStatus {
+  OPEN
+  CLOSED
+}
+
 model ChatThread {
-  id            Int      @id @default(autoincrement())
-  customerId    Int      @unique
-  lastMessageAt DateTime @default(now())
-  createdAt     DateTime @default(now())
+  id            Int              @id @default(autoincrement())
+  customerId    Int
+  subject       String?          @db.VarChar(80)
+  status        ChatThreadStatus @default(OPEN)
+  closedAt      DateTime?
+  lastMessageAt DateTime         @default(now())
+  createdAt     DateTime         @default(now())
 
   customer Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
   messages ChatMessage[]
 
+  @@index([customerId, lastMessageAt])
   @@index([lastMessageAt])
   @@map("chat_threads")
 }
@@ -637,7 +666,12 @@ model ChatMessage {
   sender    ChatSender
   // Office user who replied (null for customer messages, or if the user was removed).
   adminId   Int?
-  body      String     @db.VarChar(1000)
+  body      String     @default("") @db.VarChar(1000)
+  // Optional image or file (stored under uploads/chat with a random name).
+  attachmentUrl  String? @db.VarChar(255)
+  attachmentName String? @db.VarChar(191)
+  attachmentType String? @db.VarChar(100)
+  attachmentSize Int?
   // When the other side saw it.
   readAt    DateTime?
   createdAt DateTime   @default(now())
@@ -659,4 +693,41 @@ model ChatSettings {
   updatedAt      DateTime @updatedAt
 
   @@map("chat_settings")
+}
+
+// Shop size chart per product category (jersey, pants): values in cm per size.
+model SizeChart {
+  category  ProductCategory @id
+  rows      Json
+  note      String?         @db.VarChar(500)
+  updatedAt DateTime        @updatedAt
+
+  @@map("size_charts")
+}
+
+// Email codes: sign-up verification and two-step sign-in. Only an HMAC of the
+// 6-digit code is stored; a code expires after 10 minutes or 5 wrong tries.
+enum EmailCodePurpose {
+  SIGNUP
+  LOGIN
+}
+
+model EmailCode {
+  id         Int              @id @default(autoincrement())
+  // Random id the browser holds for this verification (SHA-256 stored).
+  ticketHash String           @unique @db.Char(64)
+  purpose    EmailCodePurpose
+  email      String           @db.VarChar(191)
+  codeHash   String           @db.Char(64)
+  // Sign-up: the details to create the account with once the code matches.
+  payload    Json?
+  customerId Int?
+  attempts   Int              @default(0)
+  sentAt     DateTime         @default(now())
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime         @default(now())
+
+  @@index([email, purpose])
+  @@map("email_codes")
 }

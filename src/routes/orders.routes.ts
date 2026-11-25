@@ -119,6 +119,11 @@ router.post(
         if (products.length !== productIds.length) {
           throw new Error("INVALID_PRODUCTS");
         }
+        // A product taken off the shop can't be bought, even from an old cart.
+        const hidden = products.filter((product) => !product.isActive);
+        if (hidden.length) {
+          throw Object.assign(new Error("HIDDEN_PRODUCTS"), { names: hidden.map((product) => product.name) });
+        }
 
         const productMap = new Map(
           products.map((product) => [product.id, product])
@@ -328,6 +333,14 @@ router.post(
         return res.status(400).json({ success: false, message: error.message, code: "PROMO_INVALID" });
       }
       if (error instanceof Error) {
+        if (error.message === "HIDDEN_PRODUCTS") {
+          const names = (error as Error & { names?: string[] }).names ?? [];
+          return res.status(409).json({
+            success: false,
+            message: `${names.join(", ") || "A product in your cart"} is no longer available. Remove it from your cart to continue.`,
+          });
+        }
+
         if (error.message === "INVALID_PRODUCTS") {
           return res.status(400).json({
             success: false,

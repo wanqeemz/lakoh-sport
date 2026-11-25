@@ -20,6 +20,21 @@ type AdminTokenPayload = JwtPayload & {
   role: "admin";
 };
 
+/**
+ * Presence for the store chat box: every office request marks the admin as
+ * seen (at most once every 30 s, without touching updatedAt). The office
+ * sidebar checks messages every 20 s while it is open and visible.
+ */
+const lastWrite = new Map<number, number>();
+function markSeen(adminId: number) {
+  const now = Date.now();
+  if (now - (lastWrite.get(adminId) ?? 0) < 30_000) return;
+  lastWrite.set(adminId, now);
+  prisma.$executeRaw`UPDATE \`admins\` SET \`lastSeenAt\` = UTC_TIMESTAMP(3) WHERE \`id\` = ${adminId}`.catch((error: unknown) =>
+    console.error("Unable to record admin presence:", error)
+  );
+}
+
 export async function authenticateAdmin(
   req: AdminAuthRequest,
   res: Response,
@@ -74,6 +89,7 @@ export async function authenticateAdmin(
 
     req.adminId = admin.id;
     req.adminRole = admin.role;
+    markSeen(admin.id);
 
     return next();
   } catch (error) {

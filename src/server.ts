@@ -28,6 +28,7 @@ import { adminReviewsRouter, reviewsRouter } from "./routes/reviews.routes";
 import { adminPromoRouter, promoRouter } from "./routes/promo.routes";
 import { adminNotificationsRouter, notificationsRouter } from "./routes/notifications.routes";
 import { adminChatRouter, chatRouter } from "./routes/chat.routes";
+import { adminSizeChartsRouter, sizeChartsRouter } from "./routes/size-charts.routes";
 
 const app = express();
 
@@ -38,7 +39,15 @@ app.use(cors());
 
 app.use(
   "/uploads",
-  express.static(path.join(process.cwd(), "uploads"))
+  express.static(path.join(process.cwd(), "uploads"), {
+    setHeaders(res, filePath) {
+      // Never let the browser guess a type; chat documents download instead of opening.
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      if (/[\\/]chat[\\/]/.test(filePath) && !/\.(png|jpe?g|webp|gif)$/i.test(filePath)) {
+        res.setHeader("Content-Disposition", "attachment");
+      }
+    },
+  })
 );
 
 app.get("/api/health", (req, res) => {
@@ -64,6 +73,8 @@ app.use("/api/admin/notifications", adminNotificationsRouter);
 app.use("/api/notifications", notificationsRouter);
 app.use("/api/admin/chat", adminChatRouter);
 app.use("/api/chat", chatRouter);
+app.use("/api/admin/size-charts", adminSizeChartsRouter);
+app.use("/api/size-charts", sizeChartsRouter);
 app.use("/api/shipping", shippingRouter);
 app.use("/api/admin/dashboard", adminDashboardRouter);
 app.use(/^\/api\/admin(?=\/(?:facilities|facility-bookings)(?:\/|$))/, adminFacilitiesRouter);

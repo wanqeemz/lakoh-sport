@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
 import bcrypt from "bcrypt";
 import crypto from "crypto";
 import fs from "fs/promises";
@@ -9,7 +9,7 @@ import { z } from "zod";
 import { newPasswordSchema } from "../utils/password-policy";
 
 import { validate } from "../middleware/validate";
-import { accountLimit, loginLimit } from "../middleware/rate-limit";
+import { accountLimit, loginLimit, rateLimit } from "../middleware/rate-limit";
 
 import { 
     registerCustomerSchema,
@@ -22,6 +22,8 @@ import { generateToken } from "../utils/jwt";
 import { escapeHtml } from "../utils/html";
 import { fromTheme, themeBodySchema, toTheme, type Theme } from "../utils/theme";
 import { sendEmail } from "../services/email.service";
+import { createEmailCode, resendEmailCode, verifyEmailCode } from "../utils/email-codes";
+import { socialConfig, SocialAuthError, verifyFacebookToken, verifyGoogleCredential, type SocialProfile } from "../utils/social-auth";
 import {
   authenticate,
   AuthRequest,
@@ -93,126 +95,193 @@ router.get(
   }
 );
 
-router.post(
-  "/login",
-  loginLimit,
-  validate(loginCustomerSchema),
-  async (req, res) => {
-    try {
-      const { email, password } = req.body;
+// --- Sign in & sign up -------------------------------------------------------------
+// Email + password (with an emailed code to confirm the address at sign-up, and
+// optionally at every sign-in), Google and Facebook.
 
-      const customer = await prisma.customer.findUnique({
-        where: {
-          email,
-        },
-      });
+type SignedInCustomer = { id: number; name: string; email: string; phone: string | null; avatarUrl: string | null; themePreference: Parameters<typeof toTheme>[0] };
 
-      if (!customer) {
+function signedIn(customer: SignedInCustomer) {
+  return {
+    customer: {
+      id: customer.id,
+      name: customer.name,
+      email: customer.email,
+      phone: customer.phone,
+      avatarUrl: customer.avatarUrl,
+      theme: toTheme(customer.themePreference),
+    },
+    token: generateToken({ customerId: customer.id }),
+  };
+}
+
+const otpLimit = rateLimit({ name: "otp", max: 10, windowMs: 15 * 60 * 1000, message: "Too many code attempts. Please wait 15 minutes and try again." });
+const ticketSchema = z.string().regex(/^[a-f0-9]{64}$/, "This verification has ended. Please start again.");
+const codeSchema = z.object({ ticket: ticketSchema, code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code") }).strict();
+
+// GET /api/customers/auth-config — which sign-in buttons the store can show.
+router.get("/auth-config", (_req, res) => res.json({ success: true, data: socialConfig() }));
+
+router.post("/login", loginLimit, validate(loginCustomerSchema), async (req, res) => {
+  try {
+    const { email, password } = req.body as { email: string; password: string };
+    const customer = await prisma.customer.findUnique({ where: { email: email.trim().toLowerCase() } });
+    // Same answer for "no account" and "wrong password", so accounts can't be discovered.
+    if (!customer || !customer.passwordHash || !(await bcrypt.compare(password, customer.passwordHash))) {
+      if (customer && !customer.passwordHash) {
         return res.status(401).json({
           success: false,
-          message: "Invalid email or password",
+          message: "This account signs in with Google or Facebook. Use that button, or choose Forgot password to set a password.",
         });
       }
-
-      const passwordMatch = await bcrypt.compare(
-        password,
-        customer.passwordHash
-      );
-
-      if (!passwordMatch) {
-        return res.status(401).json({
-          success: false,
-          message: "Invalid email or password",
-        });
-      }
-
-      const token = generateToken({
-        customerId: customer.id,
-      });
-
-      return res.status(200).json({
-        success: true,
-        message: "Login successful",
-        data: {
-            customer: {
-            id: customer.id,
-            name: customer.name,
-            email: customer.email,
-            phone: customer.phone,
-            avatarUrl: customer.avatarUrl,
-            theme: toTheme(customer.themePreference),
-            },
-            token,
-        },
-      });
-
-    } catch (error) {
-      console.error(error);
-
-      return res.status(500).json({
-        success: false,
-        message: "Failed to login",
-      });
+      return res.status(401).json({ success: false, message: "Invalid email or password" });
     }
+
+    if (customer.twoFactorEnabled) {
+      const ticket = await createEmailCode({ purpose: "LOGIN", email: customer.email, name: customer.name, customerId: customer.id });
+      if (!ticket) return res.status(503).json({ success: false, message: "We couldn't send your sign-in code. Please try again in a moment." });
+      return res.json({ success: true, message: "Enter the code we emailed you", data: { otpRequired: true, verification: ticket } });
+    }
+    return res.json({ success: true, message: "Login successful", data: signedIn(customer) });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ success: false, message: "Failed to login" });
   }
-);
+});
 
-router.post(
-  "/register",
-  accountLimit,
-  validate(registerCustomerSchema),
-  async (req, res) => {
+// POST /api/customers/login/verify { ticket, code } — second step when two-step sign-in is on.
+router.post("/login/verify", otpLimit, validate(codeSchema), async (req, res) => {
+  try {
+    const result = await verifyEmailCode(req.body.ticket, req.body.code, "LOGIN");
+    if (!result.ok) return res.status(result.status).json({ success: false, message: result.message });
+    const customer = result.record.customerId ? await prisma.customer.findUnique({ where: { id: result.record.customerId } }) : null;
+    if (!customer) return res.status(410).json({ success: false, message: "This account no longer exists." });
+    return res.json({ success: true, message: "Login successful", data: signedIn(customer) });
+  } catch (error) {
+    console.error("Sign-in code check failed:", error);
+    return res.status(500).json({ success: false, message: "Unable to check the code. Please try again." });
+  }
+});
 
+// POST /api/customers/register — check the details and email a code; the account is made once the code matches.
+router.post("/register", accountLimit, validate(registerCustomerSchema), async (req, res) => {
+  try {
+    const { name, password, phone } = req.body as { name: string; password: string; phone?: string };
+    const email = String(req.body.email).trim().toLowerCase();
+    const existing = await prisma.customer.findUnique({ where: { email }, select: { id: true } });
+    if (existing) return res.status(409).json({ success: false, message: "Email is already registered. Sign in instead, or use Forgot password." });
+
+    const passwordHash = await bcrypt.hash(password, 12);
+    const ticket = await createEmailCode({ purpose: "SIGNUP", email, name: name.trim(), payload: { name: name.trim(), phone: phone?.trim() || null, passwordHash } });
+    if (!ticket) return res.status(503).json({ success: false, message: "We couldn't send the verification email. Please try again in a moment." });
+    return res.status(202).json({ success: true, message: "We emailed you a 6-digit code", data: { verification: ticket } });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ success: false, message: "Failed to register customer" });
+  }
+});
+
+// POST /api/customers/register/verify { ticket, code } — create the account and sign in.
+router.post("/register/verify", otpLimit, validate(codeSchema), async (req, res) => {
+  try {
+    const result = await verifyEmailCode(req.body.ticket, req.body.code, "SIGNUP");
+    if (!result.ok) return res.status(result.status).json({ success: false, message: result.message });
+    const details = result.record.payload as { name: string; phone: string | null; passwordHash: string };
+    const customer = await prisma.customer.create({
+      data: { name: details.name, email: result.record.email, phone: details.phone, passwordHash: details.passwordHash, emailVerifiedAt: new Date() },
+    });
+    return res.status(201).json({ success: true, message: "Account created", data: signedIn(customer) });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return res.status(409).json({ success: false, message: "Email is already registered. Sign in instead." });
+    }
+    console.error("Sign-up code check failed:", error);
+    return res.status(500).json({ success: false, message: "Unable to create your account. Please try again." });
+  }
+});
+
+// POST /api/customers/email-code/resend { ticket } — a fresh code (sign-up or sign-in).
+router.post("/email-code/resend", otpLimit, validate(z.object({ ticket: ticketSchema }).strict()), async (req, res) => {
+  try {
+    const result = await resendEmailCode(req.body.ticket);
+    if (!result.ok) return res.status(result.status).json({ success: false, message: result.message });
+    return res.json({ success: true, message: "We sent a new code", data: { verification: result.data } });
+  } catch (error) {
+    console.error("Resend code failed:", error);
+    return res.status(500).json({ success: false, message: "Unable to send a new code. Please try again." });
+  }
+});
+
+/** Find the customer for a Google / Facebook profile: by provider id, then by email (linking it), else a new account. */
+async function socialCustomer(provider: "google" | "facebook", profile: SocialProfile) {
+  const idField = provider === "google" ? "googleId" : "facebookId";
+  const linked = await prisma.customer.findUnique({ where: provider === "google" ? { googleId: profile.id } : { facebookId: profile.id } });
+  if (linked) return linked;
+  const byEmail = await prisma.customer.findUnique({ where: { email: profile.email } });
+  if (byEmail) {
+    // The provider confirmed this email address, so it's the same person.
+    return prisma.customer.update({ where: { id: byEmail.id }, data: { [idField]: profile.id, emailVerifiedAt: byEmail.emailVerifiedAt ?? new Date() } });
+  }
+  return prisma.customer.create({ data: { name: profile.name.slice(0, 100), email: profile.email, passwordHash: null, emailVerifiedAt: new Date(), [idField]: profile.id } });
+}
+
+function socialRoute(provider: "google" | "facebook", field: "credential" | "accessToken", verify: (token: string) => Promise<SocialProfile>) {
+  const schema = z.object({ [field]: z.string().min(10).max(5000) }).strict();
+  return async (req: Request, res: Response) => {
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ success: false, message: "Sign-in failed. Please try again." });
     try {
-
-        const { name, email, password, phone } = req.body;
-
-        const passwordHash = await bcrypt.hash(password, 12);
-
-        const customer = await prisma.customer.create({
-        data: {
-            name,
-            email,
-            passwordHash,
-            phone,
-        },
-        });
-
-        return res.status(201).json({
-        success: true,
-        message: "Customer registered successfully",
-        data: {
-            id: customer.id,
-            name: customer.name,
-            email: customer.email,
-            phone: customer.phone,
-        },
-        });
-
+      const profile = await verify(String((parsed.data as Record<string, string>)[field]));
+      const customer = await socialCustomer(provider, profile);
+      return res.json({ success: true, message: "Login successful", data: signedIn(customer) });
     } catch (error) {
-      console.error(error);
-
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === "P2002"
-      ) {
-        return res.status(409).json({
-        success: false,
-        message: "Email is already registered",
-        });
+      if (error instanceof SocialAuthError) return res.status(error.status).json({ success: false, message: error.message });
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        return res.status(409).json({ success: false, message: "This account is already linked to another sign-in. Please use your email and password." });
       }
-
-      return res.status(500).json({
-        success: false,
-        message: "Failed to register customer",
-      });
+      console.error(`${provider} sign-in failed:`, error);
+      return res.status(500).json({ success: false, message: "Sign-in failed. Please try again." });
     }
+  };
+}
+
+// POST /api/customers/auth/google { credential } and /auth/facebook { accessToken }.
+router.post("/auth/google", loginLimit, socialRoute("google", "credential", verifyGoogleCredential));
+router.post("/auth/facebook", loginLimit, socialRoute("facebook", "accessToken", verifyFacebookToken));
+
+// GET /api/customers/me/security — password, two-step sign-in and linked accounts.
+router.get("/me/security", authenticate, async (req: AuthRequest, res) => {
+  if (typeof req.customerId !== "number") return res.status(401).json({ success: false, message: "Authentication required" });
+  try {
+    const customer = await prisma.customer.findUnique({ where: { id: req.customerId }, select: { passwordHash: true, twoFactorEnabled: true, googleId: true, facebookId: true, email: true } });
+    if (!customer) return res.status(404).json({ success: false, message: "Customer not found" });
+    return res.json({
+      success: true,
+      data: { email: customer.email, hasPassword: Boolean(customer.passwordHash), twoFactorEnabled: customer.twoFactorEnabled, google: Boolean(customer.googleId), facebook: Boolean(customer.facebookId) },
+    });
+  } catch {
+    return res.status(500).json({ success: false, message: "Unable to load your security settings" });
   }
-);
+});
+
+// PUT /api/customers/me/two-factor { enabled, currentPassword } — email code at every password sign-in.
+router.put("/me/two-factor", authenticate, loginLimit, validate(z.object({ enabled: z.boolean(), currentPassword: z.string().min(1, "Enter your current password").max(1000) }).strict()), async (req: AuthRequest, res) => {
+  if (typeof req.customerId !== "number") return res.status(401).json({ success: false, message: "Authentication required" });
+  try {
+    const customer = await prisma.customer.findUnique({ where: { id: req.customerId }, select: { passwordHash: true } });
+    if (!customer) return res.status(404).json({ success: false, message: "Customer not found" });
+    if (!customer.passwordHash) return res.status(400).json({ success: false, message: "Set a password first: two-step sign-in protects password sign-ins." });
+    if (!(await bcrypt.compare(req.body.currentPassword, customer.passwordHash))) return res.status(400).json({ success: false, message: "Current password is incorrect" });
+    await prisma.customer.update({ where: { id: req.customerId }, data: { twoFactorEnabled: req.body.enabled } });
+    return res.json({ success: true, message: req.body.enabled ? "Two-step sign-in is on" : "Two-step sign-in is off", data: { twoFactorEnabled: req.body.enabled } });
+  } catch {
+    return res.status(500).json({ success: false, message: "Unable to update two-step sign-in" });
+  }
+});
 
 const customerNameSchema = z.object({ name: z.string().trim().min(2, "Name must contain at least 2 characters").max(100) }).strict();
 const customerPasswordSchema = z.object({
-  currentPassword: z.string().min(1).max(1000),
+  currentPassword: z.string().max(1000).optional(),
   newPassword: newPasswordSchema,
 }).strict();
 
@@ -409,8 +478,10 @@ router.post("/me/password", authenticate, loginLimit, async (req: AuthRequest, r
   try {
     const customer = await prisma.customer.findUnique({ where: { id: req.customerId } });
     if (!customer) return res.status(404).json({ success: false, message: "Customer not found" });
-    if (!await bcrypt.compare(body.data.currentPassword, customer.passwordHash)) return res.status(400).json({ success: false, message: "Current password is incorrect" });
-    if (await bcrypt.compare(body.data.newPassword, customer.passwordHash)) return res.status(400).json({ success: false, message: "Choose a different new password" });
+    if (customer.passwordHash) {
+      if (!await bcrypt.compare(body.data.currentPassword ?? "", customer.passwordHash)) return res.status(400).json({ success: false, message: "Current password is incorrect" });
+      if (await bcrypt.compare(body.data.newPassword, customer.passwordHash)) return res.status(400).json({ success: false, message: "Choose a different new password" });
+    }
     const hash = await bcrypt.hash(body.data.newPassword, 12);
     const changed = await prisma.customer.updateMany({ where: { id: customer.id, passwordHash: customer.passwordHash }, data: { passwordHash: hash } });
     if (!changed.count) return res.status(409).json({ success: false, message: "Your account changed during this request. Please try again." });
