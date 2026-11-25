@@ -20,7 +20,9 @@ import {
   type ProductCategory,
   type ProductListResponse,
   type ProductSort,
+  productImages,
 } from "@/lib/api/products";
+import { CardGallery } from "@/components/shop/card-gallery";
 import { cn } from "@/lib/utils";
 import { ColorSwatch } from "@/components/products/color-picker";
 
@@ -471,38 +473,29 @@ function ProductCard({ product }: { product: Product }) {
   const sizes = [...new Set(product.variants.filter((variant) => variant.stock > 0).map((variant) => variant.size))];
   const colors = product.colors ?? [];
   return (
-    <Link
-      href={`/products/${product.id}`}
-      className="group flex flex-col overflow-hidden rounded-xl border bg-card transition-all hover:-translate-y-1 hover:border-brand-strong/40 hover:shadow-xl hover:shadow-ink/10"
-    >
+    <div className="group flex flex-col overflow-hidden rounded-xl border bg-card transition-all hover:-translate-y-1 hover:border-brand-strong/40 hover:shadow-xl hover:shadow-ink/10">
       <div className="relative aspect-square overflow-hidden bg-white">
-        {product.image ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={imageUrl(product.image)}
-            alt={product.name}
-            loading="lazy"
-            className={cn("relative h-full w-full object-cover transition-transform duration-500 group-hover:scale-105", !stock && "opacity-50 grayscale")}
-          />
+        {productImages(product).length ? (
+          <CardGallery href={`/products/${product.id}`} images={productImages(product).map(imageUrl)} name={product.name} dimmed={!stock} />
         ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-2 bg-gradient-to-b from-card to-secondary text-muted-foreground">
+          <Link href={`/products/${product.id}`} tabIndex={-1} aria-hidden className="flex h-full flex-col items-center justify-center gap-2 bg-gradient-to-b from-card to-secondary text-muted-foreground">
             <ImageOff className="size-9 stroke-[1.3]" />
             <span className="text-xs">Photo coming soon</span>
-          </div>
+          </Link>
         )}
-        <span className="absolute left-2.5 top-2.5 rounded-full bg-ink px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink-foreground">
+        <span className="pointer-events-none absolute left-2.5 top-2.5 rounded-full bg-ink px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink-foreground">
           {CATEGORY_LABEL_ONE[product.category]}
         </span>
         {!stock ? (
-          <span className="absolute right-2.5 top-2.5 rounded-full bg-red-600 px-2.5 py-0.5 text-[11px] font-semibold uppercase text-white">Sold out</span>
+          <span className="pointer-events-none absolute right-2.5 top-2.5 rounded-full bg-red-600 px-2.5 py-0.5 text-[11px] font-semibold uppercase text-white">Sold out</span>
         ) : stock <= LOW_STOCK ? (
-          <span className="absolute right-2.5 top-2.5 rounded-full bg-amber-400 px-2.5 py-0.5 text-[11px] font-semibold uppercase text-ink">Only {stock} left</span>
+          <span className="pointer-events-none absolute right-2.5 top-2.5 rounded-full bg-amber-400 px-2.5 py-0.5 text-[11px] font-semibold uppercase text-ink">Only {stock} left</span>
         ) : null}
-        <span className="absolute bottom-2.5 right-2.5 flex size-9 items-center justify-center rounded-full bg-ink text-ink-foreground transition-colors group-hover:bg-brand group-hover:text-brand-foreground">
+        <span aria-hidden className="pointer-events-none absolute bottom-2.5 right-2.5 flex size-9 items-center justify-center rounded-full bg-ink text-ink-foreground transition-colors group-hover:bg-brand group-hover:text-brand-foreground">
           <ArrowUpRight className="size-4" />
         </span>
       </div>
-      <div className="flex flex-1 flex-col gap-1.5 border-t p-3.5 sm:p-4">
+      <Link href={`/products/${product.id}`} className="flex flex-1 flex-col gap-1.5 border-t p-3.5 outline-none focus-visible:bg-muted/50 sm:p-4">
         <h2 className="line-clamp-2 font-heading text-lg font-bold uppercase leading-tight">{product.name}</h2>
         <p className="font-bold">{money(product.price)}</p>
         {colors.length > 0 && (
@@ -517,7 +510,7 @@ function ProductCard({ product }: { product: Product }) {
           </div>
         )}
         <p className="mt-auto truncate text-xs text-muted-foreground">{sizes.length ? `Sizes: ${sizeSummary(sizes)}` : "Out of stock"}</p>
-      </div>
-    </Link>
+      </Link>
+    </div>
   );
 }

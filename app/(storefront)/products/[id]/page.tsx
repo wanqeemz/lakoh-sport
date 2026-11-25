@@ -107,7 +107,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-14">
           {/* Image */}
           <div className="lg:sticky lg:top-24 lg:self-start">
-            <ProductColorGallery productId={product.id} colors={colors} images={productImages(product).map(imageUrl)} name={product.name} badge={CATEGORY_LABEL_ONE[product.category]} soldOut={!stock} />
+            <ProductColorGallery productId={product.id} colors={colors} variants={product.variants} images={productImages(product).map(imageUrl)} name={product.name} badge={CATEGORY_LABEL_ONE[product.category]} soldOut={!stock} />
           </div>
 
           {/* Details */}

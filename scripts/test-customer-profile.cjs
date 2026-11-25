@@ -16,7 +16,7 @@ async function request(path, token, method='GET', body) {
   return {status:response.status,body:await response.json()};
 }
 (async()=>{try{
-  const uid=randomUUID(),old='Original-test-password',next='Updated-test-password';
+  const uid=randomUUID(),old='Original-test-password',next='Updated-test-pass1';
   const user=await prisma.customer.create({data:{name:'Profile test',email:`profile-${uid}@example.invalid`,passwordHash:await bcrypt.hash(old,12)}});fixtureId=user.id;
   const other=await prisma.customer.create({data:{name:'Other profile test',email:`profile-other-${uid}@example.invalid`,passwordHash:'disabled-test-login'}});otherId=other.id;
   const token=generateToken({customerId:fixtureId});

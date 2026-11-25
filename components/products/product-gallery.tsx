@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, ImageOff, Play } from "lucide-react";
 
 import { isVideo } from "@/lib/media";
 import { cn } from "@/lib/utils";
-import { usePickedColor } from "@/lib/store/product-color";
+import { defaultColor, usePickedColor } from "@/lib/store/product-color";
 import type { ProductColor } from "@/lib/types/product";
 
 /**
@@ -182,13 +182,29 @@ export function ProductGallery({ images, name, badge, soldOut }: { images: strin
 }
 
 /**
- * The gallery on a product page: shows the photos of the colour picked under
- * "Color" (when that colour has its own), else the product's gallery.
+ * The gallery on a product page. With colours, only the picked colour's own
+ * photos are shown (so colours never mix), followed by the product's videos;
+ * a colour without photos of its own shows the product gallery.
  */
-export function ProductColorGallery({ productId, colors, images, ...rest }: { productId: number; colors: ProductColor[]; images: string[]; name: string; badge: string; soldOut: boolean }) {
-  const picked = usePickedColor(productId);
+export function ProductColorGallery({
+  productId,
+  colors,
+  variants,
+  images,
+  ...rest
+}: {
+  productId: number;
+  colors: ProductColor[];
+  variants: { color?: string; stock: number }[];
+  images: string[];
+  name: string;
+  badge: string;
+  soldOut: boolean;
+}) {
+  // The picked colour, or (before anything is picked, also on the server) the default one.
+  const picked = usePickedColor(productId) ?? defaultColor(colors, variants);
   const own = colors.find((color) => color.name === picked)?.images ?? [];
-  const list = own.length ? own.map(apiUrl) : images;
+  const list = own.length ? [...own.map(apiUrl), ...images.filter(isVideo)] : images;
   return <ProductGallery key={own.length ? picked : "product"} images={list} {...rest} />;
 }
 

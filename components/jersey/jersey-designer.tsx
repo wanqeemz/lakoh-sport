@@ -339,7 +339,7 @@ function DesignerWorkspace({
   const [activePlayerId, setActivePlayerId] = useState<string | null>(null);
   const [view, setView] = useState<{ piece: JerseyPiece; nonce: number }>({ piece: "FRONT", nonce: 0 });
   const [showGrid, setShowGrid] = useState(true);
-  // "Set as default": new designs also go on the matching part (front & back, left & right).
+  // "Set as default": new full designs also go on the matching part (front & back, left & right). Logos never do.
   const [linkMatching, setLinkMatching] = useState(true);
   const [letteringKind, setLetteringKind] = useState<"name" | "number">("name");
   // 3D background: remembered in this browser.
@@ -705,8 +705,9 @@ function DesignerWorkspace({
         // Several logos at once: fan them out a little so they don't stack exactly.
         const offset = target.fill ? 0 : index * 1.2;
         const layer: ImageLayer = { id: newLayerId(), kind: "image", piece: target.piece, ...details, ...placed, x: placed.x + offset, y: placed.y + offset };
-        // "Set as default": the same design also goes on the matching part.
-        const linked = linkMatching ? linkedCopy(layer, template) : null;
+        // "Set as default": a full design also goes on the matching part. Logos and
+        // sponsors stay only where they were added (a copy can be made from the logo's own settings).
+        const linked = linkMatching && target.fill ? linkedCopy(layer, template) : null;
         const added = linked ? [{ ...layer, linkId: linked.linkId }, linked.copy] : [layer];
         // Full designs go under logos; logos go on top (names and numbers always print on top).
         working = { ...working, layers: target.fill ? [...added, ...working.layers] : [...working.layers, ...added] };
@@ -1352,11 +1353,11 @@ function DesignerWorkspace({
                   <label className="flex items-start gap-2 rounded-lg border bg-background p-3 text-sm">
                     <input type="checkbox" className="mt-0.5" checked={linkMatching} onChange={(event) => setLinkMatching(event.target.checked)} />
                     <span>
-                      <span className="font-medium">Set as default for {pieceLabel(matchingPiece(template, selectedPiece)!, style).toLowerCase()}</span>
+                      <span className="font-medium">Use the full design on {pieceLabel(matchingPiece(template, selectedPiece)!, style).toLowerCase()} too</span>
                       <span className="block text-xs text-muted-foreground">
-                        New designs go on both {pieceLabel(selectedPiece, style).toLowerCase()} and{" "}
-                        {pieceLabel(matchingPiece(template, selectedPiece)!, style).toLowerCase()} and stay matched. Untick to design each part
-                        separately. You can choose several images at once.
+                        A new full design goes on both {pieceLabel(selectedPiece, style).toLowerCase()} and{" "}
+                        {pieceLabel(matchingPiece(template, selectedPiece)!, style).toLowerCase()} and stays matched. Logos and sponsors are only
+                        added to this part. Untick to design each part separately.
                       </span>
                     </span>
                   </label>

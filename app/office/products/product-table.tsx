@@ -89,6 +89,17 @@ export function ProductTable({
                 <span className="block text-xs text-muted-foreground">
                   {sizeSummary(product.variants.map((variant) => variant.size), ", ")}
                 </span>
+                {/* Products with colours: stock of each colour. */}
+                {(product.colors ?? []).length > 0 && (
+                  <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                    {(product.colors ?? []).map((color) => (
+                      <span key={color.name} className="inline-flex items-center gap-1.5">
+                        <span className="size-3 shrink-0 rounded-full border" style={{ backgroundColor: color.hex }} />
+                        {color.name}: {product.variants.filter((variant) => variant.color === color.name).reduce((sum, variant) => sum + variant.stock, 0)}
+                      </span>
+                    ))}
+                  </span>
+                )}
               </TableCell>
 
               <TableCell className="whitespace-nowrap font-medium">

@@ -46,9 +46,9 @@ export function sizeRank(size: string): number {
 export const compareSizes = (a: string, b: string) => sizeRank(a) - sizeRank(b) || a.localeCompare(b);
 /** Sizes in shop order: adult (XS → XXL → 3XL …), kids (4Y → 14Y …), then free size. */
 export const sortSizes = <T extends { size: string }>(list: T[]) => [...list].sort((a, b) => compareSizes(a.size, b.size));
-/** "S · M · L · Kids 6Y · 8Y" style summary of sizes. */
+/** "S · M · L · Kids 6Y · 8Y" style summary of sizes (each size once, even when several colours have it). */
 export function sizeSummary(sizes: string[], separator = " · ") {
-  const sorted = sortSizes(sizes.map((size) => ({ size }))).map((item) => item.size);
+  const sorted = sortSizes([...new Set(sizes)].map((size) => ({ size }))).map((item) => item.size);
   const adult = sorted.filter((size) => !isKidsSize(size)).map(sizeLabel);
   const kids = sorted.filter(isKidsSize);
   return [...adult, ...(kids.length ? [`Kids ${kids.join(separator)}`] : [])].join(separator);

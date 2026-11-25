@@ -53,7 +53,7 @@ async function call(method, route, body) {
   check(() => assert.equal(write.data.currentPassword, undefined));
   mode = 'duplicate'; result = await call('patch', '/profile', { ...profile, currentPassword: 'correct-password' });
   check(() => assert.equal(result.code, 409)); mode = '';
-  const password = { currentPassword: 'correct-password', newPassword: 'new-password' };
+  const password = { currentPassword: 'correct-password', newPassword: 'New-password1' };
   result = await call('post', '/password', { ...password, currentPassword: 'wrong' });
   check(() => assert.equal(result.code, 400));
   check(() => assert.equal(hashCalls, 0));

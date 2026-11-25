@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BrandLogo } from "@/components/layout/brand-logo";
+import { SocialIcons } from "@/components/layout/social-icons";
 
 const COLUMNS = [
   {
@@ -35,6 +36,7 @@ export function SiteFooter() {
               <br />
               For the love of the game.
             </p>
+            <SocialIcons className="mt-5" />
           </div>
           {COLUMNS.map((column) => (
             <div key={column.title}>

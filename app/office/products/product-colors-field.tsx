@@ -135,7 +135,7 @@ export function ProductColorsField({ colors, onChange }: { colors: ColorDraft[];
                 onChange={(pictures) => update(color.key, { pictures })}
                 max={MAX_COLOR_MEDIA}
                 title={`${color.name.trim() || "This color"}: photos & videos`}
-                hint="Optional. Shown when a customer picks this color; with none, the product photos are shown. The first must be a photo."
+                hint="Shown on their own when a customer picks this color (the product videos follow), so add every angle of this color here. With none, the product photos are shown. The first must be a photo."
               />
             </div>
           ))}

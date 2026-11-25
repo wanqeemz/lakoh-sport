@@ -11,6 +11,7 @@ const db = {
   jerseyTemplate: { count: async () => empty ? 0 : 2 },
   productVariant: { count: async () => empty ? 0 : 1, findMany: async () => empty ? [] : [{ id: 1, productId: 2, size: 'M', stock: 3, product: { name: 'Jersey' } }] },
   customer: { count: async () => empty ? 0 : 3 },
+  orderItem: { aggregate: async () => ({ _sum: { quantity: empty ? null : 7 } }) },
   order: {
     count: async query => { orderQueries.push(query); return empty ? 0 : 5; },
     aggregate: async query => { aggregates.push(query); return { _sum: { total: empty ? null : { toString: () => '123.45' } }, _count: empty ? 0 : 2 }; },
