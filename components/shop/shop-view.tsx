@@ -14,7 +14,7 @@ import {
   PRODUCT_CATEGORIES,
   PRODUCT_SORTS,
   getProducts,
-  sizeLabel,
+  sizeSummary,
   totalStock,
   type Product,
   type ProductCategory,
@@ -22,6 +22,7 @@ import {
   type ProductSort,
 } from "@/lib/api/products";
 import { cn } from "@/lib/utils";
+import { ColorSwatch } from "@/components/products/color-picker";
 
 const PAGE_SIZE = 12;
 const LOW_STOCK = 5;
@@ -467,20 +468,21 @@ export function ShopView() {
 
 function ProductCard({ product }: { product: Product }) {
   const stock = totalStock(product);
-  const sizes = product.variants.filter((variant) => variant.stock > 0).map((variant) => sizeLabel(variant.size));
+  const sizes = [...new Set(product.variants.filter((variant) => variant.stock > 0).map((variant) => variant.size))];
+  const colors = product.colors ?? [];
   return (
     <Link
       href={`/products/${product.id}`}
       className="group flex flex-col overflow-hidden rounded-xl border bg-card transition-all hover:-translate-y-1 hover:border-brand-strong/40 hover:shadow-xl hover:shadow-ink/10"
     >
-      <div className="relative aspect-square bg-white">
+      <div className="relative aspect-square overflow-hidden bg-white">
         {product.image ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={imageUrl(product.image)}
             alt={product.name}
             loading="lazy"
-            className={cn("h-full w-full object-contain p-3 transition-transform duration-500 group-hover:scale-105", !stock && "opacity-50 grayscale")}
+            className={cn("relative h-full w-full object-cover transition-transform duration-500 group-hover:scale-105", !stock && "opacity-50 grayscale")}
           />
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-2 bg-gradient-to-b from-card to-secondary text-muted-foreground">
@@ -503,7 +505,18 @@ function ProductCard({ product }: { product: Product }) {
       <div className="flex flex-1 flex-col gap-1.5 border-t p-3.5 sm:p-4">
         <h2 className="line-clamp-2 font-heading text-lg font-bold uppercase leading-tight">{product.name}</h2>
         <p className="font-bold">{money(product.price)}</p>
-        <p className="mt-auto truncate text-xs text-muted-foreground">{sizes.length ? `Sizes: ${sizes.join(" · ")}` : "Out of stock"}</p>
+        {colors.length > 0 && (
+          <div className="flex items-center gap-1.5" title={colors.map((color) => color.name).join(", ")}>
+            {colors.slice(0, 6).map((color) => (
+              <ColorSwatch key={color.name} color={color} className="size-4 ring-1 ring-background" />
+            ))}
+            <span className="text-xs text-muted-foreground">
+              {colors.length > 6 ? `+${colors.length - 6} · ` : ""}
+              {colors.length} color{colors.length === 1 ? "" : "s"}
+            </span>
+          </div>
+        )}
+        <p className="mt-auto truncate text-xs text-muted-foreground">{sizes.length ? `Sizes: ${sizeSummary(sizes)}` : "Out of stock"}</p>
       </div>
     </Link>
   );

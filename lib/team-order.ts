@@ -1,4 +1,4 @@
-import { PRODUCT_SIZES, sizeLabel } from "@/lib/api/products";
+import { compareSizes, sizeName } from "@/lib/api/products";
 
 /** Team (bulk) orders of shop jerseys: one jersey per player. */
 export const TEAM_ORDER_MAX_PLAYERS = 100;
@@ -8,8 +8,8 @@ export const TEAM_NAME_MAX = 15;
 export function teamSizeSummary(players: { size: string }[]) {
   const counts = new Map<string, number>();
   for (const player of players) counts.set(player.size, (counts.get(player.size) ?? 0) + 1);
-  return PRODUCT_SIZES.filter((size) => counts.has(size))
-    .map((size) => `${sizeLabel(size)}×${counts.get(size)}`)
+  return [...counts.keys()].sort(compareSizes)
+    .map((size) => `${sizeName(size)}×${counts.get(size)}`)
     .join(", ");
 }
 

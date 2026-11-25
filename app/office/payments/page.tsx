@@ -20,6 +20,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { methodLabel } from "@/components/payments/payment-methods";
 import {
   Card,
   CardContent,
@@ -334,7 +335,11 @@ export default function PaymentsPage() {
                       <TableCell>
                         {payment.provider === "MANUAL_BANK_TRANSFER"
                           ? "Bank transfer"
-                          : payment.provider}
+                          : payment.provider === "STRIPE"
+                            ? `Stripe${payment.method ? ` · ${methodLabel(payment.method)}` : ""}`
+                            : payment.provider === "BILLPLZ_SANDBOX"
+                              ? "Billplz (old)"
+                              : payment.provider}
                       </TableCell>
 
                       <TableCell className="whitespace-nowrap">

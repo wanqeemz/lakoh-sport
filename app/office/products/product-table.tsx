@@ -6,7 +6,7 @@ import { VisibilityToggle } from "./visibility-toggle";
 import { API_URL } from "@/lib/config";
 import type { Product } from "@/lib/types/product";
 
-import { CATEGORY_LABEL_ONE, sizeLabel } from "@/lib/api/products";
+import { CATEGORY_LABEL_ONE, sizeSummary } from "@/lib/api/products";
 import {
   Table,
   TableBody,
@@ -87,7 +87,7 @@ export function ProductTable({
                   return stock ? stock : <span className="font-medium text-red-600 dark:text-red-400">Sold out</span>;
                 })()}
                 <span className="block text-xs text-muted-foreground">
-                  {product.variants.map((variant) => sizeLabel(variant.size)).join(", ")}
+                  {sizeSummary(product.variants.map((variant) => variant.size), ", ")}
                 </span>
               </TableCell>
 

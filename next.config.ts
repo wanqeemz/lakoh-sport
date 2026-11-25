@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   // My Orders and My Bookings live in the account area now. The query string is kept,
-  // so Billplz returns (/bookings?returned=1&bookingId=…) still verify the payment.
+  // so payment returns (/bookings?returned=1&bookingId=…) still verify the payment.
   async redirects() {
     return [
       { source: "/orders", destination: "/profile/orders", permanent: false },

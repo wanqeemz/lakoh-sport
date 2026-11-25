@@ -18,12 +18,14 @@ type CartStore = {
 
   addItem: (item: CartItem) => void;
 
-  removeItem: (productId: number, size: JerseySize) => void;
+  // color: the product colour of the line (left out = a product without colours).
+  removeItem: (productId: number, size: JerseySize, color?: string) => void;
 
   updateQuantity: (
     productId: number,
     size: JerseySize,
-    quantity: number
+    quantity: number,
+    color?: string
   ) => void;
 
   // Removes a custom jersey or a team order by its cart id.
@@ -39,6 +41,10 @@ type CartStore = {
 };
 
 // Lines with their own cart id (custom jerseys, team orders) are never merged.
+/** Same shop product line: product, size and colour. */
+const sameLine = (item: ProductCartItem, productId: number, size: JerseySize, color?: string) =>
+  item.productId === productId && item.size === size && (item.color ?? "") === (color ?? "");
+
 function isCustomJersey(
   item: CartItem
 ): item is Exclude<CartItem, ProductCartItem> {
@@ -72,17 +78,13 @@ export const useCartStore = create<CartStore>()(
           // Preserve existing normal-product behavior.
           const existingItem = state.items.find(
             (cartItem) =>
-              !isCustomJersey(cartItem) &&
-              cartItem.productId === item.productId &&
-              cartItem.size === item.size
+              !isCustomJersey(cartItem) && sameLine(cartItem, item.productId, item.size, item.color)
           );
 
           if (existingItem) {
             return {
               items: state.items.map((cartItem) =>
-                !isCustomJersey(cartItem) &&
-                cartItem.productId === item.productId &&
-                cartItem.size === item.size
+                !isCustomJersey(cartItem) && sameLine(cartItem, item.productId, item.size, item.color)
                   ? {
                       ...cartItem,
                       quantity: Math.min(
@@ -101,24 +103,19 @@ export const useCartStore = create<CartStore>()(
         }),
 
       // Existing product actions remain compatible.
-      removeItem: (productId, size) =>
+      removeItem: (productId, size, color) =>
         set((state) => ({
           items: state.items.filter(
             (item) =>
               isCustomJersey(item) ||
-              !(
-                item.productId === productId &&
-                item.size === size
-              )
+              !sameLine(item, productId, size, color)
           ),
         })),
 
-      updateQuantity: (productId, size, quantity) =>
+      updateQuantity: (productId, size, quantity, color) =>
         set((state) => ({
           items: state.items.map((item) =>
-            !isCustomJersey(item) &&
-            item.productId === productId &&
-            item.size === size
+            !isCustomJersey(item) && sameLine(item, productId, size, color)
               ? {
                   ...item,
                   quantity: Math.max(

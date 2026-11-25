@@ -36,7 +36,7 @@ const SECTIONS = [
     id: "payment",
     title: "2. Payment",
     body: [
-      "Payments are processed by Billplz. We do not see or store your bank or card details.",
+      "Payments are processed by Stripe. We do not see or store your card or wallet details.",
       "Unpaid orders can be paid later from My Account > My Orders. Production and delivery only start after payment is confirmed.",
     ],
   },
@@ -84,7 +84,7 @@ const SECTIONS = [
     title: "7. Your information",
     body: [
       "We use your name, email, phone and address to process orders and bookings, deliver your items and contact you about them.",
-      "We share delivery details only with the courier, and payment details only with Billplz. We do not sell your information.",
+      "We share delivery details only with the courier, and payment details only with Stripe. We do not sell your information.",
       "You can update your name and password in My Account at any time.",
     ],
   },

@@ -116,7 +116,7 @@ function JobSheet() {
               {otherItems.map((item) => (
                 <tr key={item.id} className="border-b">
                   <td className="py-1.5">{item.itemName ?? item.product?.name ?? "Item"}</td>
-                  <td className="py-1.5">{item.size}</td>
+                  <td className="py-1.5">{item.color ? `${item.color} · ${item.size}` : item.size}</td>
                   <td className="py-1.5 text-right">{item.quantity}</td>
                   <td className="py-1.5 text-center">☐</td>
                 </tr>

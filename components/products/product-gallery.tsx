@@ -1,14 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, ImageOff } from "lucide-react";
+import { ChevronLeft, ChevronRight, ImageOff, Play } from "lucide-react";
 
+import { isVideo } from "@/lib/media";
 import { cn } from "@/lib/utils";
+import { usePickedColor } from "@/lib/store/product-color";
+import type { ProductColor } from "@/lib/types/product";
 
 /**
- * Product pictures, Shopee style: swipe (phones) or arrows / arrow keys
- * (desktop) through the pictures, with thumbnails underneath (click or hover
- * to show one). A single picture shows on its own, like before.
+ * Product photos and videos, Shopee style: swipe (phones) or arrows / arrow
+ * keys (desktop) through them, with thumbnails underneath (click or hover to
+ * show one). Videos play with their own controls and pause when another slide
+ * is shown. A single picture shows on its own, like before.
  */
 export function ProductGallery({ images, name, badge, soldOut }: { images: string[]; name: string; badge: string; soldOut: boolean }) {
   const track = useRef<HTMLDivElement>(null);
@@ -40,6 +44,13 @@ export function ProductGallery({ images, name, badge, soldOut }: { images: strin
     };
   }, []);
 
+  // Only the slide in view may play.
+  useEffect(() => {
+    track.current?.querySelectorAll("video").forEach((video) => {
+      if (Number(video.dataset.slide) !== index && !video.paused) video.pause();
+    });
+  }, [index]);
+
   // Keep the active thumbnail in view.
   useEffect(() => {
     const active = thumbs.current?.children[index] as HTMLElement | undefined;
@@ -66,19 +77,36 @@ export function ProductGallery({ images, name, badge, soldOut }: { images: strin
             ref={track}
             tabIndex={many ? 0 : -1}
             aria-roledescription={many ? "carousel" : undefined}
-            aria-label={many ? `${name} pictures` : undefined}
+            aria-label={many ? `${name} photos and videos` : undefined}
             className="no-scrollbar relative flex h-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain outline-none"
           >
             {images.map((src, slide) => (
               <div key={src} className="h-full w-full shrink-0 snap-center" aria-roledescription={many ? "slide" : undefined} aria-label={many ? `${slide + 1} of ${images.length}` : undefined}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={src}
-                  alt={slide === 0 ? name : `${name}, picture ${slide + 1}`}
-                  loading={slide === 0 ? "eager" : "lazy"}
-                  draggable={false}
-                  className="h-full w-full select-none object-contain p-8 mix-blend-multiply transition-transform duration-700 hover:scale-105 sm:p-12"
-                />
+                {isVideo(src) ? (
+                  <div className="flex h-full w-full items-center justify-center bg-ink">
+                    <video
+                      src={src}
+                      data-slide={slide}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      aria-label={`${name}, video ${slide + 1}`}
+                      className="max-h-full w-full object-contain"
+                    />
+                  </div>
+                ) : (
+                  <div className="relative h-full w-full overflow-hidden">
+                    {/* The photo fills the whole frame (as on the shop cards). */}
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={src}
+                      alt={slide === 0 ? name : `${name}, picture ${slide + 1}`}
+                      loading={slide === 0 ? "eager" : "lazy"}
+                      draggable={false}
+                      className="relative h-full w-full select-none object-cover transition-transform duration-700 hover:scale-105"
+                    />
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -123,7 +151,7 @@ export function ProductGallery({ images, name, badge, soldOut }: { images: strin
             <button
               key={src}
               type="button"
-              aria-label={`Show picture ${thumb + 1}`}
+              aria-label={isVideo(src) ? `Show video ${thumb + 1}` : `Show picture ${thumb + 1}`}
               aria-current={thumb === index}
               onClick={() => show(thumb)}
               onMouseEnter={() => show(thumb, false)}
@@ -132,8 +160,19 @@ export function ProductGallery({ images, name, badge, soldOut }: { images: strin
                 thumb === index ? "border-brand" : "border-transparent opacity-70 hover:opacity-100"
               )}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={src} alt="" loading="lazy" className="h-full w-full object-contain p-1.5 mix-blend-multiply" />
+              {isVideo(src) ? (
+                <>
+                  <video src={src} muted playsInline preload="metadata" tabIndex={-1} className="pointer-events-none h-full w-full bg-ink object-cover" />
+                  <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                    <span className="flex size-7 items-center justify-center rounded-full bg-ink/75 text-ink-foreground">
+                      <Play className="ml-0.5 size-3.5 fill-current" />
+                    </span>
+                  </span>
+                </>
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={src} alt="" loading="lazy" className="h-full w-full object-cover" />
+              )}
             </button>
           ))}
         </div>
@@ -141,3 +180,16 @@ export function ProductGallery({ images, name, badge, soldOut }: { images: strin
     </div>
   );
 }
+
+/**
+ * The gallery on a product page: shows the photos of the colour picked under
+ * "Color" (when that colour has its own), else the product's gallery.
+ */
+export function ProductColorGallery({ productId, colors, images, ...rest }: { productId: number; colors: ProductColor[]; images: string[]; name: string; badge: string; soldOut: boolean }) {
+  const picked = usePickedColor(productId);
+  const own = colors.find((color) => color.name === picked)?.images ?? [];
+  const list = own.length ? own.map(apiUrl) : images;
+  return <ProductGallery key={own.length ? picked : "product"} images={list} {...rest} />;
+}
+
+const apiUrl = (path: string) => (/^https?:\/\//.test(path) ? path : `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000"}${path}`);

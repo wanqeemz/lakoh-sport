@@ -6,24 +6,23 @@ import { useParams } from "next/navigation";
 import {
   ArrowLeft,
   AlertCircle,
+  FileText,
   Loader2,
   MapPin,
   Package,
   Printer,
   RefreshCw,
-  Save,
   UserRound,
 } from "lucide-react";
 import { DeliveryDetails } from "@/components/orders/delivery-details";
 import { ProductionCard } from "./production-card";
+import { OrderProgressCard } from "./progress-card";
+import { downloadInvoice } from "@/lib/api/invoice";
+import { STEP_INFO, orderStep } from "@/lib/order-progress";
 
 import {
   getAdminOrder,
-  updateOrderStatus,
-  updateOrderShipping,
   type AdminOrder,
-  type OrderStatus,
-  type ShippingStatus,
 } from "@/lib/api/admin-orders";
 
 import { Button } from "@/components/ui/button";
@@ -38,20 +37,6 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
-const ORDER_STATUSES: OrderStatus[] = [
-  "PENDING",
-  "CONFIRMED",
-  "PROCESSING",
-  "COMPLETED",
-  "CANCELLED",
-];
-
-const SHIPPING_STATUSES: ShippingStatus[] = [
-  "NOT_SHIPPED",
-  "READY_TO_SHIP",
-  "SHIPPED",
-  "DELIVERED",
-];
 
 function formatCurrency(amount: string | number) {
   return new Intl.NumberFormat("en-MY", {
@@ -67,19 +52,10 @@ function formatDate(date: string) {
   }).format(new Date(date));
 }
 
-function OrderStatusBadge({ status }: { status: OrderStatus }) {
-  const variants: Record<
-    OrderStatus,
-    "default" | "secondary" | "destructive" | "outline"
-  > = {
-    PENDING: "secondary",
-    CONFIRMED: "default",
-    PROCESSING: "outline",
-    COMPLETED: "default",
-    CANCELLED: "destructive",
-  };
-
-  return <Badge variant={variants[status]}>{status}</Badge>;
+function StepBadge({ order }: { order: AdminOrder }) {
+  const step = orderStep(order);
+  if (!step) return <Badge variant="destructive">CANCELLED</Badge>;
+  return <Badge variant={step === "DELIVERED" ? "default" : step === "PENDING" ? "secondary" : "outline"}>{STEP_INFO[step].label.toUpperCase()}</Badge>;
 }
 
 function PaymentStatusBadge({
@@ -102,19 +78,12 @@ export default function OrderDetailPage() {
   const orderId = Number(params.id);
 
   const [order, setOrder] = useState<AdminOrder | null>(null);
-  const [selectedStatus, setSelectedStatus] =
-    useState<OrderStatus>("PENDING");
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
 
-  const [selectedShippingStatus, setSelectedShippingStatus] =
-  useState<ShippingStatus>("NOT_SHIPPED");
-    const [courierName, setCourierName] = useState("");
-    const [trackingNumber, setTrackingNumber] = useState("");
-    const [savingShipping, setSavingShipping] = useState(false);
 
   const loadOrder = useCallback(async () => {
     setLoading(true);
@@ -135,11 +104,6 @@ export default function OrderDetailPage() {
       const result = await getAdminOrder(token, orderId);
 
       setOrder(result.data);
-      setSelectedStatus(result.data.status);
-      setSelectedShippingStatus(result.data.shippingStatus);
-      setCourierName(result.data.courierName ?? "");
-      setTrackingNumber(result.data.trackingNumber ?? "");
-      setSelectedStatus(result.data.status);
 
     } catch (err) {
       setOrder(null);
@@ -163,8 +127,6 @@ export default function OrderDetailPage() {
       if (token) {
         const result = await getAdminOrder(token, orderId);
         setOrder(result.data);
-        setSelectedStatus(result.data.status);
-        setSelectedShippingStatus(result.data.shippingStatus);
       }
     } catch {
       // The change itself was saved; a manual refresh shows it.
@@ -173,45 +135,25 @@ export default function OrderDetailPage() {
     setNotice(message);
   }
 
-  async function handleSaveStatus() {
-    if (!order || selectedStatus === order.status) return;
-
-    setSaving(true);
+  // The process card saved a change: show the order it returned.
+  function handleProgressChanged(updated: AdminOrder, message: string) {
+    setOrder((current) => (current ? { ...current, ...updated } : updated));
     setError("");
-    setNotice("");
+    setNotice(message);
+  }
 
+  async function handleInvoice() {
+    if (!order || downloading) return;
+    setDownloading(true);
+    setError("");
     try {
-      const token = localStorage.getItem("adminToken");
-
-      if (!token) {
-        throw new Error("Admin token not found. Please sign in again.");
-      }
-
-      const result = await updateOrderStatus(
-        token,
-        order.id,
-        selectedStatus
-      );
-
-      setOrder((current) =>
-        current
-          ? { ...current, status: result.data.status }
-          : result.data
-      );
-      setSelectedStatus(result.data.status);
-      setNotice("Order status updated successfully.");
+      const name = await downloadInvoice(order.id, "admin", order.invoice?.number ?? `invoice-${order.orderNumber}`);
+      setNotice(`Invoice saved as ${name}.`);
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to update order status."
-      );
+      setError(err instanceof Error ? err.message : "Unable to download the invoice.");
     } finally {
-      setSaving(false);
+      setDownloading(false);
     }
-
-
-    
   }
 
   if (loading) {
@@ -223,55 +165,6 @@ export default function OrderDetailPage() {
     );
   }
 
-  async function handleSaveShipping() {
-        if (!order) return;
-
-        setSavingShipping(true);
-        setError("");
-        setNotice("");
-
-        try {
-            const token = localStorage.getItem("adminToken");
-
-            if (!token) {
-            throw new Error("Admin token not found. Please sign in again.");
-            }
-
-            const result = await updateOrderShipping(token, order.id, {
-            shippingStatus: selectedShippingStatus,
-            courierName: courierName.trim(),
-            trackingNumber: trackingNumber.trim(),
-            });
-
-            setOrder((current) =>
-            current
-                ? {
-                    ...current,
-                    ...result.data,
-                }
-                : result.data
-            );
-
-            setSelectedShippingStatus(result.data.shippingStatus);
-            setSelectedStatus(result.data.status);
-            setCourierName(result.data.courierName ?? "");
-            setTrackingNumber(result.data.trackingNumber ?? "");
-            // Marking an order delivered also completes it (done by the server).
-            setNotice(
-              result.data.status === "COMPLETED" && order.status !== "COMPLETED"
-                ? "Marked as delivered. The order is now Completed."
-                : "Shipping information updated successfully."
-            );
-        } catch (err) {
-            setError(
-            err instanceof Error
-                ? err.message
-                : "Unable to update shipping information."
-            );
-        } finally {
-            setSavingShipping(false);
-        }
-    }
 
   if (!order) {
     return (
@@ -324,8 +217,14 @@ export default function OrderDetailPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <OrderStatusBadge status={order.status} />
+            <StepBadge order={order} />
             <PaymentStatusBadge status={order.paymentStatus} />
+            {(order.paymentStatus === "PAID" || order.paymentStatus === "REFUNDED") && (
+              <Button variant="outline" size="sm" onClick={() => void handleInvoice()} disabled={downloading}>
+                {downloading ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : <FileText className="mr-1.5 size-4" />}
+                {order.invoice ? `Invoice ${order.invoice.number}` : "Invoice"}
+              </Button>
+            )}
           </div>
         </div>
       </div>
@@ -342,6 +241,8 @@ export default function OrderDetailPage() {
           {notice}
         </div>
       )}
+
+      <OrderProgressCard key={`${order.id}-${order.updatedAt}-${order.status}-${order.shippingStatus}`} order={order} onChanged={handleProgressChanged} />
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
@@ -391,7 +292,7 @@ export default function OrderDetailPage() {
         </div>
 
         <p className="text-sm text-muted-foreground">
-          Size: {item.size} · Quantity: {item.quantity}
+          {item.color && <>Color: <span className="font-medium text-foreground">{item.color}</span> · </>}Size: {item.size} · Quantity: {item.quantity}
         </p>
 
         {isCustomDesign && (
@@ -571,172 +472,6 @@ export default function OrderDetailPage() {
           </Card>
 
 
-            <Card>
-            <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                <Package className="size-5" />
-                Shipping & Tracking
-                </CardTitle>
-            </CardHeader>
-
-            <CardContent className="space-y-4">
-                <div className="space-y-2">
-                <label
-                    htmlFor="shipping-status"
-                    className="text-sm font-medium"
-                >
-                    Shipping status
-                </label>
-
-                <select
-                    id="shipping-status"
-                    value={selectedShippingStatus}
-                    onChange={(event) =>
-                    setSelectedShippingStatus(
-                        event.target.value as ShippingStatus
-                    )
-                    }
-                    disabled={savingShipping}
-                    className="h-10 w-full rounded-md border bg-background px-3 text-sm"
-                >
-                    {SHIPPING_STATUSES.map((status) => (
-                    <option key={status} value={status}>
-                        {status.replaceAll("_", " ")}
-                    </option>
-                    ))}
-                </select>
-                </div>
-
-                <div className="space-y-2">
-                <label
-                    htmlFor="courier-name"
-                    className="text-sm font-medium"
-                >
-                    Courier name
-                </label>
-
-                <input
-                    id="courier-name"
-                    value={courierName}
-                    onChange={(event) => setCourierName(event.target.value)}
-                    placeholder="e.g. J&T Express"
-                    maxLength={100}
-                    disabled={savingShipping}
-                    className="h-10 w-full rounded-md border bg-background px-3 text-sm"
-                />
-                </div>
-
-                <div className="space-y-2">
-                <label
-                    htmlFor="tracking-number"
-                    className="text-sm font-medium"
-                >
-                    Tracking number
-                </label>
-
-                <input
-                    id="tracking-number"
-                    value={trackingNumber}
-                    onChange={(event) => setTrackingNumber(event.target.value)}
-                    placeholder="Enter tracking number"
-                    maxLength={100}
-                    disabled={savingShipping}
-                    className="h-10 w-full rounded-md border bg-background px-3 text-sm"
-                />
-                </div>
-
-                {selectedShippingStatus === "SHIPPED" &&
-                (!courierName.trim() || !trackingNumber.trim()) && (
-                    <p className="text-xs text-destructive">
-                    Courier name and tracking number are required when shipping.
-                    </p>
-                )}
-
-                <Button
-                className="w-full"
-                onClick={handleSaveShipping}
-                disabled={
-                    savingShipping ||
-                    (selectedShippingStatus === "SHIPPED" &&
-                    (!courierName.trim() || !trackingNumber.trim()))
-                }
-                >
-                {savingShipping ? (
-                    <Loader2 className="mr-2 size-4 animate-spin" />
-                ) : (
-                    <Save className="mr-2 size-4" />
-                )}
-                {savingShipping ? "Saving..." : "Save Shipping"}
-                </Button>
-
-                {order.shippedAt && (
-                <div className="text-sm">
-                    <p className="text-muted-foreground">Shipped at</p>
-                    <p className="font-medium">{formatDate(order.shippedAt)}</p>
-                </div>
-                )}
-
-                {order.deliveredAt && (
-                <div className="text-sm">
-                    <p className="text-muted-foreground">Delivered at</p>
-                    <p className="font-medium">{formatDate(order.deliveredAt)}</p>
-                </div>
-                )}
-
-                <p className="text-xs text-muted-foreground">
-                Shipping status is managed separately from order and payment status.
-                </p>
-            </CardContent>
-            </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Update Order Status</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <label
-                  htmlFor="order-status"
-                  className="text-sm font-medium"
-                >
-                  Fulfilment status
-                </label>
-                <select
-                  id="order-status"
-                  value={selectedStatus}
-                  onChange={(event) =>
-                    setSelectedStatus(event.target.value as OrderStatus)
-                  }
-                  disabled={saving}
-                  className="h-10 w-full rounded-md border bg-background px-3 text-sm"
-                >
-                  {ORDER_STATUSES.map((status) => (
-                    <option key={status} value={status}>
-                      {status}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <Button
-                className="w-full"
-                onClick={handleSaveStatus}
-                disabled={saving || selectedStatus === order.status}
-              >
-                {saving ? (
-                  <Loader2 className="mr-2 size-4 animate-spin" />
-                ) : (
-                  <Save className="mr-2 size-4" />
-                )}
-                {saving ? "Saving..." : "Save Status"}
-              </Button>
-
-              <p className="text-xs text-muted-foreground">
-                This updates the order fulfilment status only. Payment status
-                remains unchanged.
-              </p>
-            </CardContent>
-          </Card>
         </div>
       </div>
     </div>

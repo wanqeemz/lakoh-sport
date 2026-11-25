@@ -6,17 +6,21 @@ import { Check, Minus, Plus, ShoppingCart, Zap } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
-import { PRODUCT_SIZES, sizeLabel, type ProductSize } from "@/lib/api/products";
+import { colorVariants, compareSizes, isKidsSize, sizeLabel, sizeName, type ProductSize } from "@/lib/api/products";
+import { useProductColor } from "@/lib/store/product-color";
+import { ColorPicker } from "@/components/products/color-picker";
+import { isVideo } from "@/lib/media";
 import { useCartStore } from "@/lib/store/cart-store";
 import { requireLogin } from "@/lib/login-gate";
 import { hasSizeChart } from "@/lib/api/size-charts";
 import { SizeChartButton } from "@/components/shop/size-chart-dialog";
-import type { ProductSizeChart } from "@/lib/types/product";
+import type { ProductColor, ProductSizeChart } from "@/lib/types/product";
 import { cn } from "@/lib/utils";
 
 type ProductVariant = {
   id: number;
   productId: number;
+  color?: string;
   size: ProductSize;
   stock: number;
 };
@@ -29,26 +33,36 @@ type ProductPurchaseProps = {
   variants: ProductVariant[];
   category: string;
   sizeChart?: ProductSizeChart | null;
+  /** Colours (each with its own stock per size); [] = none. */
+  colors?: ProductColor[];
 };
 
 const LOW_STOCK = 5;
 const money = (value: number) => new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(value);
 
-export function ProductPurchase({ productId, name, image, price, variants, category, sizeChart }: ProductPurchaseProps) {
+export function ProductPurchase({ productId, name, image, price, variants, category, sizeChart, colors = [] }: ProductPurchaseProps) {
   const router = useRouter();
   const addItem = useCartStore((state) => state.addItem);
+  const [color, setColor] = useProductColor(productId, colors, variants);
+  const colorInfo = colors.find((item) => item.name === color);
+  const stockOfColor = (name: string) => colorVariants(variants, name).reduce((sum, variant) => sum + variant.stock, 0);
 
-  // Sizes in their usual order (XS → XXL, then Free size).
-  const sorted = [...variants].sort((a, b) => PRODUCT_SIZES.indexOf(a.size) - PRODUCT_SIZES.indexOf(b.size));
+  // Sizes (of the chosen colour) in their usual order (XS → XXL, then Free size).
+  const sorted = colorVariants(variants, color).sort((a, b) => compareSizes(a.size, b.size));
   const available = sorted.filter((variant) => variant.stock > 0);
 
-  const [selectedSize, setSelectedSize] = useState<ProductSize | null>(available.length === 1 ? available[0].size : null);
-  const [quantity, setQuantity] = useState(1);
+  const [pickedSize, setSelectedSize] = useState<ProductSize | null>(null);
+  const [pickedQuantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
 
-  const selected = sorted.find((variant) => variant.size === selectedSize);
+  // The size picked while the chosen colour has it in stock (else the only size in stock),
+  // and the quantity kept within that stock (the colour can change).
+  const selected = available.find((variant) => variant.size === pickedSize) ?? (available.length === 1 ? available[0] : undefined);
+  const selectedSize = selected?.size ?? null;
   const maxQuantity = selected?.stock ?? 0;
+  const quantity = Math.max(1, Math.min(pickedQuantity, maxQuantity || 1));
   const soldOut = available.length === 0;
+  const allSoldOut = !variants.some((variant) => variant.stock > 0);
 
   function addToCart(goToCheckout: boolean) {
     if (!requireLogin(goToCheckout ? "buy this item" : "add items to your cart")) return;
@@ -56,31 +70,45 @@ export function ProductPurchase({ productId, name, image, price, variants, categ
       toast.add({ title: "Choose a size first", type: "error" });
       return;
     }
-    addItem({ productId, name, image, price, size: selected.size, quantity, stock: selected.stock });
+    // The colour's own photo in the cart, when it has one.
+    const colorImage = colorInfo?.images.find((url) => !isVideo(url));
+    addItem({ productId, name, image: colorImage ?? image, price, size: selected.size, ...(color ? { color } : {}), quantity, stock: selected.stock });
     if (goToCheckout) {
       router.push("/checkout");
       return;
     }
     setAdded(true);
     window.setTimeout(() => setAdded(false), 1800);
-    toast.add({ title: "Added to cart", description: `${name} · ${sizeLabel(selected.size)} × ${quantity}`, type: "success" });
+    toast.add({ title: "Added to cart", description: `${name} · ${color ? `${color} · ` : ""}${sizeName(selected.size)} × ${quantity}`, type: "success" });
   }
 
   return (
     <div className="mt-7 space-y-6">
+      {/* Colour */}
+      <ColorPicker colors={colors} selected={color} onSelect={setColor} stockOf={stockOfColor} />
+
       {/* Size */}
       <div>
         <div className="mb-3 flex items-center justify-between">
           <p className="text-sm font-semibold uppercase tracking-wider">
-            Size{selected && <span className="ml-2 font-normal normal-case tracking-normal text-muted-foreground">{sizeLabel(selected.size)}</span>}
+            Size{selected && <span className="ml-2 font-normal normal-case tracking-normal text-muted-foreground">{sizeName(selected.size)}</span>}
           </p>
           <div className="flex items-center gap-3">
-            {soldOut && <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700 dark:bg-red-500/15 dark:text-red-300">Sold out</span>}
-            {hasSizeChart(category) && <SizeChartButton category={category} productChart={sizeChart} selectedSize={selectedSize} />}
+            {soldOut && colors.length > 0 && !allSoldOut && <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700 dark:bg-red-500/15 dark:text-red-300">Sold out in {color}</span>}
+            {allSoldOut && <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700 dark:bg-red-500/15 dark:text-red-300">Sold out</span>}
+            {hasSizeChart(category) && <SizeChartButton category={category} productChart={sizeChart} selectedSize={selectedSize} sizes={sorted.map((variant) => variant.size)} />}
           </div>
         </div>
+        {[
+          { key: "adult", label: "Adult", list: sorted.filter((variant) => !isKidsSize(variant.size)) },
+          { key: "kids", label: "Kids", list: sorted.filter((variant) => isKidsSize(variant.size)) },
+        ]
+          .filter((group) => group.list.length)
+          .map((group, _index, groups) => (
+        <div key={group.key} className={cn(groups.length > 1 && "mt-3 first:mt-0")}>
+        {groups.length > 1 && <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{group.label}</p>}
         <div className="flex flex-wrap gap-2">
-          {sorted.map((variant) => {
+          {group.list.map((variant) => {
             const out = variant.stock <= 0;
             const isSelected = selectedSize === variant.size;
             return (
@@ -112,6 +140,8 @@ export function ProductPurchase({ productId, name, image, price, variants, categ
             );
           })}
         </div>
+        </div>
+          ))}
         {!selected && !soldOut && <p className="mt-2 text-xs text-muted-foreground">Choose a size to see what&apos;s in stock.</p>}
       </div>
 
@@ -124,7 +154,7 @@ export function ProductPurchase({ productId, name, image, price, variants, categ
               <button
                 type="button"
                 aria-label="Decrease quantity"
-                onClick={() => setQuantity((current) => Math.max(1, current - 1))}
+                onClick={() => setQuantity(Math.max(1, quantity - 1))}
                 disabled={quantity <= 1}
                 className="flex h-full w-11 items-center justify-center rounded-l-xl hover:bg-muted disabled:opacity-30"
               >
@@ -134,7 +164,7 @@ export function ProductPurchase({ productId, name, image, price, variants, categ
               <button
                 type="button"
                 aria-label="Increase quantity"
-                onClick={() => setQuantity((current) => Math.min(maxQuantity, current + 1))}
+                onClick={() => setQuantity(Math.min(maxQuantity, quantity + 1))}
                 disabled={quantity >= maxQuantity}
                 className="flex h-full w-11 items-center justify-center rounded-r-xl hover:bg-muted disabled:opacity-30"
               >
@@ -144,7 +174,7 @@ export function ProductPurchase({ productId, name, image, price, variants, categ
           </div>
           <div className="min-w-40 flex-1 pt-6">
             {maxQuantity <= LOW_STOCK ? (
-              <p className="text-sm font-semibold text-amber-600 dark:text-amber-400">Only {maxQuantity} left in this size. Order soon!</p>
+              <p className="text-sm font-semibold text-amber-600 dark:text-amber-400">Only {maxQuantity} left in this {color ? "color and size" : "size"}. Order soon!</p>
             ) : (
               <p className="flex items-center gap-1.5 text-sm font-medium text-brand-strong">
                 <span className="size-2 rounded-full bg-brand-strong" /> In stock · {maxQuantity} available

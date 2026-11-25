@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { BadgeCheck, Check, Home, Loader2, MessageSquareQuote, RefreshCw, Trash2, X } from "lucide-react";
 
 import { CustomerAvatar } from "@/components/account/account-shell";
+import { ReviewMediaStrip } from "@/components/reviews/review-media";
 import { Stars } from "@/components/reviews/stars";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -181,6 +182,7 @@ export default function OfficeReviewsPage() {
                   </div>
                   <Stars rating={review.rating} className="mt-3" />
                   <p className="mt-2 whitespace-pre-line text-sm">{review.comment}</p>
+                  <ReviewMediaStrip media={review.media ?? []} name={review.customer.name} className="mt-3" />
                   <div className="mt-4 flex flex-wrap gap-2 border-t pt-3">
                     {review.status !== "APPROVED" && (
                       <Button size="sm" disabled={busy === review.id} onClick={() => change(review, { status: "APPROVED" }, "Review approved.")}>

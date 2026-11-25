@@ -6,65 +6,36 @@ import { useParams } from "next/navigation";
 import { getMyOrder } from "@/lib/api/orders";
 import type { Order } from "@/lib/types/order";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, FileText, Loader2, Truck } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Package } from "lucide-react";
-import type { OrderStatus } from "@/lib/types/order";
 import { Badge } from "@/components/ui/badge";
 
 import { OrderCancelDialog } from "@/components/orders/order-cancel-dialog";
-import { OrderStatusTimeline } from "@/components/orders/order-status-timeline";
+import { OrderStepper, StepSummary, TrackingPanel } from "@/components/orders/order-progress";
+import { downloadInvoice } from "@/lib/api/invoice";
+import { STEP_INFO, orderStep } from "@/lib/order-progress";
+import { toast } from "@/components/ui/toast";
 import { CustomJerseyProgress } from "@/components/orders/custom-jersey-progress";
 import { PRODUCTION_LOCKED } from "@/lib/production";
 import { DeliveryDetails } from "@/components/orders/delivery-details";
 import { CustomJerseyDetails, isCustomDesignItem } from "@/components/orders/custom-jersey-details";
 import { DesignFiles } from "@/components/orders/design-files";
 import { TeamOrderDetails, isTeamOrderItem } from "@/components/orders/team-order-details";
+import { BlurImage } from "@/components/products/blur-image";
 
-function getStatusClass(status: OrderStatus) {
-  switch (status) {
-    case "PENDING":
-      return "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400";
-    case "CONFIRMED":
-      return "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400";
-    case "PROCESSING":
-      return "bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400";
-    case "COMPLETED":
-      return "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400";
-    case "CANCELLED":
-      return "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400";
-    default:
-      return "bg-muted text-muted-foreground";
-  }
-}
+const STEP_CLASS: Record<string, string> = {
+  PENDING: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400",
+  CONFIRMED: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400",
+  PROCESSING: "bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400",
+  READY_TO_SHIP: "bg-indigo-100 text-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-300",
+  SHIPPED: "bg-violet-100 text-violet-800 dark:bg-violet-900/30 dark:text-violet-300",
+  DELIVERED: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
+  CANCELLED: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
+};
 
-
-function getTrackingUrl(
-  courierName: string,
-  trackingNumber: string
-): string | null {
-  const courier = courierName.toLowerCase();
-
-  if (courier.includes("j&t") || courier.includes("jnt")) {
-    return `https://www.jtexpress.my/trajectoryQuery?bills=${encodeURIComponent(trackingNumber)}`;
-  }
-
-  if (courier.includes("pos malaysia") || courier.includes("poslaju")) {
-    return `https://tracking.pos.com.my/tracking/${encodeURIComponent(trackingNumber)}`;
-  }
-
-  if (courier.includes("ninja van") || courier.includes("ninjavan")) {
-    return `https://www.ninjavan.co/en-my/tracking?id=${encodeURIComponent(trackingNumber)}`;
-  }
-
-  if (courier.includes("dhl")) {
-    return `https://www.dhl.com/my-en/home/tracking.html?tracking-id=${encodeURIComponent(trackingNumber)}`;
-  }
-
-  return null;
-}
 
 
 export default function OrderDetailsPage() {
@@ -75,6 +46,19 @@ export default function OrderDetailsPage() {
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [downloading, setDownloading] = useState(false);
+
+  async function saveInvoice() {
+    if (!order || downloading) return;
+    setDownloading(true);
+    try {
+      await downloadInvoice(order.id, "customer", order.invoice?.number ?? `invoice-${order.orderNumber}`);
+    } catch (err) {
+      toast.add({ title: "Invoice", description: err instanceof Error ? err.message : "Unable to download the invoice.", type: "error" });
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   useEffect(() => {
 
@@ -163,6 +147,14 @@ export default function OrderDetailsPage() {
     
 
   const customItem = order.items.find((item) => isCustomDesignItem(item));
+  const step = orderStep(order);
+  const invoiceReady = order.paymentStatus === "PAID" || order.paymentStatus === "REFUNDED";
+  const invoiceButton = invoiceReady && (
+    <Button variant="outline" size="sm" onClick={() => void saveInvoice()} disabled={downloading}>
+      {downloading ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileText className="mr-1.5 h-4 w-4" />}
+      Download invoice
+    </Button>
+  );
   const designEditable =
     (order.status === "PENDING" || order.status === "CONFIRMED") &&
     order.paymentStatus !== "REFUNDED" &&
@@ -210,141 +202,44 @@ export default function OrderDetailsPage() {
             </p>
             </div>
 
-            <Badge
-            className={getStatusClass(order.status)}
-            >
-            {order.status}
-            </Badge>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge className={STEP_CLASS[step ?? "CANCELLED"]}>{step ? STEP_INFO[step].label.toUpperCase() : "CANCELLED"}</Badge>
+              {invoiceButton}
+            </div>
         </div>
 
-        <div className="rounded-2xl border bg-background p-6 shadow-sm">
-  <h2 className="mb-6 text-lg font-semibold">
-    {customItem && order.status !== "CANCELLED" ? "Custom Jersey Progress" : "Order Progress"}
-  </h2>
+        <section aria-labelledby="order-process" className="rounded-2xl border bg-background p-6 shadow-sm">
+          <div className="mb-6 flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 id="order-process" className="flex items-center gap-2 text-lg font-semibold">
+                <Truck className="h-5 w-5" /> Order Process &amp; Tracking
+              </h2>
+              <div className="mt-1">
+                <StepSummary order={order} />
+              </div>
+            </div>
+          </div>
+          <OrderStepper order={order} />
+          {step && (
+            <div className="mt-6 border-t pt-5">
+              <p className="mb-3 text-sm font-semibold">Shipping &amp; tracking</p>
+              <TrackingPanel order={order} />
+            </div>
+          )}
+        </section>
 
-  {customItem && order.status !== "CANCELLED" ? (
-    <CustomJerseyProgress order={order} editHref={designEditable ? `/jersey-designer?order=${order.id}&item=${customItem.id}` : null} />
-  ) : (
-    <OrderStatusTimeline
-      status={order.status}
-      statusHistory={order.statusHistory ?? []}
-    />
-  )}
-</div>  
+        {customItem && order.status !== "CANCELLED" && (
+          <div className="mt-6 rounded-2xl border bg-background p-6 shadow-sm">
+            <h2 className="mb-6 text-lg font-semibold">Design &amp; Production</h2>
+            <CustomJerseyProgress order={order} editHref={designEditable ? `/jersey-designer?order=${order.id}&item=${customItem.id}` : null} />
+          </div>
+        )}
 
-{/* Delivery address */}
-<div className="mt-6 rounded-2xl border bg-background p-6 shadow-sm">
-  <h2 className="mb-4 text-lg font-semibold">Delivery details</h2>
-  <DeliveryDetails order={order} />
-</div>
-
-{/* Shipping & Tracking */}
-<div className="mt-6 rounded-2xl border bg-background p-6 shadow-sm">
-  <div className="flex items-center gap-2">
-    <Package className="h-5 w-5" />
-    <h2 className="text-lg font-semibold">
-      Shipping & Tracking
-    </h2>
-  </div>
-
-  <div className="mt-5 space-y-4">
-    <div className="flex items-center justify-between gap-4">
-      <span className="text-sm text-muted-foreground">
-        Shipping status
-      </span>
-
-      <Badge>
-        {order.shippingStatus.replaceAll("_", " ")}
-      </Badge>
-    </div>
-
-    {order.courierName && (
-      <div>
-        <p className="text-sm text-muted-foreground">Courier</p>
-        <p className="font-medium">{order.courierName}</p>
-      </div>
-    )}
-
-    {order.trackingNumber && (
-      <div>
-        <p className="text-sm text-muted-foreground">
-          Tracking number
-        </p>
-
-        <div className="mt-1 flex flex-wrap items-center gap-2">
-          <code className="rounded bg-muted px-2 py-1 text-sm">
-            {order.trackingNumber}
-          </code>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              void navigator.clipboard.writeText(
-                order.trackingNumber!
-              );
-              // toast.success("Tracking number copied.");
-            }}
-          >
-            Copy
-          </Button>
+        {/* Delivery address */}
+        <div className="mt-6 rounded-2xl border bg-background p-6 shadow-sm">
+          <h2 className="mb-4 text-lg font-semibold">Delivery details</h2>
+          <DeliveryDetails order={order} />
         </div>
-      </div>
-    )}
-
-    {order.shippedAt && (
-      <div>
-        <p className="text-sm text-muted-foreground">Shipped at</p>
-        <p className="font-medium">
-          {new Date(order.shippedAt).toLocaleString("en-MY")}
-        </p>
-      </div>
-    )}
-
-    {order.deliveredAt && (
-      <div>
-        <p className="text-sm text-muted-foreground">Delivered at</p>
-        <p className="font-medium">
-          {new Date(order.deliveredAt).toLocaleString("en-MY")}
-        </p>
-      </div>
-    )}
-
-    {order.courierName && order.trackingNumber &&
-      getTrackingUrl(order.courierName, order.trackingNumber) && (
-        <Button
-          type="button"
-          className="w-full"
-          onClick={() => {
-            window.open(
-              getTrackingUrl(
-                order.courierName!,
-                order.trackingNumber!
-              )!,
-              "_blank",
-              "noopener,noreferrer"
-            );
-          }}
-        >
-          Track Shipment
-        </Button>
-      )}
-
-    {order.shippingStatus === "NOT_SHIPPED" && (
-      <p className="text-sm text-muted-foreground">
-        Your order has not been shipped yet. Tracking details will
-        appear here once your order is dispatched.
-      </p>
-    )}
-
-    {order.shippingStatus === "READY_TO_SHIP" && (
-      <p className="text-sm text-muted-foreground">
-        Your order is being prepared for shipment.
-      </p>
-    )}
-  </div>
-</div>
 
         <Separator className="my-8" />
 
@@ -361,18 +256,12 @@ export default function OrderDetailsPage() {
         <div className="flex gap-4">
           {/* Product Image */}
           {(item.product?.image ?? item.previewImageUrl ?? item.jerseyTemplate?.thumbnail) ? (
-            <img
-  src={`${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000"}${
-    item.product?.image ?? item.previewImageUrl ?? item.jerseyTemplate?.thumbnail
-  }`}
-  alt={
-    item.product?.name ??
-    item.itemName ??
-    item.jerseyTemplate?.name ??
-    "Custom Jersey"
-  }
-  className="h-20 w-20 rounded-lg bg-muted object-contain"
-/>
+            <BlurImage
+              src={`${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000"}${item.product?.image ?? item.previewImageUrl ?? item.jerseyTemplate?.thumbnail}`}
+              alt={item.product?.name ?? item.itemName ?? item.jerseyTemplate?.name ?? "Custom Jersey"}
+              className="h-20 w-20 rounded-lg bg-muted"
+             
+            />
           ) : (
             <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-muted">
               <Package className="h-8 w-8 text-muted-foreground" />
@@ -429,7 +318,7 @@ export default function OrderDetailsPage() {
 )}
 
                 <p className="mt-1 text-sm text-muted-foreground">
-                Size: {item.size}
+                {item.color && <>Color: {item.color} · </>}Size: {item.size}
                 </p>
 
                 <p className="text-sm text-muted-foreground">
@@ -530,6 +419,12 @@ export default function OrderDetailsPage() {
       RM {Number(order.total).toFixed(2)}
     </span>
   </div>
+  {invoiceReady && (
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/50 p-3 text-sm">
+      <span className="text-muted-foreground">{order.invoice ? `Invoice ${order.invoice.number}` : "Your invoice is ready."}</span>
+      {invoiceButton}
+    </div>
+  )}
   
 </div>
 

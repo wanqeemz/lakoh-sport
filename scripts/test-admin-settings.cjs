@@ -39,10 +39,10 @@ async function call(method, route, body) {
   let result = await call('get', '/');
   check(() => assert.equal(result.code, 200));
   check(() => assert.equal(result.body.data.profile.passwordHash, undefined));
-  process.env.BILLPLZ_API_KEY = 'do-not-expose'; process.env.SMTP_PASSWORD = 'do-not-expose'; process.env.BACKEND_PUBLIC_URL = 'https://your-public-backend-url'; delete process.env.BILLPLZ_BACKEND_URL;
-  check(() => assert.equal(connectionStatus().billplz.callbackReady, false));
+  process.env.STRIPE_SECRET_KEY = 'sk_test_doNotExpose'; process.env.SMTP_PASSWORD = 'do-not-expose'; delete process.env.STRIPE_WEBHOOK_SECRET;
+  check(() => assert.equal(connectionStatus().stripe.testMode, true)); check(() => assert.equal(connectionStatus().stripe.webhookConfigured, false));
   check(() => assert.equal(connectionStatus().email.passwordConfigured, true));
-  check(() => assert.equal(JSON.stringify(connectionStatus()).includes('do-not-expose'), false));
+  check(() => assert.equal(/do-not-expose|doNotExpose/.test(JSON.stringify(connectionStatus())), false));
   const profile = { name: 'Updated', email: 'new@example.com' };
   result = await call('patch', '/profile', profile);
   check(() => assert.equal(result.code, 400));

@@ -265,24 +265,22 @@ export default function HomePage() {
                   className="group relative flex min-w-0 flex-col overflow-hidden rounded-[1.75rem] border bg-card shadow-sm transition-all duration-300 hover:-translate-y-1.5 hover:border-brand-strong/50 hover:shadow-2xl hover:shadow-brand/15 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
                 >
                   {/* Photo stage: product photos have white backgrounds, so the stage stays light in both themes. */}
-                  <div className="relative aspect-[4/5] overflow-hidden bg-[radial-gradient(circle_at_50%_38%,#ffffff_0%,#eef2f7_62%,#dde3ec_100%)]">
-                    <div aria-hidden className="absolute -right-12 -top-12 size-28 rotate-45 bg-brand transition-transform duration-500 group-hover:scale-125" />
-                    <span aria-hidden className="absolute bottom-2 left-3 font-heading text-6xl font-extrabold leading-none text-ink/[.06] sm:text-7xl">
-                      {String(index + 1).padStart(2, "0")}
-                    </span>
-                    <div aria-hidden className="absolute inset-x-[18%] bottom-[9%] h-5 rounded-[50%] bg-ink/20 blur-md transition-all duration-500 group-hover:inset-x-[24%] group-hover:bg-ink/15" />
+                  <div className="relative aspect-square overflow-hidden bg-[radial-gradient(circle_at_50%_38%,#ffffff_0%,#eef2f7_62%,#dde3ec_100%)]">
                     {product.image ? (
-                      <Image
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
                         src={imageUrl(product.image)}
                         alt={product.name}
-                        fill
-                        unoptimized
-                        sizes="(max-width: 1024px) 45vw, 290px"
-                        className="object-contain p-5 mix-blend-multiply transition-transform duration-500 group-hover:-translate-y-2 group-hover:scale-[1.06] group-hover:-rotate-2 motion-reduce:transition-none sm:p-7"
+                        loading="lazy"
+                        className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.06] motion-reduce:transition-none"
                       />
                     ) : (
                       <Shirt className="absolute inset-0 m-auto size-20 stroke-[.7] text-ink/30" />
                     )}
+                    <div aria-hidden className="absolute -right-12 -top-12 size-28 rotate-45 bg-brand transition-transform duration-500 group-hover:scale-125" />
+                    <span aria-hidden className="absolute bottom-2 left-3 font-heading text-6xl font-extrabold leading-none text-white/25 mix-blend-overlay sm:text-7xl">
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
                     <span className="absolute left-3 top-3 rounded-full bg-ink px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-ink-foreground">
                       {CATEGORY_LABEL_ONE[product.category]}
                     </span>
@@ -433,7 +431,7 @@ export default function HomePage() {
               {[
                 { value: `${BOOKING_DAYS_AHEAD} days`, label: "Book ahead" },
                 { value: `1–${MAX_BOOKING_HOURS} hrs`, label: "Per booking" },
-                { value: "Online", label: "Pay with Billplz" },
+                { value: "Online", label: "Pay by card or QR" },
               ].map((item) => (
                 <div key={item.label}>
                   <dt className="sr-only">{item.label}</dt>

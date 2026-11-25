@@ -1,5 +1,7 @@
 import { API_URL } from "@/lib/config";
-import type { ProductSizeChart } from "@/lib/types/product";
+import type { ProductColor, ProductSizeChart } from "@/lib/types/product";
+
+export type { ProductColor };
 
 export const PRODUCT_CATEGORIES = ["JERSEY", "PANTS", "SOCKS", "ACCESSORY"] as const;
 export type ProductCategory = (typeof PRODUCT_CATEGORIES)[number];
@@ -18,10 +20,39 @@ export const CATEGORY_LABEL_ONE: Record<ProductCategory, string> = {
   ACCESSORY: "Accessory",
 };
 
-// FREE = one size fits all (socks, accessories).
-export const PRODUCT_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "FREE"] as const;
-export type ProductSize = (typeof PRODUCT_SIZES)[number];
+// Built-in adult and kids sizes (kids by age: 4Y = about 4 years old); the office
+// can add more (e.g. 3XL, 16Y) in Settings › Product sizes. FREE = one size fits all.
+export const ADULT_SIZES = ["XS", "S", "M", "L", "XL", "XXL"] as const;
+export const KIDS_SIZES = ["4Y", "6Y", "8Y", "10Y", "12Y", "14Y"] as const;
+export const PRODUCT_SIZES = [...ADULT_SIZES, ...KIDS_SIZES, "FREE"] as const;
+export type ProductSize = string;
 export const sizeLabel = (size: string) => (size === "FREE" ? "Free size" : size);
+/** Kids sizes are ages: 4Y, 8Y, 16Y … */
+export const isKidsSize = (size: string) => /^\d{1,2}Y$/.test(size);
+/** "Kids 8Y" for a kids size, the plain size otherwise (cart, orders, messages). */
+export const sizeName = (size: string) => (isKidsSize(size) ? `Kids ${size}` : sizeLabel(size));
+
+const ADULT_RANK: Record<string, number> = { XXS: 5, XS: 10, S: 20, M: 30, L: 40, XL: 50, XXL: 60, XXXL: 70 };
+/** Sort key (same as the backend): adult small → big (… XL, 2XL, 3XL …), kids by age, free size, others last. */
+export function sizeRank(size: string): number {
+  if (size === "FREE") return 100000;
+  const kids = /^(\d{1,2})Y$/.exec(size);
+  if (kids) return 10000 + Number(kids[1]);
+  if (ADULT_RANK[size] !== undefined) return ADULT_RANK[size];
+  const plus = /^(\d)XL$/.exec(size);
+  if (plus) return 40 + Number(plus[1]) * 10;
+  return 5000;
+}
+export const compareSizes = (a: string, b: string) => sizeRank(a) - sizeRank(b) || a.localeCompare(b);
+/** Sizes in shop order: adult (XS → XXL → 3XL …), kids (4Y → 14Y …), then free size. */
+export const sortSizes = <T extends { size: string }>(list: T[]) => [...list].sort((a, b) => compareSizes(a.size, b.size));
+/** "S · M · L · Kids 6Y · 8Y" style summary of sizes. */
+export function sizeSummary(sizes: string[], separator = " · ") {
+  const sorted = sortSizes(sizes.map((size) => ({ size }))).map((item) => item.size);
+  const adult = sorted.filter((size) => !isKidsSize(size)).map(sizeLabel);
+  const kids = sorted.filter(isKidsSize);
+  return [...adult, ...(kids.length ? [`Kids ${kids.join(separator)}`] : [])].join(separator);
+}
 
 export const PRODUCT_SORTS = [
   { value: "newest", label: "Newest" },
@@ -33,6 +64,8 @@ export type ProductSort = (typeof PRODUCT_SORTS)[number]["value"];
 
 export type Product = {
   id: number;
+  /** The store's own product code (optional; shown when set). */
+  code?: string | null;
   name: string;
   category: ProductCategory;
   description: string | null;
@@ -44,12 +77,15 @@ export type Product = {
   isActive?: boolean;
   /** Own size chart (jersey / pants); null = the standard chart for the category. */
   sizeChart?: ProductSizeChart | null;
+  /** Colours; null / [] = none. Each variant names its colour ("" = none). */
+  colors?: ProductColor[] | null;
   createdAt: string;
   updatedAt: string;
 
   variants: {
     id: number;
     productId: number;
+    color: string;
     size: ProductSize;
     stock: number;
     createdAt: string;
@@ -121,6 +157,13 @@ export async function getProduct(id: number) {
 
   return result;
 }
+
+/** A product's colours ([] = none). */
+export const productColors = (product: { colors?: ProductColor[] | null }) => product.colors ?? [];
+
+/** The sizes of one colour (all variants when the product has no colours). */
+export const colorVariants = <T extends { color?: string }>(variants: T[], color: string | null) =>
+  variants.filter((variant) => (variant.color ?? "") === (color ?? ""));
 
 /** A product's pictures in gallery order (older products only have `image`). */
 export function productImages(product: { image: string | null; images?: string[] | null }) {

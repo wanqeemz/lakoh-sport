@@ -17,6 +17,8 @@ export type OrderItem = {
 
   quantity: number;
   size: string;
+  /** Shop product colour chosen (null = no colour). */
+  color?: string | null;
   price: string;
 
   itemName: string | null;
@@ -102,9 +104,12 @@ export type Order = {
     | "DELIVERED";
   courierName: string | null;
   trackingNumber: string | null;
+  readyToShipAt?: string | null;
   shippedAt: string | null;
   deliveredAt: string | null;
   paymentStatus: "UNPAID" | "PAID" | "FAILED" | "REFUNDED";
+  /** Issued automatically once the order is paid. */
+  invoice?: { number: string; issuedAt: string } | null;
 
   // Delivery charge (included in total; 0 for orders placed before delivery charges)
   shippingFee?: string;

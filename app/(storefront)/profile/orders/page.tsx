@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { getAllMyOrders, OrderApiError } from "@/lib/api/orders";
 import type { Order, OrderItem } from "@/lib/types/order";
 import { cn } from "@/lib/utils";
+import { BlurImage } from "@/components/products/blur-image";
 
 const API = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000").replace(/\/$/, "");
 const money = (value: string | number) => `RM ${Number(value).toFixed(2)}`;
@@ -27,7 +28,7 @@ function itemDetail(item: OrderItem) {
   if (item.players?.length) return `Custom jersey · ${item.players.length} player${item.players.length > 1 ? "s" : ""}`;
   // Custom jerseys store a size summary such as "M×3, L×2".
   if (item.size.includes("×")) return `Custom jersey · sizes ${item.size}`;
-  return `Size ${item.size}`;
+  return item.color ? `${item.color} · Size ${item.size}` : `Size ${item.size}`;
 }
 
 function OrderCard({ order }: { order: Order }) {
@@ -58,8 +59,7 @@ function OrderCard({ order }: { order: Order }) {
             <div key={item.id} className="flex items-center gap-4 px-5 py-4">
               <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-white">
                 {image ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={image} alt="" className="h-full w-full object-contain" />
+                  <BlurImage src={image} alt="" className="h-full w-full" />
                 ) : (
                   <Package className="size-7 text-muted-foreground" />
                 )}

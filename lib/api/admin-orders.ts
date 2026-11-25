@@ -34,6 +34,8 @@ export interface AdminOrderItem {
   productId: number;
   quantity: number;
   size: string;
+  /** Shop product colour chosen (null = no colour). */
+  color?: string | null;
   playerName: string | null;
   playerNumber: string | null;
   price: string | number;
@@ -86,8 +88,11 @@ export interface AdminOrder {
   shippingStatus: ShippingStatus;
   courierName: string | null;
   trackingNumber: string | null;
+  readyToShipAt?: string | null;
   shippedAt: string | null;
   deliveredAt: string | null;
+  /** Issued automatically once the order is paid. */
+  invoice?: { number: string; issuedAt: string } | null;
   shippingFee?: string;
   // Promo code used and the money it took off the items (total already includes it).
   promoCode?: string | null;
@@ -218,6 +223,24 @@ export async function updateOrderStatus(
   );
 }
 
+
+/**
+ * Move an order along Pending → Confirmed → Processing → Ready to Ship →
+ * Shipped → Delivered (order and shipping status together). Sending the
+ * current step again only saves the courier / tracking number.
+ */
+export async function updateOrderProgress(
+  token: string,
+  orderId: number,
+  change: { step: string; courierName?: string; trackingNumber?: string }
+): Promise<ApiResponse<AdminOrder>> {
+  const response = await fetch(`${API_URL}/api/admin/orders/${orderId}/progress`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify(change),
+  });
+  return handleResponse<ApiResponse<AdminOrder>>(response);
+}
 
 /**
  * Move a paid custom jersey order to another design / production stage.

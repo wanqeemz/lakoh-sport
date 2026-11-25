@@ -4,6 +4,7 @@ import { assetUrl } from "@/lib/custom-jersey";
 
 type TeamItem = {
   productId?: number | null;
+  color?: string | null;
   players?: { name: string; number: string; size: string }[];
   teamLogoUrl?: string | null;
   teamLogoName?: string | null;
@@ -23,6 +24,7 @@ export function TeamOrderDetails({ item, showFiles = false }: { item: TeamItem; 
     <div className="mt-2 space-y-3 rounded-lg border bg-muted/30 p-3 text-sm">
       <p className="flex items-center gap-1.5 font-medium">
         <Users className="size-4" /> Team order · {players.length} player{players.length === 1 ? "" : "s"}
+        {item.color && <span className="font-normal text-muted-foreground"> · Color: {item.color}</span>}
       </p>
 
       {logo && (

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, Clock, EyeOff, Loader2, MessageSquareQuote, Trash2 } from "lucide-react";
 
 import { AccountPanel, Feedback } from "@/components/account/account-shell";
+import { ReviewMediaPicker, sameMedia } from "@/components/reviews/review-media-picker";
 import { StarPicker } from "@/components/reviews/stars";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -23,6 +24,8 @@ export default function MyReviewPage() {
   const [review, setReview] = useState<MyReview | null>(null);
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState("");
+  const [media, setMedia] = useState<string[]>([]);
+  const [uploading, setUploading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -44,6 +47,7 @@ export default function MyReviewPage() {
         if (data) {
           setRating(data.rating);
           setComment(data.comment);
+          setMedia(data.media ?? []);
         }
       })
       .catch((err) => {
@@ -63,9 +67,10 @@ export default function MyReviewPage() {
     setSuccess("");
     if (!rating) return setError("Choose a star rating.");
     if (comment.trim().length < 10) return setError("Write at least 10 characters.");
+    if (uploading) return setError("Wait for your photos and videos to finish uploading.");
     setSaving(true);
     try {
-      const result = await saveMyReview(rating, comment.trim());
+      const result = await saveMyReview(rating, comment.trim(), media);
       setReview(result.data);
       setSuccess(result.message);
     } catch (err) {
@@ -85,6 +90,7 @@ export default function MyReviewPage() {
       setReview(null);
       setRating(0);
       setComment("");
+      setMedia([]);
       setSuccess("Your review has been removed.");
     } catch (err) {
       handleError(err, "Unable to remove your review");
@@ -94,7 +100,7 @@ export default function MyReviewPage() {
   }
 
   const status = review ? STATUS[review.status] : null;
-  const changed = !review || review.rating !== rating || review.comment !== comment.trim();
+  const changed = !review || review.rating !== rating || review.comment !== comment.trim() || !sameMedia(review.media ?? [], media);
 
   return (
     <AccountPanel title="My Review" description="Tell other teams about your experience with Lakoh Sport.">
@@ -137,10 +143,12 @@ export default function MyReviewPage() {
               </p>
             </div>
 
+            <ReviewMediaPicker value={media} onChange={setMedia} onUploadingChange={setUploading} disabled={saving} />
+
             <Feedback error={error} success={success} />
 
             <div className="flex flex-wrap gap-2">
-              <Button type="submit" variant="brand" size="lg" className="px-6" disabled={saving || !changed}>
+              <Button type="submit" variant="brand" size="lg" className="px-6" disabled={saving || uploading || !changed}>
                 {saving && <Loader2 className="size-4 animate-spin" />}
                 {review ? "Update review" : "Submit review"}
               </Button>
@@ -158,6 +166,7 @@ export default function MyReviewPage() {
             <p className="font-semibold">Good to know</p>
             <ul className="mt-2 list-disc space-y-1 pl-4 text-muted-foreground">
               <li>Only your first name and picture are shown.</li>
+              <li>Photos and videos you add are shown with your review.</li>
               <li>Customers with a paid order get a “Verified customer” badge.</li>
               <li>Our team checks each review before it is published.</li>
             </ul>

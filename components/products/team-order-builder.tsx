@@ -8,17 +8,20 @@ import { AlertTriangle, ClipboardPaste, ImagePlus, Loader2, Plus, ShoppingCart, 
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { CustomJerseyUploadError, uploadCustomJerseyImage } from "@/lib/api/custom-jersey";
-import { PRODUCT_SIZES, sizeLabel, type ProductSize } from "@/lib/api/products";
+import { colorVariants, compareSizes, isKidsSize, sizeLabel, sizeName, type ProductSize } from "@/lib/api/products";
+import { useProductColor } from "@/lib/store/product-color";
+import { ColorPicker } from "@/components/products/color-picker";
+import { isVideo } from "@/lib/media";
 import { assetUrl } from "@/lib/custom-jersey";
 import { useCartStore } from "@/lib/store/cart-store";
 import { requireLogin } from "@/lib/login-gate";
 import { SizeChartButton } from "@/components/shop/size-chart-dialog";
-import type { ProductSizeChart } from "@/lib/types/product";
+import type { ProductColor, ProductSizeChart } from "@/lib/types/product";
 import { sizeCounts, teamSizeSummary, TEAM_NAME_MAX, TEAM_ORDER_MAX_PLAYERS } from "@/lib/team-order";
 import type { JerseySize, TeamOrderCartItem } from "@/lib/types/cart";
 import { cn } from "@/lib/utils";
 
-type Variant = { size: ProductSize; stock: number };
+type Variant = { color?: string; size: ProductSize; stock: number };
 type Row = { key: string; name: string; number: string; size: ProductSize };
 
 const NAME_PATTERN = /^[A-Za-z .'-]*$/;
@@ -31,7 +34,7 @@ const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? 
  * name and number, plus an optional team logo and notes. Goes into the cart
  * as one line; the order splits it per size for stock.
  */
-export function TeamOrderBuilder({ productId, name, image, price, variants, sizeChart }: { productId: number; name: string; image: string | null; price: number; variants: Variant[]; sizeChart?: ProductSizeChart | null }) {
+export function TeamOrderBuilder({ productId, name, image, price, variants, sizeChart, colors = [] }: { productId: number; name: string; image: string | null; price: number; variants: Variant[]; sizeChart?: ProductSizeChart | null; colors?: ProductColor[] }) {
   const router = useRouter();
   const search = useSearchParams();
   const editId = search.get("team");
@@ -43,9 +46,12 @@ export function TeamOrderBuilder({ productId, name, image, price, variants, size
     [items, editId, productId]
   );
 
+  // One colour for the whole team (the same one picked above the sizes).
+  const [color, setColor] = useProductColor(productId, colors, variants);
+  const stockOfColor = (colorName: string) => colorVariants(variants, colorName).reduce((sum, variant) => sum + variant.stock, 0);
   const sizes = useMemo(
-    () => [...variants].sort((a, b) => PRODUCT_SIZES.indexOf(a.size) - PRODUCT_SIZES.indexOf(b.size)),
-    [variants]
+    () => colorVariants(variants, color).sort((a, b) => compareSizes(a.size, b.size)),
+    [variants, color]
   );
   const firstSize = (sizes.find((variant) => variant.size === "M" && variant.stock > 0) ?? sizes.find((variant) => variant.stock > 0) ?? sizes[0])?.size ?? "M";
   const blankRow = (): Row => ({ key: newKey(), name: "", number: "", size: firstSize });
@@ -68,8 +74,19 @@ export function TeamOrderBuilder({ productId, name, image, price, variants, size
     setRows(editing.players.map((player) => ({ key: newKey(), name: player.name, number: player.number, size: player.size as ProductSize })));
     setLogo(editing.logo ?? null);
     setNotes(editing.notes ?? "");
+    if (editing.color && colors.some((item) => item.name === editing.color)) setColor(editing.color);
     setOpen(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing]);
+
+  // Another colour: empty rows move to a size that colour has in stock.
+  function chooseColor(next: string) {
+    setColor(next);
+    const list = colorVariants(variants, next).filter((variant) => variant.stock > 0).sort((a, b) => compareSizes(a.size, b.size));
+    const start = (list.find((variant) => variant.size === "M") ?? list[0])?.size;
+    if (!start) return;
+    setRows((current) => current.map((row) => (!row.name.trim() && !row.number.trim() && !list.some((variant) => variant.size === row.size) ? { ...row, size: start } : row)));
+  }
 
   // Only rows with something typed (or every row, when they are all empty) count.
   const filled = rows.filter((row) => row.name.trim() || row.number.trim());
@@ -95,7 +112,8 @@ export function TeamOrderBuilder({ productId, name, image, price, variants, size
       const cells = line.split(/[,;\t]/).map((cell) => cell.trim());
       if (/^(name|nama)$/i.test(cells[0] ?? "")) continue; // header row
       const sizeText = (cells[2] ?? "").toUpperCase().replace(/\s/g, "");
-      const size = (PRODUCT_SIZES as readonly string[]).includes(sizeText) ? (sizeText as ProductSize) : sizeText === "2XL" ? "XXL" : firstSize;
+      const offered = sizes.map((variant) => variant.size);
+      const size = offered.includes(sizeText) ? sizeText : sizeText === "2XL" && offered.includes("XXL") ? "XXL" : sizeText === "XXL" && offered.includes("2XL") ? "2XL" : firstSize;
       parsed.push({ key: newKey(), name: (cells[0] ?? "").slice(0, TEAM_NAME_MAX), number: (cells[1] ?? "").replace(/\D/g, "").slice(0, 2), size });
     }
     if (!parsed.length) {
@@ -136,16 +154,18 @@ export function TeamOrderBuilder({ productId, name, image, price, variants, size
       return;
     }
     if (shortSizes.length) {
-      toast.add({ title: "Not enough stock", description: shortSizes.map(([size]) => `${sizeLabel(size as ProductSize)}: ${stockOf(size)} left`).join(", "), type: "error" });
+      toast.add({ title: "Not enough stock", description: `${color ? `${color}: ` : ""}${shortSizes.map(([size]) => `${sizeName(size)}: ${stockOf(size)} left`).join(", ")}`, type: "error" });
       return;
     }
+    const colorImage = colors.find((item) => item.name === color)?.images.find((url) => !isVideo(url));
     const line: TeamOrderCartItem = {
       type: "TEAM_ORDER",
       cartItemId: editing?.cartItemId ?? newKey(),
       productId,
       name,
-      image,
+      image: colorImage ?? image,
       price,
+      ...(color ? { color } : {}),
       players: players.map((row) => ({ name: row.name.trim(), number: row.number, size: row.size as JerseySize })),
       logo,
       notes: notes.trim() || undefined,
@@ -157,14 +177,14 @@ export function TeamOrderBuilder({ productId, name, image, price, variants, size
       return;
     }
     addItem(line);
-    toast.add({ title: "Team order added to cart", description: `${name} · ${players.length} jerseys`, type: "success" });
+    toast.add({ title: "Team order added to cart", description: `${name}${color ? ` · ${color}` : ""} · ${players.length} jerseys`, type: "success" });
     setRows(Array.from({ length: 5 }, blankRow));
     setLogo(null);
     setNotes("");
     setTried(false);
   }
 
-  if (!sizes.some((variant) => variant.stock > 0)) return null;
+  if (!variants.some((variant) => variant.stock > 0)) return null;
 
   return (
     <section id="team-order" className="mt-14 scroll-mt-24 overflow-hidden rounded-3xl border bg-card shadow-sm">
@@ -196,7 +216,7 @@ export function TeamOrderBuilder({ productId, name, image, price, variants, size
                 Players <span className="font-normal normal-case tracking-normal text-muted-foreground">({players.length} jersey{players.length === 1 ? "" : "s"})</span>
               </p>
               <div className="flex flex-wrap items-center gap-3">
-                <SizeChartButton category="JERSEY" productChart={sizeChart} />
+                <SizeChartButton category="JERSEY" productChart={sizeChart} sizes={sizes.map((variant) => variant.size)} />
                 <Button type="button" variant="outline" size="sm" onClick={() => setPasteOpen((value) => !value)}>
                   <ClipboardPaste className="size-4" /> Paste a list
                 </Button>
@@ -262,11 +282,19 @@ export function TeamOrderBuilder({ productId, name, image, price, variants, size
                         onChange={(event) => update(row.key, { size: event.target.value as ProductSize })}
                         className="h-9 min-w-0 rounded-md border bg-background px-1 text-sm sm:px-1.5"
                       >
-                        {sizes.map((variant) => (
-                          <option key={variant.size} value={variant.size} disabled={variant.stock <= 0}>
-                            {sizeLabel(variant.size)}{variant.stock <= 0 ? " (sold out)" : ""}
-                          </option>
-                        ))}
+                        {[
+                          { label: "Adult", list: sizes.filter((variant) => !isKidsSize(variant.size)) },
+                          { label: "Kids", list: sizes.filter((variant) => isKidsSize(variant.size)) },
+                        ]
+                          .filter((group) => group.list.length)
+                          .map((group, _index, groups) => {
+                            const options = group.list.map((variant) => (
+                              <option key={variant.size} value={variant.size} disabled={variant.stock <= 0}>
+                                {sizeLabel(variant.size)}{variant.stock <= 0 ? " (sold out)" : ""}
+                              </option>
+                            ));
+                            return groups.length > 1 ? <optgroup key={group.label} label={group.label}>{options}</optgroup> : options;
+                          })}
                       </select>
                       <button
                         type="button"
@@ -301,8 +329,9 @@ export function TeamOrderBuilder({ productId, name, image, price, variants, size
             {tried && invalid && <p className="mt-1 text-xs text-destructive">Fix the names marked in red (letters, spaces, . &apos; - only).</p>}
           </div>
 
-          {/* Logo, notes, summary */}
+          {/* Colour, logo, notes, summary */}
           <div className="space-y-5">
+            <ColorPicker colors={colors} selected={color} onSelect={chooseColor} stockOf={stockOfColor} />
             <div>
               <p className="mb-2 text-sm font-semibold uppercase tracking-wider">Team logo <span className="font-normal normal-case tracking-normal text-muted-foreground">(optional)</span></p>
               {logo ? (
@@ -354,11 +383,11 @@ export function TeamOrderBuilder({ productId, name, image, price, variants, size
             </div>
 
             <div className="rounded-2xl border bg-muted/30 p-4">
-              <p className="text-sm text-muted-foreground">{players.length ? teamSizeSummary(players) : "No players yet"}</p>
+              <p className="text-sm text-muted-foreground">{color && players.length ? `${color} · ` : ""}{players.length ? teamSizeSummary(players) : "No players yet"}</p>
               {shortSizes.length > 0 && (
                 <p className="mt-1 flex items-start gap-1.5 text-xs font-medium text-destructive">
                   <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-                  Not enough stock: {shortSizes.map(([size, count]) => `${sizeLabel(size as ProductSize)} needs ${count}, ${stockOf(size)} left`).join("; ")}
+                  Not enough stock: {shortSizes.map(([size, count]) => `${sizeName(size)} needs ${count}, ${stockOf(size)} left`).join("; ")}
                 </p>
               )}
               <p className="mt-2 flex items-baseline justify-between gap-2">

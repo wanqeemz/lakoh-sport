@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft, CreditCard, History, ImageOff, Landmark, Loader2, Lock, LogIn, MapPin, Pencil, ShieldCheck, ShoppingBag, UserRound } from "lucide-react";
+import { ArrowLeft, CreditCard, History, ImageOff, Loader2, Lock, LogIn, MapPin, Pencil, ShieldCheck, ShoppingBag, UserRound } from "lucide-react";
 
 import { CustomerAvatar } from "@/components/account/account-shell";
 import { CheckoutSteps } from "@/components/shop/checkout-steps";
@@ -26,6 +26,8 @@ import { teamSizeSummary } from "@/lib/team-order";
 import { hasCartItemId } from "@/lib/types/cart";
 import { checkoutSchema, type CheckoutFormData } from "@/lib/validations/checkout.schema";
 import { cn } from "@/lib/utils";
+import { PaymentMethodChips } from "@/components/payments/payment-methods";
+import { BlurImage } from "@/components/products/blur-image";
 
 const money = (value: number) => new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(value);
 
@@ -217,12 +219,13 @@ export default function CheckoutPage() {
           return {
             type: "TEAM_ORDER" as const,
             productId: item.productId,
+            ...(item.color ? { color: item.color } : {}),
             players: item.players,
             ...(item.logo ? { logoUploadId: item.logo.uploadId } : {}),
             ...(item.notes?.trim() ? { notes: item.notes.trim() } : {}),
           };
         }
-        return { productId: item.productId, quantity: item.quantity, size: item.size };
+        return { productId: item.productId, quantity: item.quantity, size: item.size, ...(item.color ? { color: item.color } : {}) };
       });
 
       const order = await createOrder(token, orderItems, {
@@ -424,10 +427,11 @@ export default function CheckoutPage() {
                     <span className="size-2.5 rounded-full bg-ink" />
                   </span>
                   <div className="flex-1 text-sm">
-                    <p className="font-semibold">Online payment with Billplz</p>
-                    <p className="mt-0.5 text-muted-foreground">Pay securely with online banking. You can also pay later from My Orders.</p>
+                    <p className="font-semibold">Online payment with Stripe</p>
+                    <p className="mt-0.5 text-muted-foreground">Pay securely by card or scan a QR code. You can also pay later from My Orders.</p>
+                    <PaymentMethodChips className="mt-2" />
                   </div>
-                  <Landmark className="size-6 shrink-0 text-muted-foreground" />
+                  <CreditCard className="size-6 shrink-0 text-muted-foreground" />
                 </div>
               </Section>
             </div>
@@ -447,12 +451,11 @@ export default function CheckoutPage() {
                     const line = cartLine(item, cartItems);
                     const image = assetUrl(item.image);
                     return (
-                      <li key={hasCartItemId(item) ? item.cartItemId : `${item.productId}-${item.size}`} className="flex gap-3.5 py-4">
+                      <li key={hasCartItemId(item) ? item.cartItemId : `${item.productId}-${item.color ?? ""}-${item.size}`} className="flex gap-3.5 py-4">
                         <span className="relative shrink-0">
                           <span className="flex size-16 items-center justify-center overflow-hidden rounded-lg border bg-white">
                             {image ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img src={image} alt={item.name} className="h-full w-full object-contain p-1" />
+                              <BlurImage src={image} alt={item.name} className="h-full w-full" />
                             ) : (
                               <ImageOff className="size-6 text-muted-foreground" />
                             )}
@@ -486,7 +489,7 @@ export default function CheckoutPage() {
                             </div>
                           ) : item.type === "TEAM_ORDER" ? (
                             <div className="space-y-0.5 text-xs text-muted-foreground">
-                              <p className="font-medium text-foreground">Team order · {teamSizeSummary(item.players)}</p>
+                              <p className="font-medium text-foreground">Team order{item.color ? ` · ${item.color}` : ""} · {teamSizeSummary(item.players)}</p>
                               <p className="line-clamp-2">
                                 {item.players.map((player) => [player.name, player.number && `#${player.number}`].filter(Boolean).join(" ") || "No name").join(", ")}
                               </p>
@@ -494,7 +497,7 @@ export default function CheckoutPage() {
                               {item.notes?.trim() && <p className="line-clamp-2 italic">Notes: {item.notes.trim()}</p>}
                             </div>
                           ) : (
-                            <p className="text-xs text-muted-foreground">Size: {sizeLabel(item.size)}</p>
+                            <p className="text-xs text-muted-foreground">{item.color && <>Color: {item.color} · </>}Size: {sizeLabel(item.size)}</p>
                           )}
                           <p className="text-xs text-muted-foreground">
                             {money(line.unitPrice)} × {line.quantity}
@@ -573,7 +576,7 @@ export default function CheckoutPage() {
               </div>
 
               <p className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
-                <ShieldCheck className="size-4 text-brand-strong" /> Your payment is handled securely by Billplz
+                <ShieldCheck className="size-4 text-brand-strong" /> Your payment is handled securely by Stripe
               </p>
             </aside>
           </form>

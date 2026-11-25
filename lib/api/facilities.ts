@@ -6,7 +6,7 @@ export const BOOKING_DAYS_AHEAD = 30;
 export const MAX_BOOKING_HOURS = 4;
 export type Facility = { id: number; name: string; description: string; location: string; hourlyRate: string | number; opensAt: number; closesAt: number; isActive: boolean };
 export type FacilityInput = Omit<Facility, "id">;
-export type FacilityBooking = { id: number; reference: string; facilityId: number; facilityName: string; location: string; startsAt: string; endsAt: string; total: string; expiresAt: string; paymentUrl: string | null; status: "PENDING" | "EXPIRED" | "CONFIRMED" | "COMPLETED" | "CANCELLED"; paymentStatus: "UNPAID" | "PAID" | "FAILED" | "REFUNDED"; notes: string | null; customer?: { id: number; name: string; email: string; phone: string | null } };
+export type FacilityBooking = { id: number; reference: string; facilityId: number; facilityName: string; location: string; startsAt: string; endsAt: string; total: string; expiresAt: string; paymentUrl: string | null; paymentMethod?: string | null; status: "PENDING" | "EXPIRED" | "CONFIRMED" | "COMPLETED" | "CANCELLED"; paymentStatus: "UNPAID" | "PAID" | "FAILED" | "REFUNDED"; notes: string | null; customer?: { id: number; name: string; email: string; phone: string | null } };
 export type BookingList = { data: FacilityBooking[]; pagination: { page: number; total: number; totalPages: number } };
 export async function facilityRequest<T>(path: string, options: RequestInit = {}, auth?: "customer" | "admin"): Promise<T> {
   const token = auth ? localStorage.getItem(auth === "admin" ? "adminToken" : "customerToken") : null;

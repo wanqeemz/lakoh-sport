@@ -156,3 +156,12 @@ if (!token) {
   // return handleResponse(response);
   return handleResponse<UploadProductImageResponse>(response);
 }
+/** Office: upload one gallery photo or video (MP4 / MOV / WebM up to 50 MB). */
+export async function uploadProductMedia(file: File): Promise<{ success: true; data: { url: string; kind: "image" | "video" } }> {
+  const token = localStorage.getItem("adminToken");
+  if (!token) throw new Error("Admin session not found. Please log in again.");
+  const formData = new FormData();
+  formData.append("file", file);
+  const response = await fetch(`${API_URL}/api/products/upload-media`, { method: "POST", body: formData, headers: { Authorization: `Bearer ${token}` } });
+  return handleResponse(response);
+}

@@ -448,7 +448,7 @@ function BookingPanel({ facility, closures }: { facility: Facility; closures: Cl
             </Button>
             <p className="flex items-start gap-2 text-xs text-muted-foreground">
               <ShieldCheck className="mt-0.5 size-4 shrink-0 text-brand-strong" />
-              Secure payment with Billplz. Your slot is held for 15 minutes while you pay.
+              Secure payment by card or QR with Stripe. Your slot is held for 15 minutes while you pay.
             </p>
           </div>
         </div>
@@ -529,7 +529,7 @@ function LocationMap({ facilities }: { facilities: Facility[] }) {
 const STEPS = [
   { icon: MapPin, title: "Choose a pitch", text: "Pick the pitch that suits your team." },
   { icon: Clock, title: "Pick your time", text: "See live availability and book 1–4 hours." },
-  { icon: CreditCard, title: "Pay to confirm", text: "Pay online with Billplz and you're in." },
+  { icon: CreditCard, title: "Pay to confirm", text: "Pay by card or QR and you're in." },
 ];
 
 export default function FacilitiesPage() {

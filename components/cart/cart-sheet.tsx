@@ -16,6 +16,7 @@ import { assetUrl, cartLine, cartSubtotal, summarizeSizes } from "@/lib/custom-j
 import { designStyle, imageCount, styleLabel } from "@/lib/jersey-design";
 import { sizeLabel } from "@/lib/api/products";
 import { Minus, Pencil, Plus, Trash2 } from "lucide-react";
+import { BlurImage } from "@/components/products/blur-image";
 
 type CartSheetProps = {
   open: boolean;
@@ -72,11 +73,7 @@ export function CartSheet({
                   return (
                     <div key={item.cartItemId} className="flex gap-3 border-b pb-4">
                       {imageUrl ? (
-                        <img
-                          src={imageUrl}
-                          alt={item.name}
-                          className="h-20 w-20 rounded-md bg-muted object-contain"
-                        />
+                        <BlurImage src={imageUrl} alt={item.name} className="h-20 w-20 rounded-md bg-muted" />
                       ) : (
                         <div className="h-20 w-20 rounded-md bg-muted" />
                       )}
@@ -120,8 +117,7 @@ export function CartSheet({
                   return (
                     <div key={item.cartItemId} className="flex gap-3 border-b pb-4">
                       {imageUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={imageUrl} alt={item.name} className="h-20 w-20 rounded-md object-cover" />
+                        <BlurImage src={imageUrl} alt={item.name} className="h-20 w-20 rounded-md" />
                       ) : (
                         <div className="h-20 w-20 rounded-md bg-muted" />
                       )}
@@ -129,7 +125,7 @@ export function CartSheet({
                         <p className="font-medium">{item.name}</p>
                         <p className="text-xs font-medium text-primary">Team order{item.logo ? " · with logo" : ""}</p>
                         <p className="mt-1 text-sm text-muted-foreground">
-                          {line.quantity} player{line.quantity === 1 ? "" : "s"} · {teamSizeSummary(item.players)}
+                          {line.quantity} player{line.quantity === 1 ? "" : "s"}{item.color ? ` · ${item.color}` : ""} · {teamSizeSummary(item.players)}
                         </p>
                         <p className="mt-1 text-sm font-semibold">
                           {line.quantity} × RM {line.unitPrice.toFixed(2)} = RM {line.total.toFixed(2)}
@@ -158,13 +154,9 @@ export function CartSheet({
                 }
 
                 return (
-                  <div key={`${item.productId}-${item.size}`} className="flex gap-3 border-b pb-4">
+                  <div key={`${item.productId}-${item.color ?? ""}-${item.size}`} className="flex gap-3 border-b pb-4">
                     {imageUrl ? (
-                      <img
-                        src={imageUrl}
-                        alt={item.name}
-                        className="h-20 w-20 rounded-md object-cover"
-                      />
+                      <BlurImage src={imageUrl} alt={item.name} className="h-20 w-20 rounded-md" />
                     ) : (
                       <div className="h-20 w-20 rounded-md bg-muted" />
                     )}
@@ -173,7 +165,7 @@ export function CartSheet({
                       <p className="font-medium">{item.name}</p>
 
                       <p className="text-sm text-muted-foreground">
-                        Size: {sizeLabel(item.size)}
+                        {item.color && <>Color: {item.color} · </>}Size: {sizeLabel(item.size)}
                       </p>
 
                       <p className="mt-1 text-sm font-semibold">
@@ -186,7 +178,7 @@ export function CartSheet({
                             variant="outline"
                             size="icon"
                             className="h-8 w-8"
-                            onClick={() => updateQuantity(item.productId, item.size, item.quantity - 1)}
+                            onClick={() => updateQuantity(item.productId, item.size, item.quantity - 1, item.color)}
                             disabled={item.quantity <= 1}
                           >
                             <Minus className="h-4 w-4" />
@@ -200,7 +192,7 @@ export function CartSheet({
                             variant="outline"
                             size="icon"
                             className="h-8 w-8"
-                            onClick={() => updateQuantity(item.productId, item.size, item.quantity + 1)}
+                            onClick={() => updateQuantity(item.productId, item.size, item.quantity + 1, item.color)}
                             disabled={item.quantity >= item.stock}
                           >
                             <Plus className="h-4 w-4" />
@@ -211,7 +203,7 @@ export function CartSheet({
                           variant="ghost"
                           size="icon"
                           className="text-destructive hover:text-destructive"
-                          onClick={() => removeItem(item.productId, item.size)}
+                          onClick={() => removeItem(item.productId, item.size, item.color)}
                           aria-label={`Remove ${item.name}`}
                         >
                           <Trash2 className="h-4 w-4" />

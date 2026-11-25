@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowUpRight, BadgeCheck, Quote } from "lucide-react";
 
 import { CustomerAvatar } from "@/components/account/account-shell";
+import { ReviewMediaStrip } from "@/components/reviews/review-media";
 import { Stars } from "@/components/reviews/stars";
 import { getHomeReviews, type ReviewSummary } from "@/lib/api/reviews";
 
@@ -74,6 +75,7 @@ export function HomeReviews() {
               <Quote aria-hidden className={`absolute right-5 top-5 size-12 rotate-180 ${index === 0 ? "text-brand/25" : "text-brand-strong/20"}`} />
               <Stars rating={review.rating} />
               <blockquote className="mt-4 flex-1 text-[15px] leading-7">“{review.comment}”</blockquote>
+              <ReviewMediaStrip media={review.media ?? []} name={review.name} tone={index === 0 ? "dark" : "light"} className="mt-4" />
               <div className={`mt-6 flex items-center gap-3 border-t pt-4 ${index === 0 ? "border-white/10" : ""}`}>
                 <CustomerAvatar name={review.name} avatarUrl={review.avatarUrl} className="size-10 bg-brand text-sm text-brand-foreground" />
                 <div className="min-w-0">

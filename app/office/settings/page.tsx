@@ -11,6 +11,9 @@ import { ShippingRatesCard } from "./shipping-rates-card";
 import { FabricsCard } from "./fabrics-card";
 import { ChatSettingsCard } from "./chat-settings-card";
 import { SizeChartsCard } from "./size-charts-card";
+import { CompanyCard } from "./company-card";
+import { SizesCard } from "./sizes-card";
+import { methodLabel } from "@/components/payments/payment-methods";
 import { passwordProblem } from "@/lib/password-policy";
 import { PasswordChecklist } from "@/components/account/password-checklist";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -98,10 +101,12 @@ export default function SettingsPage() {
           <Feedback error={passwordError} success={passwordSuccess} />
           <Button type="submit" disabled={savingPassword}>{savingPassword && <Loader2 className="mr-2 size-4 animate-spin" />}{savingPassword ? "Updating..." : "Update Password"}</Button>
         </form></CardContent></Card>
-        <Card><CardHeader><CardTitle className="flex items-center gap-2"><CreditCard className="size-5" />Billplz Sandbox</CardTitle><p className="text-sm text-muted-foreground">Payment configuration status for sandbox testing.</p></CardHeader><CardContent className="space-y-4"><Status label="API key" ready={settings.connections.billplz.apiKeyConfigured} /><Status label="Collection ID" ready={settings.connections.billplz.collectionConfigured} /><Status label="Signature key" ready={settings.connections.billplz.signatureConfigured} /><Status label="Public HTTPS callback URL" ready={settings.connections.billplz.callbackReady} /><p className="border-t pt-4 text-xs text-muted-foreground">Configure payment credentials and BACKEND_PUBLIC_URL in the backend environment file, then restart the backend. A public HTTPS callback URL is required. These indicators check configuration, not connectivity or credential validity.</p></CardContent></Card>
+        <Card><CardHeader><CardTitle className="flex items-center gap-2"><CreditCard className="size-5" />Stripe payments</CardTitle><p className="text-sm text-muted-foreground">Card and QR payments for orders and pitch bookings.</p></CardHeader><CardContent className="space-y-4"><Status label="Secret key" ready={settings.connections.stripe.secretKeyConfigured} /><div className="flex items-center justify-between text-sm"><span>Mode</span><Badge variant={settings.connections.stripe.testMode ? "secondary" : "default"}>{!settings.connections.stripe.secretKeyConfigured ? "Not set" : settings.connections.stripe.testMode ? "Test" : "Live"}</Badge></div><Status label="Webhook signing secret" ready={settings.connections.stripe.webhookConfigured} /><div className="flex items-center justify-between gap-4 text-sm"><span>Payment methods</span><span className="text-right font-medium">{settings.connections.stripe.methods.map(methodLabel).join(", ")}</span></div><p className="border-t pt-4 text-xs text-muted-foreground">Set STRIPE_SECRET_KEY (and STRIPE_WEBHOOK_SECRET once the site is online) in the backend environment file, then restart the backend. Turn on each payment method in the Stripe Dashboard › Settings › Payment methods. Refunds are made in the Stripe Dashboard.</p></CardContent></Card>
         <Card><CardHeader><CardTitle className="flex items-center gap-2"><Mail className="size-5" />Email & System</CardTitle><p className="text-sm text-muted-foreground">Check the configuration used for store email.</p></CardHeader><CardContent className="space-y-4"><Status label="SMTP host" ready={settings.connections.email.hostConfigured} /><Status label="SMTP username" ready={settings.connections.email.userConfigured} /><Status label="SMTP password" ready={settings.connections.email.passwordConfigured} /><div className="flex items-center justify-between border-t pt-4 text-sm"><span>Office API</span><Badge>Connected</Badge></div><div className="flex items-center justify-between text-sm"><span>Store currency</span><span className="font-medium">MYR (RM)</span></div><p className="text-xs text-muted-foreground">Email credentials are managed in the backend environment file. Save changes there and restart the backend to apply them.</p></CardContent></Card>
+        <CompanyCard />
         <ShippingRatesCard />
         <FabricsCard />
+        <SizesCard />
         <SizeChartsCard />
         <ChatSettingsCard />
       </div>

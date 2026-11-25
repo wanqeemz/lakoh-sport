@@ -8,8 +8,17 @@ export type JerseySize =
   | "L"
   | "XL"
   | "XXL"
+  // Kids sizes (by age).
+  | "4Y"
+  | "6Y"
+  | "8Y"
+  | "10Y"
+  | "12Y"
+  | "14Y"
   // One size (socks, accessories). Shop products only.
-  | "FREE";
+  | "FREE"
+  // Sizes the office added (3XL, 16Y …).
+  | (string & {});
 
 // Existing normal product
 export type ProductCartItem = {
@@ -20,6 +29,8 @@ export type ProductCartItem = {
   image: string | null;
   price: number;
   size: JerseySize;
+  /** Products with colours: the colour chosen (its name). */
+  color?: string;
   quantity: number;
   stock: number;
 };
@@ -55,6 +66,8 @@ export type TeamOrderCartItem = {
   name: string;
   image: string | null;
   price: number;
+  /** Products with colours: one colour for the whole team. */
+  color?: string;
   players: TeamOrderPlayer[];
   logo?: { uploadId: number; url: string; name: string } | null;
   notes?: string;

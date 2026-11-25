@@ -29,12 +29,14 @@ export type CreateOrderItem =
       productId: number;
       quantity: number;
       size: string;
+      color?: string;
       playerName?: string;
       playerNumber?: string;
     }
   | {
       type: "TEAM_ORDER";
       productId: number;
+      color?: string;
       players: { name: string; number: string; size: string }[];
       logoUploadId?: number;
       notes?: string;

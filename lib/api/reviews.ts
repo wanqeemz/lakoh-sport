@@ -9,6 +9,8 @@ export type PublicReview = {
   comment: string;
   name: string;
   avatarUrl: string | null;
+  /** Photo / video urls (/uploads/reviews/…), in order. */
+  media: string[];
   verified: boolean;
   createdAt: string;
 };
@@ -16,7 +18,7 @@ export type PublicReview = {
 export type ReviewSummary = { reviews: PublicReview[]; average: number | null; count: number };
 
 /** The signed-in customer's own review. */
-export type MyReview = { id: number; rating: number; comment: string; status: ReviewStatus; featured: boolean; createdAt: string; updatedAt: string };
+export type MyReview = { id: number; rating: number; comment: string; media: string[]; status: ReviewStatus; featured: boolean; createdAt: string; updatedAt: string };
 
 export type AdminReview = MyReview & {
   verified: boolean;
@@ -52,8 +54,19 @@ export async function getMyReview(signal?: AbortSignal): Promise<MyReview | null
   return (await read<{ data: MyReview | null }>(await fetch(`${API_URL}/api/reviews/me`, { headers: customerHeaders(), cache: "no-store", signal }))).data;
 }
 
-export async function saveMyReview(rating: number, comment: string): Promise<{ message: string; data: MyReview }> {
-  return read(await fetch(`${API_URL}/api/reviews/me`, { method: "PUT", headers: customerHeaders(), body: JSON.stringify({ rating, comment }) }));
+export async function saveMyReview(rating: number, comment: string, media: string[]): Promise<{ message: string; data: MyReview }> {
+  return read(await fetch(`${API_URL}/api/reviews/me`, { method: "PUT", headers: customerHeaders(), body: JSON.stringify({ rating, comment, media }) }));
+}
+
+export const REVIEW_MEDIA_MAX = 6;
+export const REVIEW_VIDEO_MAX = 2;
+
+/** Upload one photo or video for the review (saved with the review when it is submitted). */
+export async function uploadReviewMedia(file: File, signal?: AbortSignal): Promise<{ url: string; kind: "image" | "video" }> {
+  const { Authorization } = customerHeaders();
+  const body = new FormData();
+  body.append("file", file);
+  return (await read<{ data: { url: string; kind: "image" | "video" } }>(await fetch(`${API_URL}/api/reviews/media`, { method: "POST", headers: { Authorization }, body, signal }))).data;
 }
 
 export async function deleteMyReview(): Promise<void> {

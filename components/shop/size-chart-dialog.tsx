@@ -19,12 +19,15 @@ export function SizeChartButton({
   category,
   productChart,
   selectedSize,
+  sizes,
   className,
 }: {
   category: SizeChartCategory;
   /** The product's own chart; without it the standard chart for the category is shown. */
   productChart?: ProductSizeChart | null;
   selectedSize?: string | null;
+  /** This product's sizes: the chart shows only these rows. */
+  sizes?: string[];
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -40,6 +43,8 @@ export function SizeChartButton({
         if (!active) return;
         const standard = charts.find((item) => item.category === category) ?? null;
         // Same columns as the standard chart, this product's own values and note.
+        const offered = sizes?.length ? new Set(sizes) : null;
+        const only = <T extends { rows: { size: string }[] }>(value: T): T => (offered ? { ...value, rows: value.rows.filter((row) => offered.has(row.size)) } : value);
         setChart(
           standard && productChart
             ? {
@@ -47,14 +52,14 @@ export function SizeChartButton({
                 rows: standard.rows.filter((row) => productChart.rows[row.size]).map((row) => ({ size: row.size, values: Object.fromEntries(standard.columns.map((column) => [column.key, productChart.rows[row.size]?.[column.key] ?? null])) })),
                 note: productChart.note,
               }
-            : standard
+            : standard && only(standard)
         );
       })
       .catch((err) => active && setError(err instanceof Error ? err.message : "Unable to load the size chart"));
     return () => {
       active = false;
     };
-  }, [open, chart, category, productChart]);
+  }, [open, chart, category, productChart, sizes]);
 
   const highlight = selectedSize ? new Map([[selectedSize, 0]]) : undefined;
 

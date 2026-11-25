@@ -5,15 +5,17 @@ import { ArrowUpRight, ChevronRight, ImageOff, MessageCircle, PackageX, ShieldCh
 import { Button } from "@/components/ui/button";
 import { ProductPurchase } from "@/components/products/product-purchase";
 import { TeamOrderBuilder } from "@/components/products/team-order-builder";
-import { ProductGallery } from "@/components/products/product-gallery";
+import { ProductColorGallery } from "@/components/products/product-gallery";
 import {
   CATEGORY_LABELS,
   CATEGORY_LABEL_ONE,
-  PRODUCT_SIZES,
+  compareSizes,
   getProduct,
   getProducts,
+  productColors,
   productImages,
   sizeLabel,
+  sizeSummary,
   totalStock,
   type Product,
 } from "@/lib/api/products";
@@ -37,7 +39,7 @@ const DEFAULT_DESCRIPTION: Record<Product["category"], string> = {
 
 const PERKS = [
   { icon: Truck, title: "Delivery", text: "Shipped with tracking" },
-  { icon: ShieldCheck, title: "Secure payment", text: "Pay online with Billplz" },
+  { icon: ShieldCheck, title: "Secure payment", text: "Pay by card or QR" },
   { icon: MessageCircle, title: "Need help?", text: "Contact Lakoh Sport about your order" },
 ];
 
@@ -78,9 +80,11 @@ export default async function ProductPage({ params }: ProductPageProps) {
 
   const stock = totalStock(product);
   const categoryHref = `/products?category=${product.category.toLowerCase()}`;
-  const sizes = [...product.variants]
-    .sort((a, b) => PRODUCT_SIZES.indexOf(a.size) - PRODUCT_SIZES.indexOf(b.size))
-    .map((variant) => sizeLabel(variant.size));
+  const colors = productColors(product);
+  // Each size once (colours share the sizes).
+  const sizes = [...new Set(product.variants.map((variant) => variant.size))]
+    .sort(compareSizes)
+    .map(sizeLabel);
 
   return (
     <main className="w-full">
@@ -103,7 +107,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-14">
           {/* Image */}
           <div className="lg:sticky lg:top-24 lg:self-start">
-            <ProductGallery images={productImages(product).map(imageUrl)} name={product.name} badge={CATEGORY_LABEL_ONE[product.category]} soldOut={!stock} />
+            <ProductColorGallery productId={product.id} colors={colors} images={productImages(product).map(imageUrl)} name={product.name} badge={CATEGORY_LABEL_ONE[product.category]} soldOut={!stock} />
           </div>
 
           {/* Details */}
@@ -118,6 +122,9 @@ export default async function ProductPage({ params }: ProductPageProps) {
                   {sizes.length > 1 ? `${sizes.length} sizes` : sizes[0]}
                 </span>
               )}
+              {colors.length > 1 && (
+                <span className="mb-0.5 rounded-full bg-muted px-2.5 py-1 text-xs font-semibold">{colors.length} colors</span>
+              )}
             </div>
 
             <p className="mt-5 whitespace-pre-line border-l-4 border-brand pl-4 leading-7 text-muted-foreground">
@@ -125,7 +132,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
             </p>
 
             <div className="mt-2 border-t pt-1">
-              <ProductPurchase productId={product.id} name={product.name} image={product.image} price={Number(product.price)} variants={product.variants} category={product.category} sizeChart={product.sizeChart} />
+              <ProductPurchase productId={product.id} name={product.name} image={product.image} price={Number(product.price)} variants={product.variants} category={product.category} sizeChart={product.sizeChart} colors={colors} />
             </div>
 
             <ul className="mt-8 grid gap-2 sm:grid-cols-3 sm:gap-3">
@@ -146,8 +153,9 @@ export default async function ProductPage({ params }: ProductPageProps) {
             <dl className="mt-6 divide-y rounded-xl border bg-card text-sm">
               {[
                 ["Category", CATEGORY_LABEL_ONE[product.category]],
-                ["Sizes", sizes.join(", ") || "-"],
-                ["Product code", `LS-${String(product.id).padStart(4, "0")}`],
+                ...(colors.length ? [["Colors", colors.map((color) => color.name).join(", ")]] : []),
+                ["Sizes", sizeSummary([...new Set(product.variants.map((variant) => variant.size))], ", ") || "-"],
+                ...(product.code ? [[product.category === "JERSEY" ? "Jersey code" : "Product code", product.code]] : []),
               ].map(([label, value]) => (
                 <div key={label} className="flex justify-between gap-4 px-4 py-3">
                   <dt className="text-muted-foreground">{label}</dt>
@@ -173,7 +181,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
 
         {product.category === "JERSEY" && (
           <Suspense fallback={null}>
-            <TeamOrderBuilder productId={product.id} name={product.name} image={product.image} price={Number(product.price)} variants={product.variants} sizeChart={product.sizeChart} />
+            <TeamOrderBuilder productId={product.id} name={product.name} image={product.image} price={Number(product.price)} variants={product.variants} sizeChart={product.sizeChart} colors={colors} />
           </Suspense>
         )}
 
@@ -195,10 +203,10 @@ export default async function ProductPage({ params }: ProductPageProps) {
                   href={`/products/${item.id}`}
                   className="group overflow-hidden rounded-xl border bg-card transition-all hover:-translate-y-1 hover:border-brand-strong/40 hover:shadow-xl hover:shadow-ink/10"
                 >
-                  <div className="relative aspect-square bg-white">
+                  <div className="relative aspect-square overflow-hidden bg-white">
                     {item.image ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={imageUrl(item.image)} alt={item.name} loading="lazy" className="h-full w-full object-contain p-4 transition-transform duration-500 group-hover:scale-105" />
+                      <img src={imageUrl(item.image)} alt={item.name} loading="lazy" className="relative h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
                     ) : (
                       <div className="flex h-full items-center justify-center text-muted-foreground">
                         <ImageOff className="size-8 stroke-[1.3]" />

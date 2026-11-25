@@ -10,6 +10,7 @@ export interface PaymentRecord {
   id: number;
   orderId: number;
   provider: string;
+  method?: string | null;
   amount: string | number;
   status: PaymentStatus;
   createdAt: string;

@@ -39,6 +39,7 @@ import { useCartStore } from "@/lib/store/cart-store";
 import { useUnavailableProducts } from "@/lib/use-unavailable-products";
 import { hasCartItemId, type CartItem } from "@/lib/types/cart";
 import { teamSizeSummary } from "@/lib/team-order";
+import { BlurImage } from "@/components/products/blur-image";
 
 const money = (value: number) => new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(value);
 
@@ -47,7 +48,7 @@ const subscribeNothing = () => () => {};
 const useIsClient = () => useSyncExternalStore(subscribeNothing, () => true, () => false);
 
 function itemKey(item: CartItem) {
-  return hasCartItemId(item) ? item.cartItemId : `${item.productId}-${item.size}`;
+  return hasCartItemId(item) ? item.cartItemId : `${item.productId}-${item.color ?? ""}-${item.size}`;
 }
 
 export default function CartPage() {
@@ -74,7 +75,7 @@ export default function CartPage() {
 
   function remove(item: CartItem) {
     if (hasCartItemId(item)) removeCustomJersey(item.cartItemId);
-    else removeItem(item.productId, item.size);
+    else removeItem(item.productId, item.size, item.color);
     toast.add({ title: "Removed from cart", description: item.name, type: "success" });
   }
 
@@ -176,8 +177,7 @@ export default function CartPage() {
                       className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-white sm:size-32"
                     >
                       {image ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={image} alt={item.name} className="h-full w-full object-contain p-1.5" />
+                        <BlurImage src={image} alt={item.name} className="h-full w-full" />
                       ) : (
                         <ImageOff className="size-8 text-muted-foreground" />
                       )}
@@ -233,12 +233,16 @@ export default function CartPage() {
                                 <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5">
                                   <Users className="size-3" /> {item.players.length} player{item.players.length === 1 ? "" : "s"}
                                 </span>
+                                {item.color && <span className="rounded-md bg-muted px-2 py-0.5">Color: {item.color}</span>}
                                 <span className="rounded-md bg-muted px-2 py-0.5">{teamSizeSummary(item.players)}</span>
                                 {item.logo && <span className="rounded-md bg-muted px-2 py-0.5">Team logo</span>}
                                 {item.notes?.trim() && <span className="rounded-md bg-muted px-2 py-0.5">Has notes</span>}
                               </>
                             ) : (
-                              <span className="rounded-md bg-muted px-2 py-0.5">Size: {sizeLabel(item.size)}</span>
+                              <>
+                                {item.color && <span className="rounded-md bg-muted px-2 py-0.5">Color: {item.color}</span>}
+                                <span className="rounded-md bg-muted px-2 py-0.5">Size: {sizeLabel(item.size)}</span>
+                              </>
                             )}
                           </div>
                         </div>
@@ -268,7 +272,7 @@ export default function CartPage() {
                                 type="button"
                                 aria-label="Decrease quantity"
                                 disabled={item.quantity <= 1}
-                                onClick={() => updateQuantity(item.productId, item.size, item.quantity - 1)}
+                                onClick={() => updateQuantity(item.productId, item.size, item.quantity - 1, item.color)}
                                 className="flex h-full w-9 items-center justify-center rounded-l-lg hover:bg-muted disabled:opacity-30"
                               >
                                 <Minus className="size-3.5" />
@@ -278,7 +282,7 @@ export default function CartPage() {
                                 type="button"
                                 aria-label="Increase quantity"
                                 disabled={item.quantity >= item.stock}
-                                onClick={() => updateQuantity(item.productId, item.size, item.quantity + 1)}
+                                onClick={() => updateQuantity(item.productId, item.size, item.quantity + 1, item.color)}
                                 className="flex h-full w-9 items-center justify-center rounded-r-lg hover:bg-muted disabled:opacity-30"
                               >
                                 <Plus className="size-3.5" />
@@ -367,7 +371,7 @@ export default function CartPage() {
                     </Button>
                   )}
                   <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-                    <Lock className="size-3" /> Secure payment with Billplz
+                    <Lock className="size-3" /> Secure payment by card or QR with Stripe
                   </p>
                 </div>
               </div>

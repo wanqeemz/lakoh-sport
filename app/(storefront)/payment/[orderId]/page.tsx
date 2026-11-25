@@ -1,167 +1,111 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { CreditCard, Loader2, ShieldCheck } from "lucide-react";
 
-import { verifyBillplzPayment } from "@/lib/api/billplz-payment";
 import { getMyOrder } from "@/lib/api/orders";
-import { startBillplzPayment } from "@/lib/api/billplz-payment";
+import { startStripePayment, verifyStripePayment, type PaymentCheck } from "@/lib/api/stripe-payment";
 import type { Order } from "@/lib/types/order";
 
+import { PaymentMethodChips, usePaymentMethods } from "@/components/payments/payment-methods";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 
 export default function PaymentPage() {
   const params = useParams<{ orderId: string }>();
   const router = useRouter();
+  const search = useSearchParams();
+  const stripe = usePaymentMethods();
 
   const orderId = Number(params.orderId);
 
   const [order, setOrder] = useState<Order | null>(null);
+  const [check, setCheck] = useState<PaymentCheck["state"] | null>(null);
   const [loading, setLoading] = useState(true);
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState("");
+  // Bumped to check with Stripe again.
+  const [tick, setTick] = useState(0);
 
-  // Back from the Billplz page (the payment may still be confirming).
-  const returned = useSearchParams().get("returned") === "1";
+  // Back from Stripe: paid (session_id), or the customer left the payment page.
+  const returned = search.get("returned") === "1";
+  const cancelled = search.get("cancelled") === "1";
+  const sessionId = search.get("session_id");
 
-  
-useEffect(() => {
-  let cancelled = false;
+  useEffect(() => {
+    let stop = false;
+    window.scrollTo({ top: 0, behavior: "instant" });
 
-  window.scrollTo({
-    top: 0,
-    behavior: "instant",
-  });
-
-  const fetchOrder = async () => {
-    const token = localStorage.getItem("customerToken");
-
-    if (!token || !Number.isSafeInteger(orderId) || orderId <= 0) {
-      if (!cancelled) {
+    const load = async () => {
+      const token = localStorage.getItem("customerToken");
+      if (!token || !Number.isSafeInteger(orderId) || orderId <= 0) {
         setError(token ? "Invalid order." : "Please log in to view this payment.");
         setLoading(false);
+        return;
       }
-      return;
-    }
-
-    if (!cancelled) {
-      setLoading(true);
-      setError("");
-    }
-
-    try {
-      // 1. Fetch current order
-      const result = await getMyOrder(token, orderId);
-      let currentOrder = result.data;
-
-      // 2. Reconcile unpaid orders with Billplz
-      if (currentOrder.paymentStatus === "UNPAID") {
-        try {
-          const verification = await verifyBillplzPayment(
-            token,
-            orderId
-          );
-
-          // 3. Fetch the latest order after successful verification
-          if (verification.paymentStatus === "PAID") {
-            const updated = await getMyOrder(token, orderId);
-            currentOrder = updated.data;
+      try {
+        let current = (await getMyOrder(token, orderId)).data;
+        // Unpaid: ask Stripe (the customer may have just paid).
+        if (current.paymentStatus === "UNPAID") {
+          try {
+            const verification = await verifyStripePayment(token, orderId, sessionId);
+            if (!stop) setCheck(verification.state);
+            if (verification.paymentStatus === "PAID") current = (await getMyOrder(token, orderId)).data;
+          } catch (verificationError) {
+            console.warn("Payment check failed:", verificationError);
           }
-        } catch (verificationError) {
-          // Keep showing the order even if verification fails
-          console.warn(
-            "Billplz verification failed:",
-            verificationError
-          );
         }
-      }
-
-      if (!cancelled) {
-        // Already paid: nothing to pay here, show the order instead.
-        if (currentOrder.paymentStatus === "PAID") {
+        if (stop) return;
+        if (current.paymentStatus === "PAID") {
+          if (returned) toast.add({ title: "Payment successful", description: `Order ${current.orderNumber} is paid. Thank you!`, type: "success" });
           router.replace(`/orders/${orderId}`);
           return;
         }
-
-        setOrder(currentOrder);
+        setOrder(current);
+      } catch (loadError) {
+        if (!stop) setError(loadError instanceof Error ? loadError.message : "Failed to load order. Please try again.");
+      } finally {
+        if (!stop) setLoading(false);
       }
-    } catch (error) {
-      if (!cancelled) {
-        console.error("Failed to fetch order:", error);
-        setError(
-          error instanceof Error
-            ? error.message
-            : "Failed to load order. Please try again."
-        );
-      }
-    } finally {
-      if (!cancelled) {
-        setLoading(false);
-      }
-    }
-  };
+    };
+    void load();
+    return () => {
+      stop = true;
+    };
+  }, [orderId, router, sessionId, returned, tick]);
 
-  void fetchOrder();
+  // A delayed method is still confirming: check again shortly.
+  useEffect(() => {
+    if (check !== "processing") return;
+    const timer = window.setTimeout(() => setTick((value) => value + 1), 5000);
+    return () => window.clearTimeout(timer);
+  }, [check, tick]);
 
-  return () => {
-    cancelled = true;
-  };
-}, [orderId, router]);
-
-
-  
-async function handlePayment() {
-  if (!order || paying) return;
-
-  const token = localStorage.getItem("customerToken");
-
-  if (!token) {
-    router.push("/login");
-    return;
-  }
-
-  setPaying(true);
-  setError("");
-
-  try {
-    // Check current payment status before creating a bill
-    const result = await getMyOrder(token, orderId);
-
-    if (result.data.paymentStatus === "PAID") {
-      router.replace(`/orders/${orderId}`);
+  async function handlePayment() {
+    if (!order || paying) return;
+    const token = localStorage.getItem("customerToken");
+    if (!token) {
+      router.push(`/login?redirect=/payment/${orderId}`);
       return;
     }
-
-    // Create or reuse Billplz bill
-    const paymentUrl = await startBillplzPayment(
-      token,
-      orderId
-    );
-
-    // Redirect customer to Billplz Sandbox
-    window.location.assign(paymentUrl);
-
-  } catch (err) {
-    const message =
-      err instanceof Error
-        ? err.message
-        : "Unable to start payment.";
-
-    setError(message);
-
-    toast.add({
-      title: "Payment failed",
-      description: message,
-      type: "error",
-    });
-  } finally {
-    setPaying(false);
+    setPaying(true);
+    setError("");
+    try {
+      const latest = await getMyOrder(token, orderId);
+      if (latest.data.paymentStatus === "PAID") {
+        router.replace(`/orders/${orderId}`);
+        return;
+      }
+      // Opens (or reuses) this order's Stripe payment page.
+      window.location.assign(await startStripePayment(token, orderId));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Unable to start payment.";
+      setError(message);
+      toast.add({ title: "Payment failed", description: message, type: "error" });
+      setPaying(false);
+    }
   }
-}
-
 
   if (loading) {
     return (
@@ -181,7 +125,6 @@ async function handlePayment() {
 
   if (!order) return null;
 
-  const isPaid = order.paymentStatus === "PAID";
   const isCancelled = order.status === "CANCELLED" || order.paymentStatus === "REFUNDED";
 
   return (
@@ -191,48 +134,28 @@ async function handlePayment() {
           <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-full bg-primary/10">
             <CreditCard className="size-7 text-primary" />
           </div>
-
-          <h1 className="text-2xl font-bold">
-            Lakoh Sport Payment
-          </h1>
-
+          <h1 className="text-2xl font-bold">Lakoh Sport Payment</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Pay through Billplz Sandbox. No real money will be charged.
+            Pay securely with Stripe by card or by scanning a QR code.
+            {stripe?.testMode && <span className="block">Test mode: no real money will be charged.</span>}
           </p>
         </div>
 
         <div className="space-y-5 p-6">
           <div className="flex items-center justify-between">
-            <span className="text-muted-foreground">
-              Order Number
-            </span>
-            <span className="font-medium">
-              {order.orderNumber}
-            </span>
+            <span className="text-muted-foreground">Order Number</span>
+            <span className="font-medium">{order.orderNumber}</span>
           </div>
 
-          <div className="flex items-center justify-between">
-            <span className="text-muted-foreground">
-              Payment Method
-            </span>
-            <span className="font-medium">
-              Billplz Sandbox (FPX)
-            </span>
+          <div className="space-y-2">
+            <span className="text-muted-foreground">Payment Method</span>
+            <PaymentMethodChips />
           </div>
 
           <div className="rounded-xl bg-muted/50 p-5 text-center">
-            <p className="text-sm text-muted-foreground">
-              Total Amount
-            </p>
-
-            <p className="mt-2 text-3xl font-bold">
-              RM {Number(order.total).toFixed(2)}
-            </p>
-            {Number(order.shippingFee ?? 0) > 0 && (
-              <p className="mt-1 text-xs text-muted-foreground">
-                Includes delivery RM {Number(order.shippingFee).toFixed(2)}
-              </p>
-            )}
+            <p className="text-sm text-muted-foreground">Total Amount</p>
+            <p className="mt-2 text-3xl font-bold">RM {Number(order.total).toFixed(2)}</p>
+            {Number(order.shippingFee ?? 0) > 0 && <p className="mt-1 text-xs text-muted-foreground">Includes delivery RM {Number(order.shippingFee).toFixed(2)}</p>}
             {Number(order.discount ?? 0) > 0 && (
               <p className="mt-1 text-xs font-medium text-brand-strong">
                 Promo {order.promoCode} saved you RM {Number(order.discount).toFixed(2)}
@@ -240,61 +163,36 @@ async function handlePayment() {
             )}
           </div>
 
-          {returned && !isPaid && (
+          {check === "processing" ? (
+            <p className="flex items-start gap-2 text-sm text-muted-foreground" role="status">
+              <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin" />
+              Your payment is being confirmed by the payment provider. This page will update shortly.
+            </p>
+          ) : cancelled ? (
             <p className="text-sm text-muted-foreground" role="status">
-              Payment has not been confirmed yet. Confirmation can take a moment.
-              If your attempt was unsuccessful, you can try again. Refresh this page or check your order history for an update.
-            </p>
-          )}
-
-          {error && (
-            <p className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
-
-          {isPaid ? (
-  <div className="space-y-3 text-center">
-    <ShieldCheck className="mx-auto h-10 w-10 text-green-600 dark:text-green-400" />
-
-    <p className="font-semibold text-green-600 dark:text-green-400">
-      Payment Successful!
-    </p>
-
-    {/* <p className="text-sm text-muted-foreground">
-      Redirecting to your order details...
-    </p> */}
-
-    <Button
-      className="w-full"
-      onClick={() => router.replace(`/orders/${order.id}`)}
-    >
-      View Order
-    </Button>
-  </div>
-          ) : isCancelled ? (
-            <p className="text-center text-sm text-destructive">
-              Payment is unavailable for cancelled or refunded orders.
+              The payment wasn&apos;t completed. You can try again whenever you&apos;re ready.
             </p>
           ) : (
-            <Button
-              className="w-full"
-              size="lg"
-              disabled={paying}
-              onClick={handlePayment}
-            >
-              {paying ? (
-                <Loader2 className="mr-2 size-4 animate-spin" />
-              ) : (
-                <ShieldCheck className="mr-2 size-4" />
-              )}
+            returned && (
+              <p className="text-sm text-muted-foreground" role="status">
+                Payment has not been confirmed yet. Confirmation can take a moment. If your attempt was unsuccessful, you can try again.
+              </p>
+            )
+          )}
 
-              {paying ? "Opening Billplz..." : "Pay with Billplz Sandbox"}
+          {error && <p className="text-sm text-destructive">{error}</p>}
+
+          {isCancelled ? (
+            <p className="text-center text-sm text-destructive">Payment is unavailable for cancelled or refunded orders.</p>
+          ) : (
+            <Button className="w-full" size="lg" disabled={paying || check === "processing"} onClick={handlePayment}>
+              {paying ? <Loader2 className="mr-2 size-4 animate-spin" /> : <ShieldCheck className="mr-2 size-4" />}
+              {paying ? "Opening secure payment..." : "Pay now"}
             </Button>
           )}
 
           <p className="text-center text-xs text-muted-foreground">
-            You’ll be redirected to Billplz Sandbox to complete your test payment.
+            You&apos;ll go to Stripe&apos;s secure payment page. Lakoh Sport never sees your card details.
           </p>
         </div>
       </div>

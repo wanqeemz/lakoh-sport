@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { compareSizes } from "@/lib/api/products";
 import { Loader2, RotateCcw, Ruler } from "lucide-react";
 
 import { getSizeCharts, hasSizeChart, type SizeChart, type SizeChartCategory } from "@/lib/api/size-charts";
 import type { ProductSizeChart } from "@/lib/types/product";
 import { cn } from "@/lib/utils";
 
-const CHART_SIZES = ["XS", "S", "M", "L", "XL", "XXL"] as const;
+/** The sizes ticked for the product that get a chart row (adult then kids; not free size). */
+const chartSizes = (sizes: readonly string[]) => [...new Set(sizes)].filter((size) => size !== "FREE").sort(compareSizes);
 
 /** Editable copy of a product's chart: values as text so a box can be empty while typing. */
 export type SizeChartDraft = { rows: Record<string, Record<string, string>>; note: string };
@@ -25,7 +27,7 @@ const fromProduct = (chart: ProductSizeChart): SizeChartDraft => ({
 export function sizeChartPayload(draft: SizeChartDraft | null, sizes: readonly string[]) {
   if (!draft) return null;
   return {
-    rows: CHART_SIZES.filter((size) => sizes.includes(size)).map((size) => ({
+    rows: chartSizes(sizes).map((size) => ({
       size,
       values: Object.fromEntries(Object.entries(draft.rows[size] ?? {}).map(([key, value]) => [key, value.trim() === "" ? null : Number(value)])),
     })),
@@ -55,7 +57,7 @@ export function SizeChartFields({
   const [error, setError] = useState("");
   const chartCategory = hasSizeChart(category) ? (category as SizeChartCategory) : null;
   const columns = standard?.find((chart) => chart.category === chartCategory)?.columns ?? [];
-  const rows = CHART_SIZES.filter((size) => sizes.includes(size));
+  const rows = chartSizes(sizes);
 
   useEffect(() => {
     getSizeCharts()

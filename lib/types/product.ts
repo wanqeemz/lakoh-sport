@@ -1,7 +1,10 @@
 export type ProductVariant = {
   id: number;
   productId: number;
-  size: "XS" | "S" | "M" | "L" | "XL" | "XXL" | "FREE";
+  /** Colour name ("" = the product has no colours). */
+  color: string;
+  /** XS–XXL, kids ages (4Y …), sizes added by the office (3XL …) or FREE. */
+  size: string;
   stock: number;
   createdAt: string;
   updatedAt: string;
@@ -9,6 +12,8 @@ export type ProductVariant = {
 
 export type Product = {
   id: number;
+  /** The store's own product code (optional). */
+  code?: string | null;
   name: string;
   category: "JERSEY" | "PANTS" | "SOCKS" | "ACCESSORY";
   description: string | null;
@@ -20,10 +25,15 @@ export type Product = {
   isActive?: boolean;
   /** This product's own size chart (jersey / pants, cm). Null = the standard chart for its category. */
   sizeChart?: ProductSizeChart | null;
+  /** Colours (name typed by the office, swatch, own photos); null / [] = no colours. */
+  colors?: ProductColor[] | null;
   createdAt: string;
   updatedAt: string;
   variants: ProductVariant[];
 };
+
+/** A product colour: each has its own stock per size (variant.color = name). */
+export type ProductColor = { name: string; hex: string; images: string[] };
 
 /** Size chart values per size (cm by column key) and a note under the chart. */
 export type ProductSizeChart = { rows: Record<string, Record<string, number | null>>; note: string };
@@ -70,5 +80,6 @@ export type ProductInput = {
   images?: string[];
   isActive?: boolean;
   sizeChart?: { rows: { size: string; values: Record<string, number | null> }[]; note: string } | null;
-  variants: { size: ProductVariant["size"]; stock: number }[];
+  colors?: ProductColor[];
+  variants: { color?: string; size: ProductVariant["size"]; stock: number }[];
 };

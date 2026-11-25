@@ -11,3 +11,28 @@ Status: **Done** · **In progress** · **To do** · **Needs setup** (code done, 
 | 4 | Chat: history, previous conversations, image/file attachments, clearer UI; logged-in only | Done | Several conversations per customer (topics, open / closed history), photos and files up to 10 MB (content-checked, EXIF removed, documents download), day separators, end chat. Office › Messages: Open / Closed / All, close / reopen, the customer's other conversations, attachments. Guests see Log in / Sign up. The reference image was not attached to the request. |
 | 5 | Guests can't chat, add to cart, buy, book or use customer-only features; show Login / Sign up prompt | Done | `requireLogin()` + Log in / Sign up prompt: add to cart, buy now, team order (save, logo upload), pitch booking; chat for guests shows Log in / Sign up; checkout, designer and profile already needed sign-in. |
 | 6 | Sign in: email + password, Google, Facebook, email OTP verification | Done · Google/Facebook need setup | Sign up asks for a 6-digit email code before the account is made; optional two-step sign-in (email code after the password) in Profile › Password & Security, which also lets Google/Facebook accounts set a password. "Continue with Google / Facebook" buttons appear once the backend has GOOGLE_CLIENT_ID and FACEBOOK_APP_ID + FACEBOOK_APP_SECRET (see lakoh-sport-backend/.env.auth.example); the server checks each token with Google / Facebook and links accounts by verified email. |
+
+## Third request (25 Nov 2026): review media, product videos, Stripe
+
+| # | Feature | Status | Notes |
+|---|---------|--------|-------|
+| 7 | Review page: customers attach photos and videos | Done | Profile › My Review: up to 6 files (2 videos), uploaded as they are chosen. Photos are re-saved without EXIF/GPS; videos (MP4/MOV/WebM, 50 MB) are checked by file signature. Shown as thumbnails with a viewer on the Home page and in Office › Reviews. Stored in `reviews.media`, files in `uploads/reviews/c<customerId>-…`; removed files are deleted. |
+| 8 | Shop: several photos and videos per product, only the main photo before opening | Done | Office › Products: up to 10 items, 2 of them videos; the first must be a photo (the main picture used by the shop list, cart and orders). The product page gallery plays videos (pausing when you swipe away). |
+| 9 | Payment with Stripe: card and QR | Done · needs Stripe keys | Stripe Checkout for shop / custom orders and pitch bookings: card + GrabPay (QR on desktop) by default, `STRIPE_PAYMENT_METHODS` adds Alipay / FPX. Paid status only comes from Stripe (signed webhook or a server-side check when the customer returns). Billplz removed; old Billplz records stay for history. Setup: see `docs/stripe-payments.md` and `lakoh-sport-backend/.env.stripe.example`. Stripe has no DuitNow QR in Malaysia. |
+
+## Fourth request (25 Nov 2026): invoices and one order flow
+
+| # | Feature | Status | Notes |
+|---|---------|--------|-------|
+| 10 | Invoice after payment (order, customer, payment, company details); office saves it, customer downloads it | Done | Issued automatically when an order is paid (`invoices` table, numbered INV-YYYY-00001) with the company details copied in. PDF from the backend (pdfkit): office › Order › *Invoice*, customer › Order › *Download invoice*. Company details: Office › Settings › *Company details (invoices)*. |
+| 11 | Admin Orders: Shipping & Tracking combined with Order Status, synced | Done | One *Order Process & Tracking* card at the top of the office order page: `PATCH /api/admin/orders/:id/progress` changes order status and shipping status together and records history; paying moves Pending → Confirmed automatically. |
+| 12 | Flow Pending → Confirmed → Processing → Ready to Ship → Shipped → Delivered | Done | Same 6 steps for customers and office (`lib/order-progress.ts`, backend `utils/order-progress.ts`). Delivered = Completed. Can't go back before Processing; Shipped needs courier + tracking; custom jerseys pack after production. |
+| 13 | Tracking status in the Order Process; shipping locked while Pending / Confirmed | Done | Courier, tracking number (copy), *Track parcel* link inside the process card; locked with a note while Pending / Confirmed, open from Processing. |
+| 14 | Process / tracking at the top | Done | First card on both the customer and office order pages; custom jerseys keep their *Design & Production* steps below it. |
+
+## Fifth request (25 Nov 2026): product colors
+
+| # | Feature | Status | Notes |
+|---|---------|--------|-------|
+| 15 | A product in several colors; the office types each color's name | Done | Office › product form › *Comes in several colors*: name (typed by the office, e.g. "Navy", "Merah Hitam"), swatch, own photos/videos (up to 6, optional) and order. *Stock per color* table under Sizes & Stock. Stored in `products.colors` (JSON); `product_variants.color` ("" = no colors, unique per product + color + size); `order_items.color` keeps the name bought. |
+| 16 | Customers pick a color, then a size | Done | Product page *Color* buttons (sold-out colors crossed out); the gallery shows that color's photos; sizes and stock follow the color. Team orders use one color for the team. Shop cards show the color dots. Cart, checkout, orders, office, print sheet and invoice show "Color · Size"; stock is taken and returned per color and size. |

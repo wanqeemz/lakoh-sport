@@ -1,9 +1,9 @@
 import { z } from "zod";
 
-import { PRODUCT_CATEGORIES, PRODUCT_SIZES } from "@/lib/api/products";
+import { PRODUCT_CATEGORIES } from "@/lib/api/products";
 
 const productVariantSchema = z.object({
-  size: z.enum(PRODUCT_SIZES),
+  size: z.string().min(1),
 
   // Only sizes that are ticked are sent.
   offered: z.boolean(),
@@ -17,6 +17,12 @@ const productVariantSchema = z.object({
 });
 
 export const productSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .max(40, "Product code must not exceed 40 characters")
+    .regex(/^[A-Za-z0-9][A-Za-z0-9 ._/-]*$|^$/, "Use letters, numbers, spaces and - _ . / only"),
+
   name: z
     .string()
     .trim()

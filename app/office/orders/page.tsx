@@ -17,6 +17,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { STEP_INFO, orderStep } from "@/lib/order-progress";
 import {
   Card,
   CardContent,
@@ -54,19 +55,11 @@ function formatDate(date: string) {
   }).format(new Date(date));
 }
 
-function OrderStatusBadge({ status }: { status: OrderStatus }) {
-  const variants: Record<
-    OrderStatus,
-    "default" | "secondary" | "destructive" | "outline"
-  > = {
-    PENDING: "secondary",
-    CONFIRMED: "default",
-    PROCESSING: "outline",
-    COMPLETED: "default",
-    CANCELLED: "destructive",
-  };
-
-  return <Badge variant={variants[status]}>{status}</Badge>;
+/** Where the order is: Pending → Confirmed → Processing → Ready to Ship → Shipped → Delivered. */
+function StepBadge({ order }: { order: AdminOrder }) {
+  const step = orderStep(order);
+  if (!step) return <Badge variant="destructive">CANCELLED</Badge>;
+  return <Badge variant={step === "DELIVERED" ? "default" : step === "PENDING" ? "secondary" : "outline"}>{STEP_INFO[step].label.toUpperCase()}</Badge>;
 }
 
 function PaymentStatusBadge({
@@ -261,7 +254,7 @@ export default function OrdersPage() {
                       </TableCell>
 
                       <TableCell>
-                        <OrderStatusBadge status={order.status} />
+                        <StepBadge order={order} />
                       </TableCell>
 
                       <TableCell className="text-right">
