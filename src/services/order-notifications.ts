@@ -1,6 +1,9 @@
 import prisma from "../config/prisma";
 import type { OrderStatus, ProductionStage } from "../generated/prisma/client";
 import { notifyAdmins, notifyCustomer } from "./notifications";
+import { sendEmail } from "./email.service";
+import { escapeHtml } from "../utils/html";
+import { ensureInvoice } from "./invoice";
 
 /**
  * What customers and the office are told when an order moves on. Call these
@@ -76,14 +79,24 @@ export async function notifyOrderPlaced(orderId: number): Promise<void> {
 }
 
 /**
- * The order is paid: start the custom jersey flow (Design Submitted) and tell
- * the customer and the office. Safe to call more than once.
+ * The order is paid: confirm it (Pending → Confirmed), issue its invoice,
+ * start the custom jersey flow (Design Submitted) and tell the customer and
+ * the office. Safe to call more than once.
  */
 export async function afterOrderPaid(orderId: number): Promise<void> {
   try {
     const order = await orderInfo(orderId);
     if (!order || order.paymentStatus !== "PAID") return;
     const custom = order.items.length > 0;
+    // Paid = confirmed: the order moves on from Pending by itself.
+    await prisma.$transaction(async (tx) => {
+      const { count } = await tx.order.updateMany({ where: { id: orderId, status: "PENDING", paymentStatus: "PAID" }, data: { status: "CONFIRMED" } });
+      if (count) await tx.orderStatusHistory.create({ data: { orderId, status: "CONFIRMED" } });
+    });
+    const invoice = await ensureInvoice(orderId).catch((error) => {
+      console.error(`Invoice for order ${orderId} failed:`, error);
+      return null;
+    });
     if (custom && order.productionStage === null) {
       await prisma.$transaction(async (tx) => {
         const { count } = await tx.order.updateMany({
@@ -99,8 +112,8 @@ export async function afterOrderPaid(orderId: number): Promise<void> {
         type: "PAYMENT_CONFIRMED",
         title: `Payment confirmed · ${order.orderNumber}`,
         body: custom
-          ? `We've received your payment of RM ${order.total.toFixed(2)}. Your custom jersey design has been submitted to our design team for review.`
-          : `We've received your payment of RM ${order.total.toFixed(2)}. We're preparing your order.`,
+          ? `We've received your payment of RM ${order.total.toFixed(2)}. Your custom jersey design has been submitted to our design team for review.${invoice ? ` Your invoice ${invoice.number} is ready to download on the order page.` : ""}`
+          : `We've received your payment of RM ${order.total.toFixed(2)}. We're preparing your order.${invoice ? ` Your invoice ${invoice.number} is ready to download on the order page.` : ""}`,
         link: customerLink(order.id),
         dedupeKey: `order:${order.id}:paid`,
       },
@@ -182,6 +195,19 @@ export async function notifyCustomerCancelled(orderId: number): Promise<void> {
   });
 }
 
+/** Packed and waiting for the courier. */
+export async function notifyReadyToShip(orderId: number): Promise<void> {
+  const order = await orderInfo(orderId).catch(() => null);
+  if (!order) return;
+  await notifyCustomer(order.customerId, {
+    type: "ORDER_READY_TO_SHIP",
+    title: `Ready to ship · ${order.orderNumber}`,
+    body: "Your order is packed and waiting for the courier. Tracking details will follow once it is shipped.",
+    link: customerLink(order.id),
+    dedupeKey: `order:${order.id}:ready`,
+  });
+}
+
 /** Shipped: the email with tracking details is sent separately; this is the bell entry. */
 export async function notifyShipped(orderId: number, courier: string | null, tracking: string | null): Promise<void> {
   const order = await orderInfo(orderId).catch(() => null);
@@ -205,4 +231,55 @@ export async function notifyDesignEdited(orderId: number, designVersion: number)
     body: `${order.customer.name} changed their custom jersey design (version ${designVersion}).${order.productionStage ? " Please review it again." : ""}`,
     link: officeLink(order.id),
   });
+}
+
+/** Courier tracking page for a parcel, when the courier is one we know. */
+export function trackingUrl(courierName: string | null | undefined, trackingNumber: string | null | undefined) {
+  const courier = courierName?.toLowerCase() ?? "";
+  const number = encodeURIComponent(trackingNumber ?? "");
+  if (courier.includes("j&t") || courier.includes("jnt")) return `https://www.jtexpress.my/trajectoryQuery?bills=${number}`;
+  if (courier.includes("pos")) return `https://tracking.pos.com.my/tracking/${number}`;
+  if (courier.includes("ninja")) return `https://www.ninjavan.co/en-my/tracking?id=${number}`;
+  if (courier.includes("dhl")) return `https://www.dhl.com/my-en/home/tracking.html?tracking-id=${number}`;
+  return null;
+}
+
+/** Email the customer the courier and tracking number once the parcel has left. Never throws. */
+export async function sendShippedEmail(orderId: number): Promise<void> {
+  try {
+    const order = await prisma.order.findUnique({
+      where: { id: orderId },
+      select: { orderNumber: true, courierName: true, trackingNumber: true, customer: { select: { name: true, email: true } } },
+    });
+    if (!order) return;
+    const url = trackingUrl(order.courierName, order.trackingNumber);
+    const tracking = order.trackingNumber ?? "";
+    const sent = await sendEmail({
+      to: order.customer.email,
+      subject: `Your Lakoh Sport order ${order.orderNumber} has shipped`,
+      text: [
+        `Hi ${order.customer.name},`,
+        "",
+        `Your order ${order.orderNumber} has been shipped.`,
+        "",
+        `Courier: ${order.courierName ?? "Not specified"}`,
+        `Tracking number: ${tracking || "Not available"}`,
+        ...(url ? [`Track your parcel: ${url}`] : []),
+        "",
+        "Thank you for shopping with Lakoh Sport.",
+      ].join("\n"),
+      html: `
+        <h2>Your order has shipped!</h2>
+        <p>Hi ${escapeHtml(order.customer.name)},</p>
+        <p>Your Lakoh Sport order <strong>${escapeHtml(order.orderNumber)}</strong> has been shipped.</p>
+        <p><strong>Courier:</strong> ${escapeHtml(order.courierName ?? "Not specified")}<br>
+        <strong>Tracking number:</strong> ${escapeHtml(tracking || "Not available")}</p>
+        ${url ? `<p><a href="${escapeHtml(url)}">Track your parcel</a></p>` : ""}
+        <p>Thank you for shopping with Lakoh Sport.</p>
+      `,
+    });
+    if (!sent) console.error(`Shipping notification email failed for order ${order.orderNumber}`);
+  } catch (error) {
+    console.error(`sendShippedEmail(${orderId}) failed:`, error);
+  }
 }

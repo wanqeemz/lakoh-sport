@@ -23,7 +23,7 @@ adminDashboardRouter.get("/", async (req: AdminAuthRequest, res) => {
       const products = await tx.product.count();
       const customJerseysOrdered = (await tx.orderItem.aggregate({ where: { previewImageUrl: { not: null }, order: { status: { not: "CANCELLED" } } }, _sum: { quantity: true } }))._sum.quantity ?? 0;
       const lowStockCount = await tx.productVariant.count({ where: { stock: { lte: 5 } } });
-      const lowStock = await tx.productVariant.findMany({ where: { stock: { lte: 5 } }, select: { id: true, productId: true, size: true, stock: true, product: { select: { name: true } } }, orderBy: [{ stock: "asc" }, { id: "asc" }], take: 5 });
+      const lowStock = await tx.productVariant.findMany({ where: { stock: { lte: 5 } }, select: { id: true, productId: true, color: true, size: true, stock: true, product: { select: { name: true } } }, orderBy: [{ stock: "asc" }, { id: "asc" }], take: 5 });
       const inventory = { products, customJerseysOrdered, lowStockCount, lowStock };
       if (req.adminRole === "SALES_ADMIN") return { role: "SALES_ADMIN" as const, inventory };
       if (req.adminRole !== "ADMIN") throw new Error("FORBIDDEN");

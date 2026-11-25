@@ -6,6 +6,8 @@ import prisma from "../config/prisma";
 import { Prisma } from "../generated/prisma/client";
 import { authenticateAdmin, type AdminAuthRequest } from "../middleware/admin-auth";
 import { authorizeAdmin } from "../middleware/authorizeAdmin";
+import { paymentMethods } from "../utils/stripe";
+import { getCompanySettings } from "../services/invoice";
 
 export const adminSettingsRouter = Router();
 adminSettingsRouter.use(authenticateAdmin, authorizeAdmin("ADMIN"));
@@ -22,11 +24,14 @@ const passwordSchema = z.object({
 
 export function connectionStatus() {
   const configured = (key: string) => Boolean(process.env[key]?.trim());
-  const raw = process.env.BILLPLZ_BACKEND_URL || process.env.BACKEND_PUBLIC_URL || "";
-  let callbackReady = false;
-  try { const url = new URL(raw); callbackReady = url.protocol === "https:" && !/localhost|127\.0\.0\.1|your-public-backend-url|\.example$/.test(url.hostname); } catch { /* Not configured */ }
+  const key = process.env.STRIPE_SECRET_KEY?.trim() ?? "";
   return {
-    billplz: { apiKeyConfigured: configured("BILLPLZ_API_KEY"), collectionConfigured: configured("BILLPLZ_COLLECTION_ID"), signatureConfigured: configured("BILLPLZ_X_SIGNATURE_KEY"), callbackReady },
+    stripe: {
+      secretKeyConfigured: /^(sk|rk)_(test|live)_\w+$/.test(key),
+      testMode: /^(sk|rk)_test_/.test(key),
+      webhookConfigured: /^whsec_\w+$/.test(process.env.STRIPE_WEBHOOK_SECRET?.trim() ?? ""),
+      methods: paymentMethods(),
+    },
     email: { hostConfigured: configured("SMTP_HOST"), userConfigured: configured("SMTP_USER"), passwordConfigured: configured("SMTP_PASSWORD") },
   };
 }
@@ -65,4 +70,48 @@ adminSettingsRouter.post("/password", async (req: AdminAuthRequest, res) => {
     if (!result.count) return res.status(409).json({ success: false, message: "Account changed during this request. Please try again." });
     return res.json({ success: true, message: "Password changed successfully" });
   } catch { return res.status(500).json({ success: false, message: "Unable to change password" }); }
+});
+
+// --- Company details printed on invoices ------------------------------------
+const optionalText = (max: number) =>
+  z.string().trim().max(max, `Keep it under ${max} characters`).transform((value) => value || null).nullable().optional();
+const companySchema = z
+  .object({
+    name: z.string().trim().min(2, "Enter the company name").max(120),
+    registrationNumber: optionalText(60),
+    address: optionalText(500),
+    phone: optionalText(40),
+    email: z.string().trim().max(191).transform((value) => value || null).pipe(z.email("Enter a valid email").nullable()).nullable().optional(),
+    website: optionalText(191),
+    invoiceNote: optionalText(1000),
+  })
+  .strict();
+
+adminSettingsRouter.get("/company", async (_req, res) => {
+  try {
+    return res.json({ success: true, data: await getCompanySettings() });
+  } catch {
+    return res.status(500).json({ success: false, message: "Unable to load the company details" });
+  }
+});
+
+adminSettingsRouter.put("/company", async (req, res) => {
+  const parsed = companySchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0]?.message || "Invalid company details" });
+  try {
+    const input = parsed.data;
+    const data = {
+      name: input.name,
+      registrationNumber: input.registrationNumber ?? null,
+      address: input.address ?? null,
+      phone: input.phone ?? null,
+      email: input.email ?? null,
+      website: input.website ?? null,
+      invoiceNote: input.invoiceNote ?? null,
+    };
+    await prisma.companySettings.upsert({ where: { id: 1 }, create: { id: 1, ...data }, update: data });
+    return res.json({ success: true, message: "Company details saved. New invoices will use them.", data: await getCompanySettings() });
+  } catch {
+    return res.status(500).json({ success: false, message: "Unable to save the company details" });
+  }
 });

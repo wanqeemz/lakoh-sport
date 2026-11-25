@@ -16,20 +16,43 @@ import { validate } from "../middleware/validate";
 import { uploadProductImage } from "../config/upload";
 import { deleteProductImage } from "../utils/product-image";
 import { productSizeChart } from "./size-charts.routes";
+import { isVideoUrl, readMediaUpload } from "../utils/media-files";
+import { unknownSizes } from "../utils/sizes";
+
+/** Reply 400 when a variant uses a size that isn't in Office › Settings › Sizes. */
+async function rejectUnknownSizes(variants: { size: string }[], res: import("express").Response) {
+  const unknown = await unknownSizes(variants.map((variant) => variant.size));
+  if (!unknown.length) return false;
+  res.status(400).json({ success: false, message: `Unknown size ${unknown.join(", ")}. Add it in Settings › Product sizes first.` });
+  return true;
+}
 
 const router = Router();
 
 /** `image` + `images` from a request: the gallery in order, the first is the main picture. */
-function gallery(body: { image?: string; images?: string[] }) {
+function gallery(body: { image?: string; images?: string[]; colors?: { images: string[] }[] }) {
   const images = body.images ?? (body.image ? [body.image] : []);
-  return { image: images[0] ?? null, images };
+  // No product photos: the first colour's photo is the main picture (shop card, cart, orders).
+  const colorPhoto = body.colors?.flatMap((color) => color.images).find((url) => !isVideoUrl(url));
+  return { image: images[0] ?? colorPhoto ?? null, images };
 }
 
-/** Every picture of a product (older products only have `image`). */
-function galleryOf(product: { image: string | null; images?: unknown } | null) {
+/** A unique-constraint error on the product code. */
+const codeTaken = (error: unknown) =>
+  error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002" && JSON.stringify(error.meta ?? {}).includes("code");
+
+/** Every picture of a product (older products only have `image`), with its colours' own photos. */
+function galleryOf(product: { image: string | null; images?: unknown; colors?: unknown } | null) {
   if (!product) return [];
-  const list = Array.isArray(product.images) ? product.images.filter((item): item is string => typeof item === "string") : [];
-  return list.length ? list : product.image ? [product.image] : [];
+  const strings = (value: unknown) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []);
+  const list = strings(product.images);
+  const colorImages = Array.isArray(product.colors) ? product.colors.flatMap((color) => strings((color as { images?: unknown })?.images)) : [];
+  return [...(list.length ? list : product.image ? [product.image] : []), ...colorImages];
+}
+
+/** Colours for the database: a list, or DbNull when there are none. */
+function colorsData(colors: { name: string; hex: string; images: string[] }[] | undefined) {
+  return colors?.length ? colors : Prisma.DbNull;
 }
 
 // ### Use the pagination and limit
@@ -98,7 +121,7 @@ router.get("/", async (req, res) => {
     const includeHidden = req.query.includeHidden === "1";
     const baseWhere: Prisma.ProductWhereInput = {
       ...(includeHidden ? {} : { isActive: true }),
-      ...(search ? { OR: [{ name: { contains: search } }, { description: { contains: search } }] } : {}),
+      ...(search ? { OR: [{ name: { contains: search } }, { code: { contains: search } }, { description: { contains: search } }] } : {}),
       ...(minPrice !== undefined || maxPrice !== undefined
         ? { price: { ...(minPrice !== undefined ? { gte: minPrice } : {}), ...(maxPrice !== undefined ? { lte: maxPrice } : {}) } }
         : {}),
@@ -169,15 +192,18 @@ router.post(
   validate(createProductSchema),
   async (req, res) => {
     try {
+      if (await rejectUnknownSizes(req.body.variants, res)) return;
       const product = await prisma.product.create({
         data: {
         name: req.body.name,
+        code: req.body.code ?? null,
         category: req.body.category,
         description: req.body.description,
         price: req.body.price,
         ...gallery(req.body),
         isActive: req.body.isActive ?? true,
         sizeChart: productSizeChart(req.body.category, req.body.sizeChart) ?? Prisma.DbNull,
+        colors: colorsData(req.body.colors),
 
         variants: {
           create: req.body.variants,
@@ -194,6 +220,7 @@ router.post(
         data: product,
       });
     } catch (error) {
+      if (codeTaken(error)) return res.status(409).json({ success: false, message: "This product code is already used by another product." });
       console.error(error);
 
       res.status(500).json({
@@ -261,6 +288,7 @@ router.put(
     }
 
     try {
+      if (await rejectUnknownSizes(req.body.variants, res)) return;
       const existingProduct = await prisma.product.findUnique({
         where: { id },
       });
@@ -277,6 +305,8 @@ router.put(
         where: { id },
         data: {
           name: req.body.name,
+          // Left out of the request = keep the current code.
+          ...(req.body.code === undefined ? {} : { code: req.body.code }),
           category: req.body.category,
           description: req.body.description,
           price: req.body.price,
@@ -285,6 +315,8 @@ router.put(
           ...(typeof req.body.isActive === "boolean" ? { isActive: req.body.isActive } : {}),
           // Left out of the request = keep the current chart.
           ...(req.body.sizeChart === undefined ? {} : { sizeChart: productSizeChart(req.body.category, req.body.sizeChart) ?? Prisma.DbNull }),
+          // Left out of the request = keep the current colours (the variants must still match them).
+          ...(req.body.colors === undefined ? {} : { colors: colorsData(req.body.colors) }),
         },
       });
 
@@ -297,10 +329,12 @@ router.put(
       await tx.productVariant.createMany({
         data: req.body.variants.map(
           (variant: {
+            color: string;
             size: string;
             stock: number;
           }) => ({
             productId: id,
+            color: variant.color,
             size: variant.size,
             stock: variant.stock,
           })
@@ -324,6 +358,7 @@ router.put(
         data: product,
       });
     } catch (error) {
+      if (codeTaken(error)) return res.status(409).json({ success: false, message: "This product code is already used by another product." });
       console.error(error);
 
       res.status(500).json({
@@ -445,5 +480,12 @@ router.post(
     });
   }
 );
+
+// Office: upload one gallery photo or video (saved on the product when it is saved).
+router.post("/upload-media", authenticateAdmin, authorizeAdmin("ADMIN", "SALES_ADMIN"), async (req, res) => {
+  const media = await readMediaUpload(req, res, "products");
+  if (!media) return;
+  res.status(201).json({ success: true, data: media });
+});
 
 export default router;

@@ -22,6 +22,8 @@ enum ProductCategory {
 
 model Product {
   id          Int             @id @default(autoincrement())
+  // The store's own product code (e.g. "LSJ-001"), set by the office. Optional; shown on the product page when set.
+  code        String?         @unique @db.VarChar(40)
   name        String
   category    ProductCategory @default(JERSEY)
   description String?         @db.Text
@@ -33,6 +35,9 @@ model Product {
   // This product's own size chart (jersey / pants): { rows: [{ size, values }], note }, in cm.
   // Null = use the standard chart for its category (Office > Settings).
   sizeChart   Json?
+  // Colours, in order: [{ name, hex, images }]. Null / empty = no colours (one stock per size).
+  // Each colour has its own stock per size (ProductVariant.color = the colour name).
+  colors      Json?
   // Shown in the shop. Hidden products can't be found, added to the cart or bought;
   // the office still sees them and past orders keep them.
   isActive    Boolean         @default(true)
@@ -145,8 +150,13 @@ model Order {
   shippingStatus ShippingStatus @default(NOT_SHIPPED)
   courierName    String?
   trackingNumber String?
+  // When the parcel was packed (Ready to Ship), shipped and delivered.
+  readyToShipAt  DateTime?
   shippedAt      DateTime?
   deliveredAt    DateTime?
+
+  // Issued automatically once the order is paid.
+  invoice       Invoice?
 
   customer      Customer             @relation(fields: [customerId], references: [id])
   items         OrderItem[]
@@ -199,6 +209,8 @@ model OrderItem {
 
   quantity Int
   size     String
+  // Shop product colour chosen (copied at order time); null = no colour.
+  color    String?  @db.VarChar(40)
 
   // Jersey customization
   jerseyColor  String?
@@ -311,6 +323,8 @@ model Admin {
 model ProductVariant {
   id        Int      @id @default(autoincrement())
   productId Int
+  // Colour name ("" = the product has no colours).
+  color     String   @default("") @db.VarChar(40)
   size      String
   stock     Int      @default(0)
   createdAt DateTime @default(now())
@@ -318,7 +332,7 @@ model ProductVariant {
 
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
-  @@unique([productId, size])
+  @@unique([productId, color, size])
   @@index([productId])
   @@map("product_variants")
 }
@@ -374,7 +388,12 @@ model Payment {
   id            Int           @id @default(autoincrement())
   orderId       Int
   provider      String        @default("MANUAL_BANK_TRANSFER")
-  billplzBillId String?       @unique
+  // Old Billplz sandbox bills (kept for history; new payments use Stripe).
+  billplzBillId   String?     @unique
+  // Stripe Checkout Session (cs_…) for provider STRIPE.
+  stripeSessionId String?     @unique @db.VarChar(255)
+  // How the customer paid at Stripe: card, grabpay, alipay, …
+  method          String?     @db.VarChar(40)
   amount        Decimal       @db.Decimal(10, 2)
   status        PaymentStatus @default(UNPAID)
   paymentUrl    String?       @db.Text
@@ -471,6 +490,9 @@ model FacilityBooking {
   status        FacilityBookingStatus @default(PENDING)
   expiresAt     DateTime
   billplzBillId String?               @unique
+  // Stripe Checkout Session (cs_…) and how it was paid (card, grabpay, …).
+  stripeSessionId String?             @unique @db.VarChar(255)
+  paymentMethod   String?             @db.VarChar(40)
   paymentUrl    String?               @db.Text
   paymentStatus PaymentStatus         @default(UNPAID)
   notes         String?               @db.VarChar(500)
@@ -559,6 +581,8 @@ model Review {
   customerId Int          @unique
   rating     Int          @db.TinyInt
   comment    String       @db.Text
+  // Photos and videos with the review, in order: ["/uploads/reviews/c12-….jpg", …].
+  media      Json?
   status     ReviewStatus @default(PENDING)
   featured   Boolean      @default(false)
   createdAt  DateTime     @default(now())
@@ -730,4 +754,45 @@ model EmailCode {
 
   @@index([email, purpose])
   @@map("email_codes")
+}
+
+/// Tax invoice for a paid order. Numbered INV-<year>-<00001> and issued once,
+/// with the company details copied in, so a later change in Office › Settings
+/// doesn't rewrite invoices already given to customers.
+model Invoice {
+  id        Int      @id @default(autoincrement())
+  number    String   @unique @db.VarChar(30)
+  orderId   Int      @unique
+  issuedAt  DateTime @default(now())
+  /// Company details at the time of issue (name, registration, address, …).
+  company   Json
+  createdAt DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("invoices")
+}
+
+/// The store's own details printed on invoices (one row, id 1). Office › Settings.
+model CompanySettings {
+  id                 Int      @id @default(1)
+  name               String   @default("Lakoh Sport") @db.VarChar(120)
+  registrationNumber String?  @db.VarChar(60)
+  address            String?  @db.VarChar(500)
+  phone              String?  @db.VarChar(40)
+  email              String?  @db.VarChar(191)
+  website            String?  @db.VarChar(191)
+  /// Printed at the bottom of every invoice (thank-you note, bank details, terms…).
+  invoiceNote        String?  @db.VarChar(1000)
+  updatedAt          DateTime @updatedAt
+
+  @@map("company_settings")
+}
+
+/// Sizes the office added on top of the built-in ones (XS–XXL, 4Y–14Y), e.g. 3XL, 4XL, 16Y.
+model ProductSize {
+  code      String   @id @db.VarChar(5)
+  createdAt DateTime @default(now())
+
+  @@map("product_sizes")
 }

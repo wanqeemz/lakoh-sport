@@ -8,6 +8,7 @@ import { authorizeAdmin } from "../middleware/authorizeAdmin";
 import { rateLimit } from "../middleware/rate-limit";
 import { Prisma, ReviewStatus } from "../generated/prisma/client";
 import { notifyAdmins, notifyCustomer } from "../services/notifications";
+import { deleteMediaFile, isVideoUrl, mediaFileExists, readMediaUpload } from "../utils/media-files";
 
 /**
  * Customer reviews: a star rating (1-5) and a comment, one per customer.
@@ -15,12 +16,21 @@ import { notifyAdmins, notifyCustomer } from "../services/notifications";
  *   GET    /api/reviews/me              (customer: their review, or null)
  *   PUT    /api/reviews/me              (customer: write or edit; goes back to PENDING)
  *   DELETE /api/reviews/me              (customer)
+ *   POST   /api/reviews/media           (customer: upload one photo / video, multipart "file")
  *   GET    /api/admin/reviews           (office: list, filter by status)
  *   PATCH  /api/admin/reviews/:id       (office: approve / reject / show on Home)
  *   DELETE /api/admin/reviews/:id       (office)
  */
 
 const HOME_LIMIT = 6;
+export const REVIEW_MEDIA_MAX = 6;
+export const REVIEW_VIDEO_MAX = 2;
+
+/** Photos / videos stored on a review (always an array of upload urls). */
+export function reviewMedia(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item.startsWith("/uploads/reviews/")) : [];
+}
+const removeMedia = (urls: string[]) => Promise.all(urls.map((url) => deleteMediaFile(url, "reviews")));
 
 // Public view of a reviewer: first name only, plus their picture.
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || "Customer";
@@ -43,6 +53,7 @@ const publicJson = (review: ReviewRow, verified: Set<number>) => ({
   comment: review.comment,
   name: firstName(review.customer.name),
   avatarUrl: review.customer.avatarUrl,
+  media: reviewMedia(review.media),
   verified: verified.has(review.customerId),
   createdAt: review.createdAt,
 });
@@ -75,11 +86,12 @@ reviewsRouter.get("/", async (_req, res) => {
   }
 });
 
-const ownJson = (review: { id: number; rating: number; comment: string; status: ReviewStatus; featured: boolean; createdAt: Date; updatedAt: Date } | null) =>
+const ownJson = (review: { id: number; rating: number; comment: string; media: unknown; status: ReviewStatus; featured: boolean; createdAt: Date; updatedAt: Date } | null) =>
   review && {
     id: review.id,
     rating: review.rating,
     comment: review.comment,
+    media: reviewMedia(review.media),
     status: review.status,
     featured: review.featured,
     createdAt: review.createdAt,
@@ -104,8 +116,24 @@ const reviewSchema = z
       .trim()
       .min(10, "Write at least 10 characters")
       .max(1000, "Keep it under 1000 characters"),
+    // Uploaded first with POST /media; only this customer's own files are accepted (checked below).
+    media: z
+      .array(z.string().regex(/^\/uploads\/reviews\/c\d+-[0-9a-f-]{36}\.(jpg|png|webp|mp4|mov|webm)$/, "Invalid photo or video"))
+      .max(REVIEW_MEDIA_MAX, `Add up to ${REVIEW_MEDIA_MAX} photos and videos`)
+      .refine((list) => new Set(list).size === list.length, "Each photo or video can only be added once")
+      .refine((list) => list.filter(isVideoUrl).length <= REVIEW_VIDEO_MAX, `Add up to ${REVIEW_VIDEO_MAX} videos`)
+      .optional(),
   })
   .strict();
+
+// Uploads: a few files per review, but not an endless stream.
+const mediaLimit = rateLimit({ name: "review-media", windowMs: 60 * 60 * 1000, max: 30, message: "Too many uploads. Please try again later." });
+
+reviewsRouter.post("/media", authenticate, mediaLimit, async (req: AuthRequest, res) => {
+  const media = await readMediaUpload(req, res, "reviews", `c${req.customerId!}-`);
+  if (!media) return;
+  res.status(201).json({ success: true, data: media });
+});
 
 // A review can be rewritten, but not in a tight loop.
 const reviewLimit = rateLimit({ name: "review", windowMs: 15 * 60 * 1000, max: 10, message: "Too many review updates. Please try again later." });
@@ -115,17 +143,28 @@ reviewsRouter.put("/me", authenticate, reviewLimit, async (req: AuthRequest, res
   if (!body.success) return res.status(400).json({ success: false, message: body.error.issues[0]?.message });
   try {
     const customerId = req.customerId!;
+    const { media, ...fields } = body.data;
+    const existing = await prisma.review.findUnique({ where: { customerId }, select: { media: true } });
+    const before = reviewMedia(existing?.media);
+    // Leaving media out keeps the current photos / videos.
+    const after = media ?? before;
+    for (const url of after) {
+      if (!url.startsWith(`/uploads/reviews/c${customerId}-`) || !(await mediaFileExists(url, "reviews"))) {
+        return res.status(400).json({ success: false, message: "A photo or video is missing. Please upload it again." });
+      }
+    }
     // Any change needs approval again and is taken off the Home page until then.
     const review = await prisma.review.upsert({
       where: { customerId },
-      create: { customerId, ...body.data },
-      update: { ...body.data, status: "PENDING", featured: false },
+      create: { customerId, ...fields, media: after },
+      update: { ...fields, media: after, status: "PENDING", featured: false },
     });
+    await removeMedia(before.filter((url) => !after.includes(url)));
     void notifyAdmins(
       {
         type: "NEW_REVIEW",
         title: `New review · ${review.rating}★`,
-        body: `"${review.comment.slice(0, 140)}" (waiting for approval)`,
+        body: `"${review.comment.slice(0, 140)}"${after.length ? ` + ${after.length} photo/video${after.length > 1 ? "s" : ""}` : ""} (waiting for approval)`,
         link: "/office/reviews",
       },
       ["ADMIN", "SALES_ADMIN"]
@@ -139,7 +178,9 @@ reviewsRouter.put("/me", authenticate, reviewLimit, async (req: AuthRequest, res
 
 reviewsRouter.delete("/me", authenticate, async (req: AuthRequest, res) => {
   try {
+    const review = await prisma.review.findUnique({ where: { customerId: req.customerId! }, select: { media: true } });
     await prisma.review.deleteMany({ where: { customerId: req.customerId! } });
+    await removeMedia(reviewMedia(review?.media));
     res.json({ success: true, message: "Your review has been removed." });
   } catch (error) {
     console.error(error);
@@ -182,6 +223,7 @@ adminReviewsRouter.get("/", async (req, res) => {
         id: row.id,
         rating: row.rating,
         comment: row.comment,
+        media: reviewMedia(row.media),
         status: row.status,
         featured: row.featured,
         createdAt: row.createdAt,
@@ -257,7 +299,8 @@ adminReviewsRouter.delete("/:id", async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ success: false, message: "Invalid review" });
   try {
-    await prisma.review.delete({ where: { id } });
+    const review = await prisma.review.delete({ where: { id } });
+    await removeMedia(reviewMedia(review.media));
     res.json({ success: true, message: "Review deleted" });
   } catch (error) {
     if (notFound(res, error)) return;

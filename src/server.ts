@@ -12,7 +12,8 @@ import adminRouter from "./routes/admin.routes";
 import paymentRoutes from "./routes/payments";
 import jerseyDesignsRouter from "./routes/jersey-designs.routes";
 import { customJerseyRouter } from "./routes/custom-jersey.routes";
-import { billplzRouter } from "./routes/billplz.routes";
+import { orderPaymentsRouter } from "./routes/order-payments.routes";
+import { stripeWebhookRouter } from "./routes/stripe-webhook.routes";
 
 import { adminCustomersRouter } from "./routes/admin-customers.routes";
 
@@ -29,13 +30,17 @@ import { adminPromoRouter, promoRouter } from "./routes/promo.routes";
 import { adminNotificationsRouter, notificationsRouter } from "./routes/notifications.routes";
 import { adminChatRouter, chatRouter } from "./routes/chat.routes";
 import { adminSizeChartsRouter, sizeChartsRouter } from "./routes/size-charts.routes";
+import { adminSizesRouter, sizesRouter } from "./routes/sizes.routes";
 
 const app = express();
 
+// Stripe signs the raw body: this must come before the JSON parser.
+app.use("/api/payments/stripe/webhook", stripeWebhookRouter);
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 
-app.use(cors());
+// Invoice downloads read their file name from Content-Disposition.
+app.use(cors({ exposedHeaders: ["Content-Disposition"] }));
 
 app.use(
   "/uploads",
@@ -75,6 +80,8 @@ app.use("/api/admin/chat", adminChatRouter);
 app.use("/api/chat", chatRouter);
 app.use("/api/admin/size-charts", adminSizeChartsRouter);
 app.use("/api/size-charts", sizeChartsRouter);
+app.use("/api/admin/sizes", adminSizesRouter);
+app.use("/api/sizes", sizesRouter);
 app.use("/api/shipping", shippingRouter);
 app.use("/api/admin/dashboard", adminDashboardRouter);
 app.use(/^\/api\/admin(?=\/(?:facilities|facility-bookings)(?:\/|$))/, adminFacilitiesRouter);
@@ -85,7 +92,7 @@ app.use("/api/custom-jersey", customJerseyRouter);
 app.use("/api/facilities", facilitiesRouter);
 app.use("/api/facility-bookings", facilityBookingsRouter);
 app.use("/api", facilityPaymentsRouter);
-app.use("/api", billplzRouter);
+app.use("/api", orderPaymentsRouter);
 
 const PORT = 5000;
 

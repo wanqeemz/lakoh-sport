@@ -65,7 +65,7 @@ router.post(
         });
       }
 
-      // Only reuse a manual record (an open Billplz bill is not a bank transfer).
+      // Only reuse a manual record (an open Stripe payment is not a bank transfer).
       const existingPayment = await prisma.payment.findFirst({
         where: {
           orderId: order.id,

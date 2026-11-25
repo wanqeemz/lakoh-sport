@@ -7,7 +7,7 @@ import { authenticate, type AuthRequest } from "../middleware/auth";
 import { authenticateAdmin, type AdminAuthRequest } from "../middleware/admin-auth";
 import { authorizeAdmin } from "../middleware/authorizeAdmin";
 import { facilitySchema, bookingSchema, idSchema, pageSchema, bookingDay, bookingWindow, BOOKING_DAYS_AHEAD } from "../utils/booking";
-import { cancelBillplzBills } from "../utils/billplz";
+import { expireCheckoutSessions } from "../utils/stripe";
 import { ClosedDayError, closureJson, closureOn, closuresBetween, dateValue, malaysiaDateKey, statusOfClosure, type DayStatus } from "../utils/closures";
 
 export const facilitiesRouter = Router();
@@ -150,7 +150,7 @@ facilityBookingsRouter.patch("/:id/cancel", async (req: AuthRequest, res) => {
       return tx.facilityBooking.update({ where: { id: current.id }, data: { status: "CANCELLED" } });
     });
     // Its payment link can no longer be paid.
-    if (booking.billplzBillId) cancelBillplzBills([booking.billplzBillId]);
+    if (booking.stripeSessionId) expireCheckoutSessions([booking.stripeSessionId]);
     return res.json({ success: true, data: booking });
   } catch (error) { return failure(res, error); }
 });
@@ -265,7 +265,7 @@ adminFacilitiesRouter.patch("/facility-bookings/:id", async (req: AdminAuthReque
       }
       throw new Error("INVALID_TRANSITION");
     });
-    if (action.data.action === "CANCEL" && result.billplzBillId) cancelBillplzBills([result.billplzBillId]);
+    if (action.data.action === "CANCEL" && result.stripeSessionId) expireCheckoutSessions([result.stripeSessionId]);
     return res.json({ success: true, data: result });
   } catch (error) { return failure(res, error); }
 });

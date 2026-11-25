@@ -219,8 +219,15 @@ async function socialCustomer(provider: "google" | "facebook", profile: SocialPr
   if (linked) return linked;
   const byEmail = await prisma.customer.findUnique({ where: { email: profile.email } });
   if (byEmail) {
-    // The provider confirmed this email address, so it's the same person.
-    return prisma.customer.update({ where: { id: byEmail.id }, data: { [idField]: profile.id, emailVerifiedAt: byEmail.emailVerifiedAt ?? new Date() } });
+    // The provider confirmed this email address, so it's the same person. If the
+    // account's email was never confirmed, someone else may have signed up with
+    // this address: drop that password (and two-step sign-in) so only the real
+    // owner can get in. They can set a new password in Password & Security.
+    const unconfirmed = !byEmail.emailVerifiedAt;
+    return prisma.customer.update({
+      where: { id: byEmail.id },
+      data: { [idField]: profile.id, emailVerifiedAt: byEmail.emailVerifiedAt ?? new Date(), ...(unconfirmed ? { passwordHash: null, twoFactorEnabled: false } : {}) },
+    });
   }
   return prisma.customer.create({ data: { name: profile.name.slice(0, 100), email: profile.email, passwordHash: null, emailVerifiedAt: new Date(), [idField]: profile.id } });
 }

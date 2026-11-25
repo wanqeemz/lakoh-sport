@@ -5,6 +5,8 @@ import prisma from "../config/prisma";
 import { authenticateAdmin } from "../middleware/admin-auth";
 import { authorizeAdmin } from "../middleware/authorizeAdmin";
 import { validate } from "../middleware/validate";
+import { sizeCodeSchema } from "../schemas/product.schema";
+import { SIZE_CODE, listSizes } from "../utils/sizes";
 
 /**
  * Shop size charts (Shopee style) for jerseys and pants, shown on the product
@@ -14,7 +16,6 @@ import { validate } from "../middleware/validate";
 
 export const SIZE_CHART_CATEGORIES = ["JERSEY", "PANTS"] as const;
 type ChartCategory = (typeof SIZE_CHART_CATEGORIES)[number];
-const CHART_SIZES = ["XS", "S", "M", "L", "XL", "XXL"] as const;
 
 export const SIZE_CHART_COLUMNS: Record<ChartCategory, { key: string; label: string; letter: string; how: string }[]> = {
   JERSEY: [
@@ -41,6 +42,13 @@ const DEFAULT_ROWS: Record<ChartCategory, Rows> = {
     L: { chest: 54, length: 76, shoulder: 47, sleeve: 22 },
     XL: { chest: 57, length: 78, shoulder: 49, sleeve: 23 },
     XXL: { chest: 60, length: 80, shoulder: 51, sleeve: 24 },
+    // Kids (same as the custom jersey size guide).
+    "4Y": { chest: 36, length: 50, shoulder: 30, sleeve: 13 },
+    "6Y": { chest: 38, length: 54, shoulder: 32, sleeve: 14 },
+    "8Y": { chest: 41, length: 58, shoulder: 34, sleeve: 15 },
+    "10Y": { chest: 43, length: 62, shoulder: 36, sleeve: 16 },
+    "12Y": { chest: 45, length: 65, shoulder: 38, sleeve: 17 },
+    "14Y": { chest: 47, length: 68, shoulder: 40, sleeve: 18 },
   },
   PANTS: {
     XS: { waist: 64, hip: 92, length: 40, legOpening: 28 },
@@ -57,12 +65,12 @@ const DEFAULT_NOTE: Record<ChartCategory, string> = {
   PANTS: "Measured with the pants laid flat. Elastic waist stretches a few cm. Measurements may vary by 1–2 cm.",
 };
 
-function chartFor(category: ChartCategory, saved?: { rows: unknown; note: string | null; updatedAt: Date } | null) {
+function chartFor(category: ChartCategory, sizes: string[], saved?: { rows: unknown; note: string | null; updatedAt: Date } | null) {
   const stored = (saved?.rows && typeof saved.rows === "object" ? saved.rows : {}) as Rows;
   const columns = SIZE_CHART_COLUMNS[category];
-  const rows = CHART_SIZES.map((size) => ({
+  const rows = sizes.map((size) => ({
     size,
-    values: Object.fromEntries(columns.map((column) => [column.key, stored[size]?.[column.key] ?? (saved ? null : DEFAULT_ROWS[category][size]?.[column.key] ?? null)])),
+    values: Object.fromEntries(columns.map((column) => [column.key, stored[size] ? stored[size][column.key] ?? null : DEFAULT_ROWS[category][size]?.[column.key] ?? null])),
   }));
   return {
     category,
@@ -82,15 +90,15 @@ export function productSizeChart(category: string, chart: { rows: { size: string
   const keys = new Set(SIZE_CHART_COLUMNS[category as ChartCategory].map((column) => column.key));
   const rows: Rows = {};
   for (const row of chart.rows) {
-    if (!(CHART_SIZES as readonly string[]).includes(row.size)) continue;
+    if (!SIZE_CODE.test(row.size) || row.size === "FREE") continue;
     rows[row.size] = Object.fromEntries(Object.entries(row.values).filter(([key]) => keys.has(key)).map(([key, value]) => [key, value === null ? null : Math.round(value * 10) / 10]));
   }
   return { rows, note: chart.note.trim() };
 }
 
 async function allCharts() {
-  const saved = await prisma.sizeChart.findMany();
-  return SIZE_CHART_CATEGORIES.map((category) => chartFor(category, saved.find((chart) => chart.category === category)));
+  const [saved, sizes] = await Promise.all([prisma.sizeChart.findMany(), listSizes()]);
+  return SIZE_CHART_CATEGORIES.map((category) => chartFor(category, sizes, saved.find((chart) => chart.category === category)));
 }
 
 export const sizeChartsRouter = Router();
@@ -108,7 +116,7 @@ sizeChartsRouter.get("/", async (_req, res) => {
 const measurement = z.number().min(0).max(300).nullable();
 const updateSchema = z
   .object({
-    rows: z.array(z.object({ size: z.enum(CHART_SIZES), values: z.record(z.string().max(20), measurement) }).strict()).max(CHART_SIZES.length),
+    rows: z.array(z.object({ size: sizeCodeSchema, values: z.record(z.string().max(20), measurement) }).strict()).max(40),
     note: z.string().trim().max(500),
   })
   .strict();
@@ -140,7 +148,7 @@ adminSizeChartsRouter.put("/:category", validate(updateSchema), async (req, res)
       create: { category, rows, note: body.note || null },
       update: { rows, note: body.note || null },
     });
-    return res.json({ success: true, data: chartFor(category, saved), message: "Size chart saved" });
+    return res.json({ success: true, data: chartFor(category, await listSizes(), saved), message: "Size chart saved" });
   } catch (error) {
     console.error("Failed to save size chart:", error);
     return res.status(500).json({ success: false, message: "Unable to save the size chart" });

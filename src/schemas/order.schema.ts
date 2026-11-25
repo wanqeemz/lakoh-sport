@@ -12,7 +12,7 @@ import {
 } from "../utils/custom-jersey";
 
 
-import { PRODUCT_SIZES } from "./product.schema";
+import { colorNameSchema, sizeCodeSchema } from "./product.schema";
 
 const jerseySizeSchema = z.enum(JERSEY_SIZES);
 
@@ -31,7 +31,10 @@ const productOrderItemSchema = z.object({
   quantity: quantitySchema,
 
   // Shop products also come in "FREE" (one size), e.g. socks.
-  size: z.enum(PRODUCT_SIZES),
+  size: sizeCodeSchema,
+
+  // Products with colours: the colour chosen (its name).
+  color: colorNameSchema.optional(),
 
   playerName: z.string().max(100).optional(),
 
@@ -164,8 +167,10 @@ export const TEAM_ORDER_MAX_PLAYERS = 100;
 const teamOrderItemSchema = z.object({
   type: z.literal("TEAM_ORDER"),
   productId: z.number().int().positive(),
+  // Products with colours: one colour for the whole team.
+  color: colorNameSchema.optional(),
   players: z
-    .array(customJerseyPlayerSchema.extend({ size: z.enum(PRODUCT_SIZES) }))
+    .array(customJerseyPlayerSchema.extend({ size: sizeCodeSchema }))
     .min(1, "Add at least one player")
     .max(TEAM_ORDER_MAX_PLAYERS, `A team order can have at most ${TEAM_ORDER_MAX_PLAYERS} players`),
   logoUploadId: z.number().int().positive().optional(),

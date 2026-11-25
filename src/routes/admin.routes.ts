@@ -10,10 +10,13 @@ import {
 import { generateAdminToken } from "../utils/jwt";
 import { authorizeAdmin } from "../middleware/authorizeAdmin";
 import { changeOrderStatus } from "../utils/order-stock";
-import { cancelBillplzBills } from "../utils/billplz";
+import { expireCheckoutSessions } from "../utils/stripe";
 import { adminLoginLimit } from "../middleware/rate-limit";
 import { fromTheme, themeBodySchema, toTheme, type Theme } from "../utils/theme";
-import { notifyStageChanged, notifyStatusChanged, PRODUCTION_LOCKED, STAGE_ORDER } from "../services/order-notifications";
+import { notifyReadyToShip, notifyShipped, notifyStageChanged, notifyStatusChanged, PRODUCTION_LOCKED, sendShippedEmail, STAGE_ORDER } from "../services/order-notifications";
+import { invoicePdf } from "../services/invoice";
+import { ORDER_STEPS, STEP_FIELDS, STEP_LABEL, orderStep, stepIndex, stepProblem, type OrderStep } from "../utils/order-progress";
+import { z } from "zod";
 
 import {
   Prisma,
@@ -426,6 +429,7 @@ router.get(
           },
           statusHistory: { orderBy: { createdAt: "asc" } },
           stageHistory: { orderBy: { createdAt: "asc" } },
+          invoice: { select: { number: true, issuedAt: true } },
         },
       });
 
@@ -508,7 +512,7 @@ router.patch(
       }
 
       // Open payment links of a cancelled order can no longer be paid.
-      cancelBillplzBills(result.cancelledBills);
+      expireCheckoutSessions(result.cancelledBills);
       void notifyStatusChanged(orderId, status as OrderStatus);
 
       return res.status(200).json({
@@ -582,7 +586,10 @@ router.patch(
           if (order.status === "PENDING") await tx.orderStatusHistory.create({ data: { orderId, status: "CONFIRMED" } });
           await tx.orderStatusHistory.create({ data: { orderId, status: "PROCESSING" } });
         }
-        if (stage === "READY" && order.shippingStatus === "NOT_SHIPPED") data.shippingStatus = "READY_TO_SHIP";
+        if (stage === "READY" && order.shippingStatus === "NOT_SHIPPED") {
+          data.shippingStatus = "READY_TO_SHIP";
+          data.readyToShipAt = new Date();
+        }
 
         await tx.order.update({ where: { id: orderId }, data });
         const history = await tx.orderStageHistory.create({ data: { orderId, stage, note } });
@@ -608,5 +615,139 @@ router.patch(
   }
 );
 
+
+const ORDER_DETAIL_INCLUDE = {
+  customer: { select: { id: true, name: true, email: true, phone: true } },
+  items: { include: { product: true, players: { orderBy: { id: "asc" as const } }, jerseyTemplate: true } },
+  statusHistory: { orderBy: { createdAt: "asc" as const } },
+  stageHistory: { orderBy: { createdAt: "asc" as const } },
+  invoice: { select: { number: true, issuedAt: true } },
+} satisfies Prisma.OrderInclude;
+
+const progressSchema = z
+  .object({
+    step: z.enum(ORDER_STEPS),
+    courierName: z.string().trim().max(100, "Courier name must not exceed 100 characters").optional(),
+    trackingNumber: z.string().trim().max(100, "Tracking number must not exceed 100 characters").optional(),
+  })
+  .strict();
+
+const STATUS_CHAIN: OrderStatus[] = ["PENDING", "CONFIRMED", "PROCESSING", "COMPLETED"];
+
+/**
+ * Move an order along Pending → Confirmed → Processing → Ready to Ship →
+ * Shipped → Delivered. Updates the order status and the shipping status
+ * together, records the history, and tells the customer.
+ * PATCH /api/admin/orders/:id/progress  { step, courierName?, trackingNumber? }
+ * Sending the current step again only updates the courier / tracking number.
+ */
+router.patch("/orders/:id/progress", authenticateAdmin, authorizeAdmin("ADMIN"), async (req: AdminAuthRequest, res) => {
+  const orderId = Number(req.params.id);
+  if (!Number.isSafeInteger(orderId) || orderId <= 0) return res.status(400).json({ success: false, message: "Invalid order ID" });
+  const body = progressSchema.safeParse(req.body);
+  if (!body.success) return res.status(400).json({ success: false, message: body.error.issues[0]?.message ?? "Invalid request" });
+  const to: OrderStep = body.data.step;
+
+  try {
+    const outcome = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`;
+      const order = await tx.order.findUnique({
+        where: { id: orderId },
+        include: { items: { where: { previewImageUrl: { not: null } }, select: { id: true }, take: 1 } },
+      });
+      if (!order) return { error: [404, "Order not found"] as const };
+      const from = orderStep(order);
+      if (!from) return { error: [400, "This order is cancelled."] as const };
+
+      const courierName = (body.data.courierName ?? order.courierName ?? "").trim() || null;
+      const trackingNumber = (body.data.trackingNumber ?? order.trackingNumber ?? "").trim() || null;
+      const sameStep = from === to;
+      if (sameStep && stepIndex(to) < stepIndex("PROCESSING")) return { error: [400, `The order is already ${STEP_LABEL[to]}.`] as const };
+      if (!sameStep) {
+        const problem = stepProblem(from, to, order, { courierName, trackingNumber });
+        if (problem) return { error: [400, problem] as const };
+      } else if (to === "SHIPPED" && !(courierName && trackingNumber)) {
+        return { error: [400, "Enter the courier and tracking number."] as const };
+      }
+
+      // Custom jerseys are packed once production is finished.
+      const custom = order.items.length > 0;
+      const shipping = stepIndex(to) >= stepIndex("READY_TO_SHIP");
+      if (custom && shipping && order.productionStage !== "READY" && order.productionStage !== "PRODUCTION_COMPLETED") {
+        return { error: [400, "Finish production first (Design & production), then mark it ready to ship."] as const };
+      }
+
+      const now = new Date();
+      const target = STEP_FIELDS[to];
+      // Record each order status passed on the way (e.g. Confirmed → Delivered also passes Processing).
+      const fromStatus = STATUS_CHAIN.indexOf(order.status);
+      const toStatus = STATUS_CHAIN.indexOf(target.status);
+      for (let index = fromStatus + 1; index <= toStatus; index++) {
+        await tx.orderStatusHistory.create({ data: { orderId, status: STATUS_CHAIN[index]! } });
+      }
+      const data: Prisma.OrderUpdateInput = {
+        status: target.status,
+        shippingStatus: target.shippingStatus,
+        readyToShipAt: shipping ? order.readyToShipAt ?? now : null,
+        shippedAt: stepIndex(to) >= stepIndex("SHIPPED") ? order.shippedAt ?? now : null,
+        deliveredAt: to === "DELIVERED" ? order.deliveredAt ?? now : null,
+        // Courier and tracking can be filled in from Processing onwards.
+        courierName,
+        trackingNumber,
+      };
+      if (custom && shipping && order.productionStage === "PRODUCTION_COMPLETED") {
+        data.productionStage = "READY";
+        await tx.orderStageHistory.create({ data: { orderId, stage: "READY" } });
+      }
+      await tx.order.update({ where: { id: orderId }, data });
+      return {
+        from,
+        statusChanged: target.status !== order.status ? target.status : null,
+        shippedNow: to === "SHIPPED" && (from !== "SHIPPED" || trackingNumber !== order.trackingNumber || courierName !== order.courierName),
+        readyNow: to === "READY_TO_SHIP" && from !== "READY_TO_SHIP",
+        courierName,
+        trackingNumber,
+      };
+    });
+
+    if ("error" in outcome) {
+      const [code, message] = outcome.error;
+      return res.status(code).json({ success: false, message });
+    }
+
+    // Tell the customer about the step they can see (one message per change).
+    if (outcome.shippedNow) {
+      void notifyShipped(orderId, outcome.courierName, outcome.trackingNumber);
+      void sendShippedEmail(orderId);
+    } else if (outcome.readyNow) {
+      void notifyReadyToShip(orderId);
+    } else if (outcome.statusChanged) {
+      void notifyStatusChanged(orderId, outcome.statusChanged);
+    }
+
+    const order = await prisma.order.findUniqueOrThrow({ where: { id: orderId }, include: ORDER_DETAIL_INCLUDE });
+    return res.json({ success: true, message: `Order moved to ${STEP_LABEL[to]}`, data: order });
+  } catch (error) {
+    console.error("Update order progress failed:", error);
+    return res.status(500).json({ success: false, message: "Failed to update the order" });
+  }
+});
+
+// Office: the order's invoice as a PDF (issued automatically once paid).
+router.get("/orders/:id/invoice", authenticateAdmin, authorizeAdmin("ADMIN"), async (req: AdminAuthRequest, res) => {
+  const orderId = Number(req.params.id);
+  if (!Number.isSafeInteger(orderId) || orderId <= 0) return res.status(400).json({ success: false, message: "Invalid order ID" });
+  try {
+    const invoice = await invoicePdf(orderId);
+    if (!invoice) return res.status(404).json({ success: false, message: "The invoice is issued once the order is paid." });
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${invoice.number}.pdf"`);
+    res.setHeader("Cache-Control", "no-store");
+    return res.send(invoice.pdf);
+  } catch (error) {
+    console.error("Invoice failed:", error);
+    return res.status(500).json({ success: false, message: "Unable to create the invoice" });
+  }
+});
 
 export default router;

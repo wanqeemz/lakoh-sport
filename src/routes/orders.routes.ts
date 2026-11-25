@@ -20,12 +20,11 @@ import {
 import { authorizeAdmin } from "../middleware/authorizeAdmin";
 import { generateOrderNumber } from "../utils/order-number";
 import { reserveStock, changeOrderStatus } from "../utils/order-stock";
-import { escapeHtml } from "../utils/html";
 import {
   customJerseyUnitPrice,
   CUSTOM_JERSEY_MAX_PLAYERS_PER_ORDER,
 } from "../utils/custom-jersey";
-import { cancelBillplzBills } from "../utils/billplz";
+import { expireCheckoutSessions } from "../utils/stripe";
 import {
   customJerseyItemFields,
   loadCustomerUploads,
@@ -33,7 +32,9 @@ import {
 } from "../services/custom-jersey-order";
 import { categoryGrams, getShippingSettings, parcelGrams, shippingQuote } from "../utils/shipping";
 import { resolveFabric, withSurcharge } from "../utils/fabrics";
-import { sendEmail } from "../services/email.service";
+import { sendShippedEmail } from "../services/order-notifications";
+import { invoicePdf } from "../services/invoice";
+import { productColorNames } from "../utils/product-colors";
 import { PromoError, reapplyPromo, redeemPromo } from "../utils/promo";
 import {
   notifyCustomerCancelled,
@@ -52,6 +53,7 @@ type ProductRequestItem = {
   productId: number;
   quantity: number;
   size: string;
+  color?: string;
   playerName?: string;
   playerNumber?: string;
 };
@@ -61,6 +63,7 @@ type CustomJerseyRequestItem = CustomJerseyDesignInput & { type: "CUSTOM_JERSEY"
 type TeamOrderRequestItem = {
   type: "TEAM_ORDER";
   productId: number;
+  color?: string;
   players: { name: string; number: string; size: string }[];
   logoUploadId?: number;
   notes?: string;
@@ -129,6 +132,19 @@ router.post(
           products.map((product) => [product.id, product])
         );
 
+        // Products with colours need one of their colours; others none. Stored with the list's spelling.
+        const colorOf = (item: { productId: number; color?: string }) => {
+          const names = productColorNames(productMap.get(item.productId)?.colors);
+          const wanted = (item.color ?? "").toLowerCase();
+          if (!names.length) {
+            if (wanted) throw new Error("INVALID_COLOR");
+            return null;
+          }
+          const name = names.find((color) => color.toLowerCase() === wanted);
+          if (!name) throw new Error(wanted ? "INVALID_COLOR" : "COLOR_REQUIRED");
+          return name;
+        };
+
         // Team orders are for jerseys, and a team logo must be the customer's own upload.
         if (teamItems.some((item) => productMap.get(item.productId)?.category !== "JERSEY")) {
           throw new Error("INVALID_TEAM_PRODUCT");
@@ -179,6 +195,7 @@ router.post(
             jerseyTemplateId: null,
             quantity: item.quantity,
             size: item.size,
+            color: colorOf(item),
             jerseyColor: null,
             playerName: item.playerName ?? null,
             playerNumber: item.playerNumber ?? null,
@@ -192,6 +209,7 @@ router.post(
         const teamOrderItems = teamItems.flatMap((item) => {
           const product = productMap.get(item.productId)!;
           const logo = item.logoUploadId ? logos.get(item.logoUploadId)! : null;
+          const color = colorOf(item);
           const bySize = new Map<string, TeamOrderRequestItem["players"]>();
           for (const player of item.players) bySize.set(player.size, [...(bySize.get(player.size) ?? []), player]);
           return [...bySize].map(([size, players]) => {
@@ -201,6 +219,7 @@ router.post(
               jerseyTemplateId: null,
               quantity: players.length,
               size,
+              color,
               jerseyColor: null,
               playerName: null,
               playerNumber: null,
@@ -348,6 +367,14 @@ router.post(
           });
         }
 
+        if (error.message === "COLOR_REQUIRED") {
+          return res.status(400).json({ success: false, message: "Choose a color for each item that comes in several colors" });
+        }
+
+        if (error.message === "INVALID_COLOR") {
+          return res.status(400).json({ success: false, message: "A color in your cart is no longer available. Please remove the item and choose again." });
+        }
+
         if (error.message === "INVALID_TEAM_PRODUCT") {
           return res.status(400).json({ success: false, message: "Team orders are available for jerseys only" });
         }
@@ -378,7 +405,7 @@ router.post(
           return res.status(409).json({
             success: false,
             message:
-              "One or more items do not have enough stock in the selected size",
+              "One or more items do not have enough stock in the selected size or color",
           });
         }
       }
@@ -480,6 +507,25 @@ router.get(
 );
 
 // Get one order belonging to the authenticated customer
+// Customer: download the invoice of their own paid order (PDF).
+router.get("/:id/invoice", authenticate, async (req: AuthRequest, res) => {
+  const orderId = Number(req.params.id);
+  if (!Number.isSafeInteger(orderId) || orderId <= 0) return res.status(400).json({ success: false, message: "Invalid order ID" });
+  try {
+    const owned = await prisma.order.findFirst({ where: { id: orderId, customerId: req.customerId! }, select: { id: true } });
+    if (!owned) return res.status(404).json({ success: false, message: "Order not found" });
+    const invoice = await invoicePdf(orderId);
+    if (!invoice) return res.status(404).json({ success: false, message: "Your invoice will be ready once the order is paid." });
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${invoice.number}.pdf"`);
+    res.setHeader("Cache-Control", "no-store");
+    return res.send(invoice.pdf);
+  } catch (error) {
+    console.error("Invoice failed:", error);
+    return res.status(500).json({ success: false, message: "Unable to create the invoice. Please try again." });
+  }
+});
+
 router.get(
   "/:id",
   authenticate,
@@ -520,6 +566,7 @@ router.get(
             },
           },
           stageHistory: { orderBy: { createdAt: "asc" } },
+          invoice: { select: { number: true, issuedAt: true } },
         },
       });
 
@@ -589,7 +636,7 @@ router.patch(
         });
       }
 
-      cancelBillplzBills(result.cancelledBills);
+      expireCheckoutSessions(result.cancelledBills);
       void notifyStatusChanged(orderId, status);
 
       return res.status(200).json({
@@ -667,7 +714,7 @@ router.patch(
       }
 
       // The order's open payment links can no longer be paid.
-      cancelBillplzBills(result.cancelledBills);
+      expireCheckoutSessions(result.cancelledBills);
       void notifyCustomerCancelled(orderId);
 
       return res.status(200).json({
@@ -842,10 +889,10 @@ router.patch(
             // longer mark the order as paid. A new bill is made at checkout.
             const stale = await tx.payment.findMany({
               where: { orderId, status: "UNPAID" },
-              select: { billplzBillId: true },
+              select: { stripeSessionId: true },
             });
             await tx.payment.updateMany({ where: { orderId, status: "UNPAID" }, data: { status: "FAILED" } });
-            cancelledBills = stale.flatMap((payment) => (payment.billplzBillId ? [payment.billplzBillId] : []));
+            cancelledBills = stale.flatMap((payment) => (payment.stripeSessionId ? [payment.stripeSessionId] : []));
           }
         }
 
@@ -861,8 +908,8 @@ router.patch(
         return { order: updated, cancelledBills, designVersion: item.designVersion + 1 };
       }, { timeout: 15000 });
 
-      // Best effort: also delete the old bills at Billplz so they cannot be paid.
-      cancelBillplzBills(result.cancelledBills);
+      // Best effort: also close the old payment pages at Stripe so they cannot be paid.
+      expireCheckoutSessions(result.cancelledBills);
       void notifyDesignEdited(orderId, result.designVersion);
 
       return res.json({ success: true, message: "Jersey design updated", data: result.order });
@@ -925,6 +972,8 @@ router.patch(
         if (leaving && existingOrder.paymentStatus !== "PAID") return { error: "UNPAID" as const };
         // A completed order stays delivered.
         if (existingOrder.status === "COMPLETED" && shippingStatus !== "DELIVERED") return { error: "COMPLETED" as const };
+        // Shipping starts once the order is being processed (not while Pending / Confirmed).
+        if (leaving && (existingOrder.status === "PENDING" || existingOrder.status === "CONFIRMED")) return { error: "NOT_PROCESSING" as const };
 
         shouldNotifyShipped = existingOrder.shippingStatus !== "SHIPPED" && shippingStatus === "SHIPPED";
 
@@ -944,6 +993,7 @@ router.patch(
             shippingStatus === "NOT_SHIPPED" ? null : courierName ?? null,
           trackingNumber:
             shippingStatus === "NOT_SHIPPED" ? null : trackingNumber ?? null,
+          readyToShipAt: shippingStatus === "NOT_SHIPPED" ? null : existingOrder.readyToShipAt ?? now,
           shippedAt:
             shippingStatus === "SHIPPED"
               ? existingOrder.shippedAt ?? now
@@ -973,6 +1023,7 @@ router.patch(
           CANCELLED: [400, "Cannot ship a cancelled order"],
           UNPAID: [400, "This order hasn't been paid yet. Confirm the payment before shipping it."],
           COMPLETED: [400, "This order is already completed (delivered)."],
+          NOT_PROCESSING: [400, "Move the order to Processing before shipping it."],
         } as const;
         const [statusCode, message] = errors[outcome.error];
         return res.status(statusCode).json({ success: false, message });
@@ -981,51 +1032,7 @@ router.patch(
       if (shouldNotifyShipped) void notifyShipped(orderId, updatedOrder.courierName, updatedOrder.trackingNumber);
       if (outcome.completed) void notifyStatusChanged(orderId, "COMPLETED");
 
-      if (shouldNotifyShipped) {
-        const courier = updatedOrder.courierName?.toLowerCase() ?? "";
-        const trackingNumberValue = updatedOrder.trackingNumber ?? "";
-
-        let trackingUrl: string | null = null;
-
-        if (courier.includes("pos laju")) {
-          trackingUrl = "https://tracking.pos.com.my/";
-        } else if (courier.includes("j&t") || courier.includes("jnt")) {
-          trackingUrl = "https://www.jtexpress.my/track";
-        } else if (courier.includes("dhl")) {
-          trackingUrl = "https://www.dhl.com/my-en/home/tracking.html";
-        }
-
-        const emailSent = await sendEmail({
-          to: updatedOrder.customer.email,
-          subject: `Your Lakoh Sport order ${updatedOrder.orderNumber} has shipped`,
-          text: [
-            `Hi ${updatedOrder.customer.name},`,
-            "",
-            `Your order ${updatedOrder.orderNumber} has been shipped.`,
-            "",
-            `Courier: ${updatedOrder.courierName ?? "Not specified"}`,
-            `Tracking number: ${trackingNumberValue || "Not available"}`,
-            ...(trackingUrl ? [`Track your parcel: ${trackingUrl}`] : []),
-            "",
-            "Thank you for shopping with Lakoh Sport.",
-          ].join("\n"),
-          html: `
-            <h2>Your order has shipped!</h2>
-            <p>Hi ${escapeHtml(updatedOrder.customer.name)},</p>
-            <p>Your Lakoh Sport order <strong>${escapeHtml(updatedOrder.orderNumber)}</strong> has been shipped.</p>
-            <p><strong>Courier:</strong> ${escapeHtml(updatedOrder.courierName ?? "Not specified")}<br>
-            <strong>Tracking number:</strong> ${escapeHtml(trackingNumberValue || "Not available")}</p>
-            ${trackingUrl ? `<p><a href="${trackingUrl}">Track your parcel</a></p>` : ""}
-            <p>Thank you for shopping with Lakoh Sport.</p>
-          `,
-        });
-
-        if (!emailSent) {
-          console.error(
-            `Shipping notification email failed for order ${updatedOrder.orderNumber}`,
-          );
-        }
-      }
+      if (shouldNotifyShipped) await sendShippedEmail(orderId);
 
       const { customer: _customer, ...responseOrder } = updatedOrder;
 
