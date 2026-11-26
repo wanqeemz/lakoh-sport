@@ -967,6 +967,10 @@ router.patch(
       }
 
       const { shippingStatus, courierName, trackingNumber } = req.body;
+      // Delivery is confirmed by the customer ("Order received"), not the office.
+      if (shippingStatus === "DELIVERED") {
+        return res.status(400).json({ success: false, message: "The customer confirms delivery with \"Order received\" on their order page." });
+      }
 
       const now = new Date();
       let shouldNotifyShipped = false;

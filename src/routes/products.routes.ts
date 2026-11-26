@@ -18,6 +18,7 @@ import { deleteProductImage } from "../utils/product-image";
 import { productSizeChart } from "./size-charts.routes";
 import { isVideoUrl, readMediaUpload } from "../utils/media-files";
 import { unknownSizes } from "../utils/sizes";
+import { productReviewSummary } from "./order-reviews.routes";
 
 /** Reply 400 when a variant uses a size that isn't in Office › Settings › Sizes. */
 async function rejectUnknownSizes(variants: { size: string }[], res: import("express").Response) {
@@ -259,7 +260,7 @@ router.get("/:id", async (req, res) => {
 
     return res.json({
       success: true,
-      data: product,
+      data: { ...product, reviewSummary: await productReviewSummary(id) },
     });
   } catch (error) {
     console.error(error);

@@ -216,7 +216,7 @@ export async function notifyShipped(orderId: number, courier: string | null, tra
   await notifyCustomer(order.customerId, {
     type: "ORDER_SHIPPED",
     title: `Order shipped · ${order.orderNumber}`,
-    body: `Your parcel is on its way${courier ? ` with ${courier}` : ""}${tracking ? ` (tracking ${tracking})` : ""}.`,
+    body: `Your parcel is on its way${courier ? ` with ${courier}` : ""}${tracking ? ` (tracking ${tracking})` : ""}. Tap "Order received" on your order once it arrives.`,
     link: customerLink(order.id),
     dedupeKey: `order:${order.id}:shipped:${tracking ?? ""}`.slice(0, 110),
   });
@@ -267,6 +267,8 @@ export async function sendShippedEmail(orderId: number): Promise<void> {
         `Tracking number: ${tracking || "Not available"}`,
         ...(url ? [`Track your parcel: ${url}`] : []),
         "",
+        'When it arrives, tap "Order received" on your order page. Then you can rate your items.',
+        "",
         "Thank you for shopping with Lakoh Sport.",
       ].join("\n"),
       html: `
@@ -276,6 +278,7 @@ export async function sendShippedEmail(orderId: number): Promise<void> {
         <p><strong>Courier:</strong> ${escapeHtml(order.courierName ?? "Not specified")}<br>
         <strong>Tracking number:</strong> ${escapeHtml(tracking || "Not available")}</p>
         ${url ? `<p><a href="${escapeHtml(url)}">Track your parcel</a></p>` : ""}
+        <p>When it arrives, tap <strong>Order received</strong> on your order page. Then you can rate your items.</p>
         <p>Thank you for shopping with Lakoh Sport.</p>
       `,
     });

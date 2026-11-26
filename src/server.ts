@@ -29,6 +29,7 @@ import { adminReviewsRouter, reviewsRouter } from "./routes/reviews.routes";
 import { adminPromoRouter, promoRouter } from "./routes/promo.routes";
 import { adminNotificationsRouter, notificationsRouter } from "./routes/notifications.routes";
 import { adminPushRouter, pushRouter } from "./routes/push.routes";
+import { adminProductReviewsRouter, orderReviewsRouter } from "./routes/order-reviews.routes";
 import { adminChatRouter, chatRouter } from "./routes/chat.routes";
 import { adminSizeChartsRouter, sizeChartsRouter } from "./routes/size-charts.routes";
 import { adminSizesRouter, sizesRouter } from "./routes/sizes.routes";
@@ -63,6 +64,8 @@ app.get("/api/health", (req, res) => {
   });
 });
 
+// Before the products and orders routers: /api/products/:id/reviews, /api/orders/:id/received …
+app.use("/api", orderReviewsRouter);
 app.use("/api/products", productsRoutes);
 app.use("/api/customers", customersRouter);
 app.use("/api/orders", ordersRouter);
@@ -88,6 +91,7 @@ app.use("/api/sizes", sizesRouter);
 app.use("/api/shipping", shippingRouter);
 app.use("/api/admin/dashboard", adminDashboardRouter);
 app.use("/api/admin/jersey-designs", adminJerseyDesignsRouter);
+app.use("/api/admin/product-reviews", adminProductReviewsRouter);
 app.use(/^\/api\/admin(?=\/(?:facilities|facility-bookings)(?:\/|$))/, adminFacilitiesRouter);
 app.use("/api/admin", adminRouter);
 app.use("/api/payments", paymentRoutes);

@@ -664,6 +664,9 @@ router.patch("/orders/:id/progress", authenticateAdmin, authorizeAdmin("ADMIN"),
       const trackingNumber = (body.data.trackingNumber ?? order.trackingNumber ?? "").trim() || null;
       const sameStep = from === to;
       if (sameStep && stepIndex(to) < stepIndex("PROCESSING")) return { error: [400, `The order is already ${STEP_LABEL[to]}.`] as const };
+      if (to === "DELIVERED" && !sameStep) {
+        return { error: [400, "The customer confirms delivery with \"Order received\" on their order page."] as const };
+      }
       if (!sameStep) {
         const problem = stepProblem(from, to, order, { courierName, trackingNumber });
         if (problem) return { error: [400, problem] as const };

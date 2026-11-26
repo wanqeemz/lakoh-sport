@@ -46,6 +46,7 @@ model Product {
 
   orderItems OrderItem[]
   variants   ProductVariant[]
+  reviews    ProductReview[]
 
   @@index([category])
   @@index([isActive])
@@ -76,6 +77,7 @@ model Customer {
   customJerseyUploads CustomJerseyUpload[]
   passwordResets      PasswordReset[]
   review              Review?
+  productReviews      ProductReview[]
   notifications       Notification[]
   pushSubscriptions   PushSubscription[]
   chatThreads         ChatThread[]
@@ -161,6 +163,7 @@ model Order {
 
   customer      Customer             @relation(fields: [customerId], references: [id])
   items         OrderItem[]
+  reviews       ProductReview[]
   statusHistory OrderStatusHistory[]
   stageHistory  OrderStageHistory[]
   paymentStatus PaymentStatus        @default(UNPAID)
@@ -621,6 +624,33 @@ enum ReviewStatus {
 
 /// A customer's rating and comment about Lakoh Sport. One per customer; editing it
 /// sends it back for approval. Only APPROVED + featured reviews appear on the Home page.
+// A customer's rating of a product they bought, written once the order is received
+// (one per product per order). Shown on the product page; the office can hide it.
+model ProductReview {
+  id         Int      @id @default(autoincrement())
+  productId  Int
+  customerId Int
+  orderId    Int
+  rating     Int      @db.TinyInt
+  comment    String   @db.Text
+  // Photos and videos, uploaded like the store review's: ["/uploads/reviews/c12-….jpg", …].
+  media      Json?
+  // What was bought, e.g. "PC 01 · M, L" (colour and sizes).
+  variant    String?  @db.VarChar(120)
+  hidden     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  order    Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, productId])
+  @@index([productId, hidden, createdAt])
+  @@index([customerId])
+  @@map("product_reviews")
+}
+
 model Review {
   id         Int          @id @default(autoincrement())
   customerId Int          @unique
