@@ -1,7 +1,11 @@
 import { Router, type Response } from "express";
+import { z } from "zod";
 import prisma from "../config/prisma";
-import { Prisma } from "../generated/prisma/client";
+import { Prisma, type DesignGalleryStatus } from "../generated/prisma/client";
 import { authenticate, type AuthRequest } from "../middleware/auth";
+import { authenticateAdmin } from "../middleware/admin-auth";
+import { authorizeAdmin } from "../middleware/authorizeAdmin";
+import { notifyAdmins, notifyCustomer } from "../services/notifications";
 import { validate } from "../middleware/validate";
 import { renameDesignSchema, savedDesignSchema } from "../schemas/order.schema";
 import {
@@ -61,7 +65,16 @@ async function storedFields(customerId: number, body: SavedDesignBody) {
   };
 }
 
-function summary(design: { id: number; name: string; previewImageUrl: string; design: unknown; players: unknown; createdAt: Date; updatedAt: Date }) {
+function summary(design: {
+  id: number;
+  name: string;
+  previewImageUrl: string;
+  design: unknown;
+  players: unknown;
+  galleryStatus: DesignGalleryStatus;
+  createdAt: Date;
+  updatedAt: Date;
+}) {
   const body = (design.design ?? {}) as { style?: unknown; fabric?: unknown; printNames?: unknown };
   return {
     id: design.id,
@@ -71,10 +84,46 @@ function summary(design: { id: number; name: string; previewImageUrl: string; de
     fabric: typeof body.fabric === "string" ? body.fabric : null,
     printNames: body.printNames !== false,
     playerCount: Array.isArray(design.players) ? design.players.length : 0,
+    galleryStatus: design.galleryStatus,
     createdAt: design.createdAt,
     updatedAt: design.updatedAt,
   };
 }
+
+/** First name only: the gallery credits the designer without showing who they are. */
+function firstName(name: string) {
+  const first = name.trim().split(/\s+/)[0]?.slice(0, 20) ?? "";
+  return first.charAt(0).toLocaleUpperCase("en-MY") + first.slice(1);
+}
+
+// Home page gallery: approved designs, newest first. Public, so it comes before /:id.
+export const GALLERY_HOME_LIMIT = 12;
+
+router.get("/gallery", async (_req, res) => {
+  try {
+    const designs = await prisma.jerseyDesign.findMany({
+      where: { galleryStatus: "APPROVED" },
+      orderBy: [{ galleryAt: "desc" }, { id: "desc" }],
+      take: GALLERY_HOME_LIMIT,
+      select: { id: true, name: true, previewImageUrl: true, design: true, customer: { select: { name: true } } },
+    });
+    return res.json({
+      success: true,
+      data: designs.map((design) => {
+        const body = (design.design ?? {}) as { style?: unknown };
+        return {
+          id: design.id,
+          name: design.name,
+          previewImageUrl: design.previewImageUrl,
+          style: body.style ?? null,
+          designer: firstName(design.customer.name),
+        };
+      }),
+    });
+  } catch (error) {
+    return failed(res, error, "Failed to fetch the design gallery");
+  }
+});
 
 function failed(res: Response, error: unknown, message: string) {
   if (error instanceof Error && error.message === "INVALID_UPLOADS") {
@@ -148,11 +197,17 @@ router.put("/:id", authenticate, validate(savedDesignSchema), async (req: AuthRe
   if (customerId === null || id === null) return;
 
   try {
-    const existing = await prisma.jerseyDesign.findFirst({ where: { id, customerId }, select: { id: true } });
+    const existing = await prisma.jerseyDesign.findFirst({ where: { id, customerId }, select: { id: true, galleryStatus: true } });
     if (!existing) return res.status(404).json({ success: false, message: "Design not found" });
 
     const fields = await storedFields(customerId, req.body as SavedDesignBody);
-    const design = await prisma.jerseyDesign.update({ where: { id }, data: fields });
+    // A shared design that changes looks different now: it is checked again before the Home page shows it.
+    const recheck = existing.galleryStatus === "APPROVED" || existing.galleryStatus === "REJECTED";
+    const design = await prisma.jerseyDesign.update({
+      where: { id },
+      data: { ...fields, ...(recheck ? { galleryStatus: "PENDING" as const, galleryAt: null } : {}) },
+    });
+    if (recheck) notifyGalleryRequest(design.name);
 
     return res.json({ success: true, message: "Design updated", data: summary(design) });
   } catch (error) {
@@ -179,6 +234,49 @@ router.patch("/:id", authenticate, validate(renameDesignSchema), async (req: Aut
   }
 });
 
+function notifyGalleryRequest(name: string) {
+  void notifyAdmins(
+    {
+      type: "DESIGN_GALLERY_REQUEST",
+      title: "Design shared for the Home page",
+      body: `“${name}” is waiting for approval.`,
+      link: "/office/designs",
+    },
+    ["ADMIN", "SALES_ADMIN"]
+  );
+}
+
+// Share a saved design to the Home page gallery (after approval), or stop sharing it.
+const shareSchema = z.object({ share: z.boolean() }).strict();
+
+router.patch("/:id/share", authenticate, validate(shareSchema), async (req: AuthRequest, res) => {
+  const customerId = customerOf(req, res);
+  const id = idOf(req, res);
+  if (customerId === null || id === null) return;
+
+  try {
+    const current = await prisma.jerseyDesign.findFirst({ where: { id, customerId }, select: { galleryStatus: true } });
+    if (!current) return res.status(404).json({ success: false, message: "Design not found" });
+
+    const { share } = req.body as { share: boolean };
+    // Already approved stays approved; a rejected design can be sent again.
+    const galleryStatus: DesignGalleryStatus = !share ? "PRIVATE" : current.galleryStatus === "APPROVED" ? "APPROVED" : "PENDING";
+    const design = await prisma.jerseyDesign.update({
+      where: { id },
+      data: { galleryStatus, ...(galleryStatus === "APPROVED" ? {} : { galleryAt: null }) },
+    });
+    if (galleryStatus === "PENDING" && current.galleryStatus !== "PENDING") notifyGalleryRequest(design.name);
+
+    return res.json({
+      success: true,
+      message: share ? "Design shared" : "Design is private again",
+      data: summary(design),
+    });
+  } catch (error) {
+    return failed(res, error, "Failed to update sharing");
+  }
+});
+
 router.delete("/:id", authenticate, async (req: AuthRequest, res) => {
   const customerId = customerOf(req, res);
   const id = idOf(req, res);
@@ -195,3 +293,88 @@ router.delete("/:id", authenticate, async (req: AuthRequest, res) => {
 });
 
 export default router;
+
+// --- Office: approve shared designs for the Home page gallery ----------------
+//   GET   /api/admin/jersey-designs?status=PENDING&page=1
+//   PATCH /api/admin/jersey-designs/:id   { status: "APPROVED" | "REJECTED" }
+
+export const adminJerseyDesignsRouter = Router();
+adminJerseyDesignsRouter.use(authenticateAdmin, authorizeAdmin("ADMIN", "SALES_ADMIN"));
+
+const ADMIN_PAGE_SIZE = 24;
+const galleryStates = ["PENDING", "APPROVED", "REJECTED"] as const;
+const adminListQuery = z.object({
+  status: z.enum(galleryStates).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+});
+
+adminJerseyDesignsRouter.get("/", async (req, res) => {
+  const query = adminListQuery.safeParse(req.query);
+  if (!query.success) return res.status(400).json({ success: false, message: "Invalid filter" });
+  const { status, page } = query.data;
+
+  try {
+    // Private designs are the customer's own: the office only sees shared ones.
+    const where: Prisma.JerseyDesignWhereInput = { galleryStatus: status ?? { in: [...galleryStates] } };
+    const [rows, total, counts] = await Promise.all([
+      prisma.jerseyDesign.findMany({
+        where,
+        orderBy: [{ updatedAt: "desc" }],
+        skip: (page - 1) * ADMIN_PAGE_SIZE,
+        take: ADMIN_PAGE_SIZE,
+        include: { customer: { select: { id: true, name: true, email: true } } },
+      }),
+      prisma.jerseyDesign.count({ where }),
+      prisma.jerseyDesign.groupBy({
+        by: ["galleryStatus"],
+        where: { galleryStatus: { in: [...galleryStates] } },
+        _count: { _all: true },
+      }),
+    ]);
+    return res.json({
+      success: true,
+      data: rows.map((row) => ({ ...summary(row), galleryAt: row.galleryAt, customer: row.customer })),
+      counts: Object.fromEntries(counts.map((row) => [row.galleryStatus, row._count._all])),
+      pagination: { page, total, totalPages: Math.max(1, Math.ceil(total / ADMIN_PAGE_SIZE)) },
+      homeLimit: GALLERY_HOME_LIMIT,
+    });
+  } catch (error) {
+    return failed(res, error, "Failed to load shared designs");
+  }
+});
+
+const reviewSchema = z.object({ status: z.enum(["APPROVED", "REJECTED"]) }).strict();
+
+adminJerseyDesignsRouter.patch("/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ success: false, message: "Invalid design ID" });
+  const body = reviewSchema.safeParse(req.body);
+  if (!body.success) return res.status(400).json({ success: false, message: body.error.issues[0]?.message ?? "Invalid status" });
+
+  try {
+    const current = await prisma.jerseyDesign.findUnique({ where: { id }, select: { galleryStatus: true } });
+    // A customer who stopped sharing has the final say.
+    if (!current || current.galleryStatus === "PRIVATE") {
+      return res.status(404).json({ success: false, message: "This design is no longer shared" });
+    }
+    const { status } = body.data;
+    const design = await prisma.jerseyDesign.update({
+      where: { id },
+      data: { galleryStatus: status, galleryAt: status === "APPROVED" ? new Date() : null },
+    });
+    if (status !== current.galleryStatus) {
+      void notifyCustomer(design.customerId, {
+        type: `DESIGN_GALLERY_${status}`,
+        title: status === "APPROVED" ? "Your design is on the Home page" : "Your design wasn't added to the gallery",
+        body:
+          status === "APPROVED"
+            ? `“${design.name}” is now shown in the Lakoh Sport design gallery.`
+            : `“${design.name}” wasn't added to the gallery. It stays saved in My Designs.`,
+        link: "/profile/designs",
+      });
+    }
+    return res.json({ success: true, data: { ...summary(design), galleryAt: design.galleryAt } });
+  } catch (error) {
+    return failed(res, error, "Failed to update the design");
+  }
+});

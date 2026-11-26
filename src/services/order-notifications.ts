@@ -4,6 +4,7 @@ import { notifyAdmins, notifyCustomer } from "./notifications";
 import { sendEmail } from "./email.service";
 import { escapeHtml } from "../utils/html";
 import { ensureInvoice } from "./invoice";
+import { productionItemsWhere } from "../utils/team-artwork";
 
 /**
  * What customers and the office are told when an order moves on. Call these
@@ -25,14 +26,14 @@ export const STAGE_ORDER: ProductionStage[] = [
 export const PRODUCTION_LOCKED: ProductionStage[] = ["SENT_TO_PRODUCTION", "IN_PRODUCTION", "PRODUCTION_COMPLETED", "READY"];
 
 const STAGE_MESSAGE: Record<ProductionStage, { title: string; body: string }> = {
-  DESIGN_SUBMITTED: { title: "Design submitted", body: "Your custom jersey design is with our design team and will be reviewed shortly." },
-  DESIGN_UNDER_REVIEW: { title: "Design under review", body: "Our team is checking your custom jersey design for printing." },
-  REVISION_REQUESTED: { title: "Design revision needed", body: "Our team needs a change to your custom jersey design before it can be printed. Please update your design." },
-  DESIGN_APPROVED: { title: "Design approved", body: "Your custom jersey design has been approved and will be sent to production." },
-  SENT_TO_PRODUCTION: { title: "Sent to production", body: "Your custom jerseys have been sent to production." },
-  IN_PRODUCTION: { title: "Production in progress", body: "Your custom jerseys are being printed and sewn." },
-  PRODUCTION_COMPLETED: { title: "Production completed", body: "Your custom jerseys are finished and going through a final check." },
-  READY: { title: "Ready for delivery / collection", body: "Your custom jerseys are packed and ready for delivery or collection." },
+  DESIGN_SUBMITTED: { title: "Design submitted", body: "Your jersey design and details are with our design team and will be reviewed shortly." },
+  DESIGN_UNDER_REVIEW: { title: "Design under review", body: "Our team is checking your jersey design and artwork for printing." },
+  REVISION_REQUESTED: { title: "Design revision needed", body: "Our team needs a change to your jersey design before it can be printed. Please check the note and update it (or reply in chat)." },
+  DESIGN_APPROVED: { title: "Design approved", body: "Your jersey design has been approved and will be sent to production." },
+  SENT_TO_PRODUCTION: { title: "Sent to production", body: "Your jerseys have been sent to production." },
+  IN_PRODUCTION: { title: "Production in progress", body: "Your jerseys are being printed and sewn." },
+  PRODUCTION_COMPLETED: { title: "Production completed", body: "Your jerseys are finished and going through a final check." },
+  READY: { title: "Ready for delivery / collection", body: "Your jerseys are packed and ready for delivery or collection." },
 };
 
 const customerLink = (orderId: number) => `/orders/${orderId}`;
@@ -49,7 +50,7 @@ async function orderInfo(orderId: number) {
       productionStage: true,
       paymentStatus: true,
       customer: { select: { name: true } },
-      items: { where: { previewImageUrl: { not: null } }, select: { id: true }, take: 1 },
+      items: { where: productionItemsWhere, select: { id: true }, take: 1 },
     },
   });
 }
@@ -63,7 +64,7 @@ export async function notifyOrderPlaced(orderId: number): Promise<void> {
     {
       type: "ORDER_PLACED",
       title: `Order received · ${order.orderNumber}`,
-      body: `We've received your order (RM ${order.total.toFixed(2)}). ${custom ? "Once it's paid, our team will review your custom jersey design." : "Complete the payment and we'll start preparing it."}`,
+      body: `We've received your order (RM ${order.total.toFixed(2)}). ${custom ? "Once it's paid, our team will review your jersey design." : "Complete the payment and we'll start preparing it."}`,
       link: customerLink(order.id),
       dedupeKey: `order:${order.id}:placed`,
     },
@@ -72,7 +73,7 @@ export async function notifyOrderPlaced(orderId: number): Promise<void> {
   await notifyAdmins({
     type: "NEW_ORDER",
     title: `New order ${order.orderNumber}`,
-    body: `${order.customer.name} placed an order for RM ${order.total.toFixed(2)}${custom ? " (custom jersey)" : ""}. Awaiting payment.`,
+    body: `${order.customer.name} placed an order for RM ${order.total.toFixed(2)}${custom ? " (made to order)" : ""}. Awaiting payment.`,
     link: officeLink(order.id),
     dedupeKey: `order:${order.id}:placed`,
   });
@@ -112,7 +113,7 @@ export async function afterOrderPaid(orderId: number): Promise<void> {
         type: "PAYMENT_CONFIRMED",
         title: `Payment confirmed · ${order.orderNumber}`,
         body: custom
-          ? `We've received your payment of RM ${order.total.toFixed(2)}. Your custom jersey design has been submitted to our design team for review.${invoice ? ` Your invoice ${invoice.number} is ready to download on the order page.` : ""}`
+          ? `We've received your payment of RM ${order.total.toFixed(2)}. Your jersey design has been submitted to our design team for review.${invoice ? ` Your invoice ${invoice.number} is ready to download on the order page.` : ""}`
           : `We've received your payment of RM ${order.total.toFixed(2)}. We're preparing your order.${invoice ? ` Your invoice ${invoice.number} is ready to download on the order page.` : ""}`,
         link: customerLink(order.id),
         dedupeKey: `order:${order.id}:paid`,
@@ -122,7 +123,7 @@ export async function afterOrderPaid(orderId: number): Promise<void> {
     await notifyAdmins({
       type: "ORDER_PAID",
       title: `Payment received · ${order.orderNumber}`,
-      body: `${order.customer.name} paid RM ${order.total.toFixed(2)}.${custom ? " The custom jersey design is ready for review." : " Ready to prepare."}`,
+      body: `${order.customer.name} paid RM ${order.total.toFixed(2)}.${custom ? " The jersey design is ready for review." : " Ready to prepare."}`,
       link: officeLink(order.id),
       dedupeKey: `order:${order.id}:paid`,
     });

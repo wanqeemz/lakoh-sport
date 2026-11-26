@@ -13,6 +13,7 @@ import {
 
 
 import { colorNameSchema, sizeCodeSchema } from "./product.schema";
+import { TEAM_ARTWORK_OTHER_MAX, TEAM_ARTWORK_PLACEMENTS } from "../utils/team-artwork";
 
 const jerseySizeSchema = z.enum(JERSEY_SIZES);
 
@@ -173,9 +174,26 @@ const teamOrderItemSchema = z.object({
     .array(customJerseyPlayerSchema.extend({ size: sizeCodeSchema }))
     .min(1, "Add at least one player")
     .max(TEAM_ORDER_MAX_PLAYERS, `A team order can have at most ${TEAM_ORDER_MAX_PLAYERS} players`),
+  // Older carts: just the team logo.
   logoUploadId: z.number().int().positive().optional(),
+  // Artwork for places on the jersey (all optional): one per place, up to TEAM_ARTWORK_OTHER_MAX "OTHER".
+  artwork: z
+    .array(
+      z.object({
+        placement: z.enum(TEAM_ARTWORK_PLACEMENTS),
+        uploadId: z.number().int().positive(),
+        note: z.string().trim().max(200, "Artwork notes must not exceed 200 characters").optional(),
+      }).strict()
+    )
+    .max(TEAM_ARTWORK_PLACEMENTS.length - 1 + TEAM_ARTWORK_OTHER_MAX)
+    .refine(
+      (list) => TEAM_ARTWORK_PLACEMENTS.every((placement) => list.filter((item) => item.placement === placement).length <= (placement === "OTHER" ? TEAM_ARTWORK_OTHER_MAX : 1)),
+      "Add one file per place on the jersey"
+    )
+    .optional(),
   notes: z.string().trim().max(500, "Notes must not exceed 500 characters").optional(),
-}).strict();
+}).strict()
+  .refine((item) => !(item.logoUploadId && item.artwork?.some((art) => art.placement === "LOGO")), "Add the team logo once");
 
 // The design itself (shared by "create order" and "edit design after ordering").
 const customJerseyDesignShape = {

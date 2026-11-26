@@ -6,7 +6,7 @@ import { Prisma } from "../generated/prisma/client";
 import { authenticate, type AuthRequest } from "../middleware/auth";
 import { authenticateAdmin, type AdminAuthRequest } from "../middleware/admin-auth";
 import { authorizeAdmin } from "../middleware/authorizeAdmin";
-import { facilitySchema, bookingSchema, idSchema, pageSchema, bookingDay, bookingWindow, BOOKING_DAYS_AHEAD } from "../utils/booking";
+import { facilitySchema, bookingSchema, matchSchema, idSchema, pageSchema, bookingDay, bookingWindow, BOOKING_DAYS_AHEAD } from "../utils/booking";
 import { expireCheckoutSessions } from "../utils/stripe";
 import { ClosedDayError, closureJson, closureOn, closuresBetween, dateValue, malaysiaDateKey, statusOfClosure, type DayStatus } from "../utils/closures";
 
@@ -74,6 +74,19 @@ facilitiesRouter.get("/", async (_req, res) => {
   catch (error) { return failure(res, error); }
 });
 // Holidays, closures and maintenance from today on (default: the booking window).
+// GET /api/facilities/matches: upcoming (and live) games for the home page: every confirmed,
+// paid booking the office hasn't taken off. Team names only, no customer details.
+facilitiesRouter.get("/matches", async (_req, res) => {
+  try {
+    const matches = await prisma.facilityBooking.findMany({
+      where: { showOnHome: true, status: "CONFIRMED", paymentStatus: "PAID", endsAt: { gt: new Date() } },
+      select: { id: true, facilityName: true, location: true, startsAt: true, endsAt: true, homeTeam: true, awayTeam: true },
+      orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+      take: 6,
+    });
+    return res.json({ success: true, data: matches });
+  } catch (error) { return failure(res, error); }
+});
 facilitiesRouter.get("/closures", async (req, res) => {
   const days = z.coerce.number().int().min(1).max(366).default(BOOKING_DAYS_AHEAD).safeParse(req.query.days);
   if (!days.success) return res.status(400).json({ success: false, message: "Invalid range" });
@@ -116,6 +129,7 @@ facilityBookingsRouter.post("/", async (req: AuthRequest, res) => {
         reference: `FB-${randomUUID().toUpperCase()}`, customerId: req.customerId!, facilityId: facility.id,
         facilityName: facility.name, location: facility.location, startsAt: window.startsAt, endsAt: window.endsAt,
         expiresAt: new Date(Date.now() + 15 * 60000), total: facility.hourlyRate.mul(input.hours), notes: input.notes || null,
+        homeTeam: input.homeTeam || null, awayTeam: input.awayTeam || null,
         slots: { create: window.slots.map(slot => ({ ...slot, facilityId: facility.id })) },
       } });
     });
@@ -135,6 +149,23 @@ facilityBookingsRouter.get("/", async (req: AuthRequest, res) => {
     const where = { customerId: req.customerId! };
     const [total, data] = await prisma.$transaction([prisma.facilityBooking.count({ where }), prisma.facilityBooking.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (page.data - 1) * 10, take: 10 })]);
     return res.json({ success: true, data, pagination: { page: page.data, total, totalPages: Math.max(1, Math.ceil(total / 10)) } });
+  } catch (error) { return failure(res, error); }
+});
+// PATCH /api/facility-bookings/:id/match { homeTeam, awayTeam }
+facilityBookingsRouter.patch("/:id/match", async (req: AuthRequest, res) => {
+  const id = idSchema.safeParse(req.params.id);
+  const match = matchSchema.safeParse(req.body);
+  if (!id.success) return res.status(400).json({ success: false, message: "Invalid booking ID" });
+  if (!match.success) return res.status(400).json({ success: false, message: match.error.issues[0]?.message || "Invalid match details" });
+  try {
+    const current = await prisma.facilityBooking.findFirst({ where: { id: id.data, customerId: req.customerId! } });
+    if (!current) throw new Error("NOT_FOUND");
+    if (!(["PENDING", "CONFIRMED"] as string[]).includes(current.status) || current.endsAt <= new Date()) {
+      return res.status(409).json({ success: false, message: "Match details can only be changed before the booking ends." });
+    }
+    const { homeTeam, awayTeam } = match.data;
+    const booking = await prisma.facilityBooking.update({ where: { id: current.id }, data: { homeTeam: homeTeam || null, awayTeam: awayTeam || null } });
+    return res.json({ success: true, data: booking });
   } catch (error) { return failure(res, error); }
 });
 facilityBookingsRouter.patch("/:id/cancel", async (req: AuthRequest, res) => {
@@ -241,13 +272,14 @@ adminFacilitiesRouter.get("/facility-bookings", async (req, res) => {
   } catch (error) { return failure(res, error); }
 });
 adminFacilitiesRouter.patch("/facility-bookings/:id", async (req: AdminAuthRequest, res) => {
-  const id = idSchema.safeParse(req.params.id), action = z.object({ action: z.enum(["CANCEL", "COMPLETE", "RECORD_REFUND"]) }).strict().safeParse(req.body);
+  const id = idSchema.safeParse(req.params.id), action = z.object({ action: z.enum(["CANCEL", "COMPLETE", "RECORD_REFUND", "HIDE_FROM_HOME"]) }).strict().safeParse(req.body);
   if (!id.success || !action.success) return res.status(400).json({ success: false, message: "Invalid booking action" });
   try {
     const result = await prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM facility_bookings WHERE id = ${id.data} FOR UPDATE`;
       const booking = await tx.facilityBooking.findUnique({ where: { id: id.data } });
       if (!booking) throw new Error("NOT_FOUND");
+      if (action.data.action === "HIDE_FROM_HOME") return tx.facilityBooking.update({ where: { id: booking.id }, data: { showOnHome: false } });
       if (action.data.action === "RECORD_REFUND") {
         if (booking.paymentStatus !== "PAID" || booking.status === "COMPLETED") throw new Error("INVALID_TRANSITION");
         await tx.facilityBookingSlot.deleteMany({ where: { bookingId: booking.id } });

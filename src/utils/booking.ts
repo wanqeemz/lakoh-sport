@@ -4,7 +4,25 @@ export const facilitySchema = z.object({
   hourlyRate: z.coerce.number().positive().max(100000).refine(value => Number.isInteger(Math.round(value * 1000000) / 10000), "Use at most two decimal places"),
   opensAt: z.number().int().min(0).max(23), closesAt: z.number().int().min(1).max(24), isActive: z.boolean(),
 }).strict().refine(value => value.closesAt > value.opensAt, "Closing hour must be later than opening hour");
-export const bookingSchema = z.object({ facilityId: z.number().int().positive(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), startHour: z.number().int().min(0).max(23), hours: z.number().int().min(1).max(4), notes: z.string().trim().max(500).default("") }).strict();
+// A team name for a match (optional): letters, numbers, spaces and . & ' ( ) - only; "" = none.
+export const teamNameSchema = z
+  .string()
+  .trim()
+  .max(60, "Team name must not exceed 60 characters")
+  .regex(/^[\p{L}\p{N} .&'()-]*$/u, "Team names can use letters, numbers, spaces and . & ' ( ) - only")
+  .transform(value => value.replace(/\s+/g, " "));
+// Match details (both optional): your team and the opponent. Paid bookings are listed
+// on the home page whether or not names are given.
+export const matchSchema = z.object({
+  homeTeam: teamNameSchema.default(""),
+  awayTeam: teamNameSchema.default(""),
+}).strict()
+  .refine(value => !value.awayTeam || value.homeTeam, { message: "Enter your team name too", path: ["homeTeam"] });
+export const bookingSchema = z.object({
+  facilityId: z.number().int().positive(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), startHour: z.number().int().min(0).max(23), hours: z.number().int().min(1).max(4), notes: z.string().trim().max(500).default(""),
+  homeTeam: teamNameSchema.default(""), awayTeam: teamNameSchema.default(""),
+}).strict()
+  .refine(value => !value.awayTeam || value.homeTeam, { message: "Enter your team name too", path: ["homeTeam"] });
 export const idSchema = z.coerce.number().int().positive().safe();
 export const pageSchema = z.coerce.number().int().min(1).max(100000).default(1);
 /** How far ahead customers can book a pitch. Keep in sync with lakoh-sport-frontend/app/(storefront)/facilities/page.tsx. */

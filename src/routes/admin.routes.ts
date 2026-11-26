@@ -28,6 +28,7 @@ import {
   authenticateAdmin,
   AdminAuthRequest,
 } from "../middleware/admin-auth";
+import { productionItemsWhere } from "../utils/team-artwork";
 
 const router = Router();
 
@@ -566,10 +567,10 @@ router.patch(
         await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`;
         const order = await tx.order.findUnique({
           where: { id: orderId },
-          include: { items: { where: { previewImageUrl: { not: null } }, select: { id: true }, take: 1 } },
+          include: { items: { where: productionItemsWhere, select: { id: true }, take: 1 } },
         });
         if (!order) return { error: [404, "Order not found"] as const };
-        if (!order.items.length) return { error: [400, "Only custom jersey orders have production stages."] as const };
+        if (!order.items.length) return { error: [400, "Only custom jersey and team orders have production stages."] as const };
         if (order.paymentStatus !== "PAID") return { error: [400, "This order hasn't been paid yet."] as const };
         if (order.status === "CANCELLED" || order.status === "COMPLETED") {
           return { error: [400, `This order is ${order.status.toLowerCase()}.`] as const };
@@ -653,7 +654,7 @@ router.patch("/orders/:id/progress", authenticateAdmin, authorizeAdmin("ADMIN"),
       await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`;
       const order = await tx.order.findUnique({
         where: { id: orderId },
-        include: { items: { where: { previewImageUrl: { not: null } }, select: { id: true }, take: 1 } },
+        include: { items: { where: productionItemsWhere, select: { id: true }, take: 1 } },
       });
       if (!order) return { error: [404, "Order not found"] as const };
       const from = orderStep(order);

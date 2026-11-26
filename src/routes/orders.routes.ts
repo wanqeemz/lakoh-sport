@@ -35,6 +35,7 @@ import { resolveFabric, withSurcharge } from "../utils/fabrics";
 import { sendShippedEmail } from "../services/order-notifications";
 import { invoicePdf } from "../services/invoice";
 import { productColorNames } from "../utils/product-colors";
+import { productionItemsWhere, type TeamArtwork, type TeamArtworkPlacement } from "../utils/team-artwork";
 import { PromoError, reapplyPromo, redeemPromo } from "../utils/promo";
 import {
   notifyCustomerCancelled,
@@ -66,6 +67,7 @@ type TeamOrderRequestItem = {
   color?: string;
   players: { name: string; number: string; size: string }[];
   logoUploadId?: number;
+  artwork?: { placement: TeamArtworkPlacement; uploadId: number; note?: string }[];
   notes?: string;
 };
 
@@ -149,7 +151,12 @@ router.post(
         if (teamItems.some((item) => productMap.get(item.productId)?.category !== "JERSEY")) {
           throw new Error("INVALID_TEAM_PRODUCT");
         }
-        const logoIds = [...new Set(teamItems.flatMap((item) => (item.logoUploadId ? [item.logoUploadId] : [])))];
+        // Team artwork (logo, sponsors, sleeves …): each file must be this customer's own upload.
+        const artworkOf = (item: TeamOrderRequestItem) => [
+          ...(item.logoUploadId ? [{ placement: "LOGO" as const, uploadId: item.logoUploadId, note: undefined }] : []),
+          ...(item.artwork ?? []),
+        ];
+        const logoIds = [...new Set(teamItems.flatMap((item) => artworkOf(item).map((art) => art.uploadId)))];
         const logos = new Map(
           (
             await tx.customJerseyUpload.findMany({
@@ -208,7 +215,11 @@ router.post(
         // One order line per size (stock is kept per size), each with its players.
         const teamOrderItems = teamItems.flatMap((item) => {
           const product = productMap.get(item.productId)!;
-          const logo = item.logoUploadId ? logos.get(item.logoUploadId)! : null;
+          const artwork: TeamArtwork[] = artworkOf(item).map((art) => {
+            const upload = logos.get(art.uploadId)!;
+            return { placement: art.placement, url: upload.fileUrl, name: upload.originalName, note: art.note?.trim() || null };
+          });
+          const logo = artwork.find((art) => art.placement === "LOGO") ?? null;
           const color = colorOf(item);
           const bySize = new Map<string, TeamOrderRequestItem["players"]>();
           for (const player of item.players) bySize.set(player.size, [...(bySize.get(player.size) ?? []), player]);
@@ -226,8 +237,9 @@ router.post(
               itemName: product.name,
               textureUrl: null,
               price: product.price,
-              teamLogoUrl: logo?.fileUrl ?? null,
-              teamLogoName: logo?.originalName ?? null,
+              teamLogoUrl: logo?.url ?? null,
+              teamLogoName: logo?.name ?? null,
+              teamArtwork: artwork.length ? artwork : Prisma.DbNull,
               itemNotes: item.notes?.trim() || null,
               players: { create: players.map((player) => ({ name: player.name.trim(), number: player.number, size: player.size })) },
             };

@@ -236,6 +236,9 @@ model OrderItem {
   // customer's notes. The players (name, number, size) are in `players`.
   teamLogoUrl     String?           @db.VarChar(255)
   teamLogoName    String?           @db.VarChar(255)
+  // Team order artwork (all optional): [{ placement, url, name, note }] for the team logo,
+  // sponsors, sleeves and other places. The logo is also kept in teamLogoUrl / teamLogoName.
+  teamArtwork     Json?
   itemNotes       String?           @db.VarChar(500)
 
   // Unit price at purchase
@@ -417,6 +420,10 @@ model JerseyDesign {
   players         Json
   /// 3D snapshot shown on the "My Designs" card.
   previewImageUrl String   @db.VarChar(255)
+  /// Home page gallery: PRIVATE until the customer shares it, PENDING until approved.
+  galleryStatus   DesignGalleryStatus @default(PRIVATE)
+  /// When the design was approved for the gallery (newest first).
+  galleryAt       DateTime?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -424,6 +431,7 @@ model JerseyDesign {
 
   // Saved designs (profile › My Designs).
   @@index([customerId, updatedAt])
+  @@index([galleryStatus, galleryAt])
   @@map("jersey_designs")
 }
 
@@ -496,6 +504,12 @@ model FacilityBooking {
   paymentUrl    String?               @db.Text
   paymentStatus PaymentStatus         @default(UNPAID)
   notes         String?               @db.VarChar(500)
+  // Optional match details: the customer's team and the opponent. Paid bookings are
+  // listed on the home page ("Upcoming matches"); showOnHome = false means the
+  // office took this one off.
+  homeTeam      String?               @db.VarChar(60)
+  awayTeam      String?               @db.VarChar(60)
+  showOnHome    Boolean               @default(true)
   createdAt     DateTime              @default(now())
   updatedAt     DateTime              @updatedAt
   customer      Customer              @relation(fields: [customerId], references: [id])
@@ -504,6 +518,7 @@ model FacilityBooking {
 
   @@index([customerId, createdAt])
   @@index([facilityId, startsAt])
+  @@index([showOnHome, startsAt])
   @@map("facility_bookings")
 }
 
@@ -566,6 +581,13 @@ model ShippingSettings {
   updatedAt         DateTime @updatedAt
 
   @@map("shipping_settings")
+}
+
+enum DesignGalleryStatus {
+  PRIVATE
+  PENDING
+  APPROVED
+  REJECTED
 }
 
 enum ReviewStatus {
