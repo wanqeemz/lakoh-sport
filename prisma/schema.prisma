@@ -77,6 +77,7 @@ model Customer {
   passwordResets      PasswordReset[]
   review              Review?
   notifications       Notification[]
+  pushSubscriptions   PushSubscription[]
   chatThreads         ChatThread[]
 
   @@map("customers")
@@ -315,8 +316,9 @@ model Admin {
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
-  jerseyTemplates JerseyTemplate[]
-  notifications   Notification[]
+  jerseyTemplates   JerseyTemplate[]
+  notifications     Notification[]
+  pushSubscriptions PushSubscription[]
   chatMessages    ChatMessage[]
 
   @@index([role])
@@ -385,6 +387,27 @@ model Notification {
   @@index([customerId, createdAt])
   @@index([adminId, createdAt])
   @@map("notifications")
+}
+
+// Web push (PWA): one row per device/browser that turned notifications on,
+// for a customer or an office user. Removed when the push service says it is gone.
+model PushSubscription {
+  id         Int       @id @default(autoincrement())
+  customerId Int?
+  adminId    Int?
+  endpoint   String    @unique @db.VarChar(600)
+  p256dh     String    @db.VarChar(200)
+  auth       String    @db.VarChar(100)
+  userAgent  String?   @db.VarChar(255)
+  createdAt  DateTime  @default(now())
+  lastSentAt DateTime?
+
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  admin    Admin?    @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@index([adminId])
+  @@map("push_subscriptions")
 }
 
 model Payment {

@@ -2,6 +2,7 @@ import prisma from "../config/prisma";
 import { Prisma, type AdminRole } from "../generated/prisma/client";
 import { escapeHtml } from "../utils/html";
 import { sendEmail } from "./email.service";
+import { sendPush } from "./web-push";
 
 /**
  * In-site notifications (the bell) for customers and office users, plus an
@@ -32,6 +33,11 @@ async function insert(data: Prisma.NotificationUncheckedCreateInput): Promise<bo
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return false;
     throw error;
   }
+}
+
+/** The phone notification for a bell notification (same title, text and link). */
+function pushMessage(input: NotificationInput) {
+  return { title: clip(input.title, 120), body: clip(input.body, 240), link: input.link, tag: input.dedupeKey ?? undefined };
 }
 
 function fields(input: NotificationInput) {
@@ -71,6 +77,7 @@ export async function notifyCustomer(
 ): Promise<void> {
   try {
     const created = await insert({ ...fields(input), customerId, dedupeKey: input.dedupeKey ? `${input.dedupeKey}:c` : null });
+    if (created) void sendPush({ customerId }, pushMessage(input));
     if (!created || !options.email) return;
 
     const customer = await prisma.customer.findUnique({ where: { id: customerId }, select: { name: true, email: true } });
@@ -101,7 +108,8 @@ export async function notifyAdmins(input: NotificationInput, roles: AdminRole[] 
   try {
     const admins = await prisma.admin.findMany({ where: { role: { in: roles } }, select: { id: true } });
     for (const admin of admins) {
-      await insert({ ...fields(input), adminId: admin.id, dedupeKey: input.dedupeKey ? `${input.dedupeKey}:a${admin.id}` : null });
+      const created = await insert({ ...fields(input), adminId: admin.id, dedupeKey: input.dedupeKey ? `${input.dedupeKey}:a${admin.id}` : null });
+      if (created) void sendPush({ adminId: admin.id }, pushMessage(input));
     }
   } catch (error) {
     console.error(`Admin notification "${input.type}" failed:`, error);
