@@ -63,7 +63,7 @@ export function MyRecentDesigns() {
         <div>
           <p className="mb-1 flex items-center gap-3 text-xs font-semibold uppercase tracking-[.2em] text-brand-strong">
             <span aria-hidden className="h-[3px] w-8 bg-brand" />
-            Pick up where you left off
+            Lakoh Sublimation
           </p>
           <h2 id="my-recent-designs" className="text-display text-4xl font-extrabold sm:text-5xl">
             Your designs.
