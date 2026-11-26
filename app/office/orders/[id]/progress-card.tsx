@@ -24,7 +24,8 @@ export function OrderProgressCard({ order, onChanged }: { order: AdminOrder; onC
   const [error, setError] = useState("");
 
   const paid = order.paymentStatus === "PAID";
-  const custom = order.items.some((item) => item.previewImageUrl);
+  // Made to order (custom 3D jerseys and team orders): packed once production is finished.
+  const custom = order.items.some((item) => item.previewImageUrl || (item.productId && item.players?.length));
   const productionDone = !custom || order.productionStage === "READY" || order.productionStage === "PRODUCTION_COMPLETED";
   const trackingOpen = shippingOpen(step);
   const trackingChanged = courierName.trim() !== (order.courierName ?? "") || trackingNumber.trim() !== (order.trackingNumber ?? "");

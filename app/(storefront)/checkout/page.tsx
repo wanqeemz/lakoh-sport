@@ -28,6 +28,7 @@ import { checkoutSchema, type CheckoutFormData } from "@/lib/validations/checkou
 import { cn } from "@/lib/utils";
 import { PaymentMethodChips } from "@/components/payments/payment-methods";
 import { BlurImage } from "@/components/products/blur-image";
+import { teamArtworkOf, teamArtworkSummary } from "@/lib/team-order";
 
 const money = (value: number) => new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(value);
 
@@ -221,7 +222,9 @@ export default function CheckoutPage() {
             productId: item.productId,
             ...(item.color ? { color: item.color } : {}),
             players: item.players,
-            ...(item.logo ? { logoUploadId: item.logo.uploadId } : {}),
+            ...(teamArtworkOf(item).length
+              ? { artwork: teamArtworkOf(item).filter((art) => art.uploadId).map((art) => ({ placement: art.placement, uploadId: art.uploadId!, ...(art.note?.trim() ? { note: art.note.trim() } : {}) })) }
+              : {}),
             ...(item.notes?.trim() ? { notes: item.notes.trim() } : {}),
           };
         }
@@ -493,7 +496,7 @@ export default function CheckoutPage() {
                               <p className="line-clamp-2">
                                 {item.players.map((player) => [player.name, player.number && `#${player.number}`].filter(Boolean).join(" ") || "No name").join(", ")}
                               </p>
-                              {item.logo && <p>Team logo: {item.logo.name}</p>}
+                              {teamArtworkOf(item).length > 0 && <p>Artwork: {teamArtworkSummary(teamArtworkOf(item))}</p>}
                               {item.notes?.trim() && <p className="line-clamp-2 italic">Notes: {item.notes.trim()}</p>}
                             </div>
                           ) : (

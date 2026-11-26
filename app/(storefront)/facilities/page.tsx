@@ -44,6 +44,9 @@ import { ClosureNotice } from "@/components/facilities/closure-notice";
 import { directionsUrl, mapEmbedUrl } from "@/lib/maps";
 import { cn } from "@/lib/utils";
 import { requireLogin } from "@/lib/login-gate";
+import { MatchCountdown } from "@/components/facilities/match-countdown";
+import { MatchFields } from "@/components/facilities/match-fields";
+import type { MatchDetails } from "@/lib/api/facilities";
 
 type Slot = DayAvailability["slots"][number];
 
@@ -108,6 +111,7 @@ function BookingPanel({ facility, closures }: { facility: Facility; closures: Cl
   const [error, setError] = useState("");
   const [booking, setBooking] = useState<FacilityBooking | null>(null);
   const [notes, setNotes] = useState("");
+  const [match, setMatch] = useState<MatchDetails>({ homeTeam: "", awayTeam: "" });
   const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
@@ -155,7 +159,7 @@ function BookingPanel({ facility, closures }: { facility: Facility; closures: Cl
     try {
       const result = await facilityRequest<{ data: FacilityBooking }>(
         "/facility-bookings",
-        { method: "POST", body: JSON.stringify({ facilityId: facility.id, date, startHour: start, hours, notes }) },
+        { method: "POST", body: JSON.stringify({ facilityId: facility.id, date, startHour: start, hours, notes, homeTeam: match.homeTeam.trim(), awayTeam: match.awayTeam.trim() }) },
         "customer"
       );
       setBooking(result.data);
@@ -196,6 +200,17 @@ function BookingPanel({ facility, closures }: { facility: Facility; closures: Cl
               <dd className="font-medium">
                 {facilityTime(booking.startsAt)} – {new Date(booking.endsAt).toLocaleTimeString("en-MY", { timeZone: "Asia/Kuala_Lumpur", timeStyle: "short" })}
               </dd>
+            </div>
+            {booking.homeTeam && (
+              <div>
+                <dt className="text-muted-foreground">Match</dt>
+                <dd className="font-medium">
+                  {booking.homeTeam} vs {booking.awayTeam || "opponent to be announced"}
+                </dd>
+              </div>
+            )}
+            <div className="pt-1">
+              <MatchCountdown startsAt={booking.startsAt} endsAt={booking.endsAt} />
             </div>
           </dl>
           <div className="space-y-4 rounded-2xl bg-muted/60 p-5">
@@ -389,6 +404,8 @@ function BookingPanel({ facility, closures }: { facility: Facility; closures: Cl
           )}
         </section>
 
+        <MatchFields id={`match-${facility.id}`} value={match} onChange={setMatch} disabled={saving} />
+
         <div className="space-y-2">
           <Label htmlFor={`notes-${facility.id}`}>Notes (optional)</Label>
           <Input
@@ -396,7 +413,7 @@ function BookingPanel({ facility, closures }: { facility: Facility; closures: Cl
             maxLength={500}
             value={notes}
             disabled={saving}
-            placeholder="Team name or a note for the facility"
+            placeholder="A note for the facility"
             onChange={(event) => setNotes(event.target.value)}
             className="h-10"
           />

@@ -1,5 +1,6 @@
 import type { JerseyPlayer } from "@/lib/custom-jersey";
 import type { JerseyDesign } from "@/lib/jersey-design";
+import type { TeamArtworkItem } from "@/lib/team-order";
 
 export type JerseySize =
   | "XS"
@@ -69,7 +70,10 @@ export type TeamOrderCartItem = {
   /** Products with colours: one colour for the whole team. */
   color?: string;
   players: TeamOrderPlayer[];
+  /** Older carts: the team logo only (now part of `artwork`). */
   logo?: { uploadId: number; url: string; name: string } | null;
+  /** Artwork for places on the jersey (logo, sponsors, sleeves …), all optional. */
+  artwork?: TeamArtworkItem[];
   notes?: string;
 };
 

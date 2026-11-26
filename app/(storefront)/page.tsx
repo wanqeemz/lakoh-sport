@@ -17,12 +17,13 @@ import {
   Package,
   Shirt,
   SlidersHorizontal,
-  Sparkles,
-  Trophy,
   Users,
 } from "lucide-react";
 import { CATEGORY_LABEL_ONE, getProducts, totalStock, type Product } from "@/lib/api/products";
 import { HomeReviews } from "@/components/reviews/home-reviews";
+import { UpcomingMatches } from "@/components/facilities/upcoming-matches";
+import { DesignGallery } from "@/components/jersey/design-gallery";
+import { MyRecentDesigns } from "@/components/jersey/my-recent-designs";
 import { BOOKING_DAYS_AHEAD, MAX_BOOKING_HOURS } from "@/lib/api/facilities";
 import { API_URL } from "@/lib/config";
 
@@ -208,11 +209,14 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* Upcoming matches: up top so customers see them (hidden when there are none) */}
+      <UpcomingMatches />
+
       {/* Collection */}
       <section id="collection" className="mx-auto w-full max-w-7xl scroll-mt-24 px-6 py-16 sm:py-24 lg:px-8">
         <div className="mb-9 flex flex-wrap items-end justify-between gap-5">
           <div>
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-[.24em] text-brand-strong">The jersey edit</p>
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-[.24em] text-brand-strong">Shop the latest drops</p>
             <h2 className="text-display text-5xl font-extrabold sm:text-6xl">Find your match.</h2>
           </div>
           <Link href="/products" className="inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors hover:bg-ink hover:text-ink-foreground">
@@ -305,6 +309,9 @@ export default function HomePage() {
       </section>
 
       {/* Promos */}
+      {/* Signed-in customers: their latest saved designs */}
+      <MyRecentDesigns />
+
       <section className="mx-auto grid w-full max-w-7xl gap-5 px-4 pb-16 sm:px-6 sm:pb-24 lg:grid-cols-[1.15fr_1fr] lg:px-8">
         {/* Custom jerseys */}
         <div className="group relative isolate flex min-h-[560px] flex-col overflow-hidden rounded-3xl bg-ink p-7 text-ink-foreground ring-1 ring-white/10 sm:p-10">
@@ -321,8 +328,9 @@ export default function HomePage() {
           <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-1/3 bg-gradient-to-t from-ink/60 to-transparent" />
 
           <div className="relative z-20 sm:max-w-[260px]">
-            <p className="inline-flex items-center gap-2 rounded-full border border-brand/40 bg-brand/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[.2em] text-brand">
-              <Sparkles className="size-3.5" /> Designed by you
+            <p className="flex items-center gap-3 font-heading text-sm font-bold uppercase tracking-[.18em] text-ink-foreground/80">
+              <span aria-hidden className="h-[3px] w-10 bg-brand" />
+              Designed by you
             </p>
             <h2 className="text-display mt-5 text-5xl font-extrabold sm:text-6xl">
               One team.
@@ -387,8 +395,9 @@ export default function HomePage() {
           <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-b from-ink/90 via-ink/60 to-ink" />
           <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-1/2 bg-gradient-to-t from-brand/10 to-transparent" />
 
-          <p className="inline-flex w-fit items-center gap-2 rounded-full border border-brand/40 bg-ink/50 px-3 py-1 text-[11px] font-semibold uppercase tracking-[.2em] text-brand backdrop-blur">
-            <Trophy className="size-3.5" /> Lakoh Arena
+          <p className="flex items-center gap-3 font-heading text-sm font-bold uppercase tracking-[.18em] text-ink-foreground/80">
+            <span aria-hidden className="h-[3px] w-10 bg-brand" />
+            Lakoh Arena
           </p>
           <h2 className="text-display mt-5 text-5xl font-extrabold sm:text-6xl">
             Less planning.
@@ -446,6 +455,8 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      <DesignGallery />
 
       <HomeReviews />
 

@@ -40,6 +40,7 @@ import { useUnavailableProducts } from "@/lib/use-unavailable-products";
 import { hasCartItemId, type CartItem } from "@/lib/types/cart";
 import { teamSizeSummary } from "@/lib/team-order";
 import { BlurImage } from "@/components/products/blur-image";
+import { teamArtworkOf } from "@/lib/team-order";
 
 const money = (value: number) => new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(value);
 
@@ -235,7 +236,7 @@ export default function CartPage() {
                                 </span>
                                 {item.color && <span className="rounded-md bg-muted px-2 py-0.5">Color: {item.color}</span>}
                                 <span className="rounded-md bg-muted px-2 py-0.5">{teamSizeSummary(item.players)}</span>
-                                {item.logo && <span className="rounded-md bg-muted px-2 py-0.5">Team logo</span>}
+                                {teamArtworkOf(item).length > 0 && <span className="rounded-md bg-muted px-2 py-0.5">{teamArtworkOf(item).length} artwork file{teamArtworkOf(item).length === 1 ? "" : "s"}</span>}
                                 {item.notes?.trim() && <span className="rounded-md bg-muted px-2 py-0.5">Has notes</span>}
                               </>
                             ) : (

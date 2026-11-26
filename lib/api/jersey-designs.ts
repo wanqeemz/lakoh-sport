@@ -6,6 +6,8 @@ import type { JerseyStyle, TemplateDesign, designForRequest } from "@/lib/jersey
 
 export const SAVED_DESIGN_NAME_MAX = 60;
 
+export type DesignGalleryStatus = "PRIVATE" | "PENDING" | "APPROVED" | "REJECTED";
+
 /** A saved design as shown on its card. */
 export type SavedDesignSummary = {
   id: number;
@@ -15,6 +17,8 @@ export type SavedDesignSummary = {
   fabric: string | null;
   printNames: boolean;
   playerCount: number;
+  /** Home page gallery: PRIVATE until shared, PENDING until Lakoh Sport approves it. */
+  galleryStatus: DesignGalleryStatus;
   createdAt: string;
   updatedAt: string;
 };
@@ -87,4 +91,65 @@ export async function renameDesign(token: string, id: number, name: string): Pro
 
 export async function deleteDesign(token: string, id: number): Promise<void> {
   await read(await fetch(`${API_URL}/api/jersey-designs/${id}`, { method: "DELETE", headers: headers(token) }));
+}
+
+/** Share a saved design to the Home page gallery (shown once approved), or make it private again. */
+export async function shareDesign(token: string, id: number, share: boolean): Promise<SavedDesignSummary> {
+  const result = await read<{ data: SavedDesignSummary }>(
+    await fetch(`${API_URL}/api/jersey-designs/${id}/share`, { method: "PATCH", headers: headers(token), body: JSON.stringify({ share }) })
+  );
+  return result.data;
+}
+
+// --- Home page gallery ---------------------------------------------------------
+
+export type GalleryDesign = {
+  id: number;
+  name: string;
+  /** Front and back side by side (2:1), rendered from the 3D model. */
+  previewImageUrl: string;
+  style: JerseyStyle | null;
+  /** The customer's first name. */
+  designer: string;
+};
+
+export async function getDesignGallery(signal?: AbortSignal): Promise<GalleryDesign[]> {
+  const result = await read<{ data: GalleryDesign[] }>(await fetch(`${API_URL}/api/jersey-designs/gallery`, { cache: "no-store", signal }));
+  return result.data;
+}
+
+// --- Office: approve shared designs ----------------------------------------------
+
+export type ReviewedGalleryStatus = Exclude<DesignGalleryStatus, "PRIVATE">;
+
+export type AdminSharedDesign = SavedDesignSummary & {
+  galleryAt: string | null;
+  customer: { id: number; name: string; email: string };
+};
+
+export type AdminSharedDesignList = {
+  data: AdminSharedDesign[];
+  counts: Partial<Record<ReviewedGalleryStatus, number>>;
+  pagination: { page: number; total: number; totalPages: number };
+  homeLimit: number;
+};
+
+function adminHeaders() {
+  const token = localStorage.getItem("adminToken");
+  if (!token) throw new SavedDesignError("Admin session not found. Please log in again.", 401);
+  return { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
+}
+
+export async function getAdminSharedDesigns(status: ReviewedGalleryStatus | "ALL", page: number, signal?: AbortSignal) {
+  const params = new URLSearchParams({ page: String(page) });
+  if (status !== "ALL") params.set("status", status);
+  return read<AdminSharedDesignList>(
+    await fetch(`${API_URL}/api/admin/jersey-designs?${params}`, { headers: adminHeaders(), cache: "no-store", signal })
+  );
+}
+
+export async function reviewSharedDesign(id: number, status: "APPROVED" | "REJECTED") {
+  return read<{ data: AdminSharedDesign }>(
+    await fetch(`${API_URL}/api/admin/jersey-designs/${id}`, { method: "PATCH", headers: adminHeaders(), body: JSON.stringify({ status }) })
+  );
 }

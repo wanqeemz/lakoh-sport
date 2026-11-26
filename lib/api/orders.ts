@@ -39,6 +39,7 @@ export type CreateOrderItem =
       color?: string;
       players: { name: string; number: string; size: string }[];
       logoUploadId?: number;
+      artwork?: { placement: string; uploadId: number; note?: string }[];
       notes?: string;
     }
   | {

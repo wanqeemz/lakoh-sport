@@ -6,7 +6,16 @@ export const BOOKING_DAYS_AHEAD = 30;
 export const MAX_BOOKING_HOURS = 4;
 export type Facility = { id: number; name: string; description: string; location: string; hourlyRate: string | number; opensAt: number; closesAt: number; isActive: boolean };
 export type FacilityInput = Omit<Facility, "id">;
-export type FacilityBooking = { id: number; reference: string; facilityId: number; facilityName: string; location: string; startsAt: string; endsAt: string; total: string; expiresAt: string; paymentUrl: string | null; paymentMethod?: string | null; status: "PENDING" | "EXPIRED" | "CONFIRMED" | "COMPLETED" | "CANCELLED"; paymentStatus: "UNPAID" | "PAID" | "FAILED" | "REFUNDED"; notes: string | null; customer?: { id: number; name: string; email: string; phone: string | null } };
+export type FacilityBooking = { id: number; reference: string; facilityId: number; facilityName: string; location: string; startsAt: string; endsAt: string; total: string; expiresAt: string; paymentUrl: string | null; paymentMethod?: string | null; status: "PENDING" | "EXPIRED" | "CONFIRMED" | "COMPLETED" | "CANCELLED"; paymentStatus: "UNPAID" | "PAID" | "FAILED" | "REFUNDED"; notes: string | null; homeTeam?: string | null; awayTeam?: string | null; showOnHome?: boolean; customer?: { id: number; name: string; email: string; phone: string | null } };
+/** Optional match details of a booking (team names). */
+export type MatchDetails = { homeTeam: string; awayTeam: string };
+export const TEAM_NAME_MAX = 60;
+export const matchDetailsOf = (booking?: Pick<FacilityBooking, "homeTeam" | "awayTeam"> | null): MatchDetails => ({
+  homeTeam: booking?.homeTeam ?? "",
+  awayTeam: booking?.awayTeam ?? "",
+});
+/** A match shown on the home page (no customer details). */
+export type UpcomingMatch = { id: number; facilityName: string; location: string; startsAt: string; endsAt: string; homeTeam: string | null; awayTeam: string | null };
 export type BookingList = { data: FacilityBooking[]; pagination: { page: number; total: number; totalPages: number } };
 export async function facilityRequest<T>(path: string, options: RequestInit = {}, auth?: "customer" | "admin"): Promise<T> {
   const token = auth ? localStorage.getItem(auth === "admin" ? "adminToken" : "customerToken") : null;

@@ -1,6 +1,7 @@
 import { Download, MessageSquareText, Users } from "lucide-react";
 
 import { assetUrl } from "@/lib/custom-jersey";
+import { TEAM_ARTWORK_INFO, teamArtworkOf } from "@/lib/team-order";
 
 type TeamItem = {
   productId?: number | null;
@@ -8,6 +9,7 @@ type TeamItem = {
   players?: { name: string; number: string; size: string }[];
   teamLogoUrl?: string | null;
   teamLogoName?: string | null;
+  teamArtwork?: unknown;
   itemNotes?: string | null;
 };
 
@@ -19,7 +21,7 @@ export function isTeamOrderItem(item: TeamItem) {
 /** Players, team logo and notes of a team order line. `showFiles` adds the logo download (office). */
 export function TeamOrderDetails({ item, showFiles = false }: { item: TeamItem; showFiles?: boolean }) {
   const players = item.players ?? [];
-  const logo = assetUrl(item.teamLogoUrl);
+  const artwork = teamArtworkOf(item);
   return (
     <div className="mt-2 space-y-3 rounded-lg border bg-muted/30 p-3 text-sm">
       <p className="flex items-center gap-1.5 font-medium">
@@ -27,19 +29,31 @@ export function TeamOrderDetails({ item, showFiles = false }: { item: TeamItem; 
         {item.color && <span className="font-normal text-muted-foreground"> · Color: {item.color}</span>}
       </p>
 
-      {logo && (
-        <div className="flex items-center gap-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={logo} alt="Team logo" className="size-14 shrink-0 rounded-lg border bg-white object-contain p-1" />
-          <div className="min-w-0">
-            <p className="text-xs text-muted-foreground">Team logo</p>
-            <p className="truncate">{item.teamLogoName ?? "logo"}</p>
-            {showFiles && (
-              <a href={logo} download={item.teamLogoName ?? undefined} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
-                <Download className="size-3.5" /> Download original
-              </a>
-            )}
-          </div>
+      {artwork.length > 0 && (
+        <div>
+          <p className="mb-1.5 text-xs font-medium text-muted-foreground">Artwork</p>
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {artwork.map((art, index) => {
+              const url = assetUrl(art.url);
+              const label = TEAM_ARTWORK_INFO[art.placement]?.label ?? art.placement;
+              return (
+                <li key={`${art.placement}-${index}`} className="flex items-center gap-3 rounded-lg border bg-background p-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {url && <img src={url} alt={label} className="size-12 shrink-0 rounded-md border bg-white object-contain p-0.5" />}
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold">{label}</p>
+                    <p className="truncate text-xs text-muted-foreground">{art.name}</p>
+                    {art.note && <p className="text-xs italic text-muted-foreground">“{art.note}”</p>}
+                    {showFiles && url && (
+                      <a href={url} download={art.name} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                        <Download className="size-3.5" /> Download original
+                      </a>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         </div>
       )}
 

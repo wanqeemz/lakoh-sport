@@ -23,7 +23,7 @@ const NEXT_ACTION: Partial<Record<ProductionStage, string>> = {
 const ALL_STAGES = Object.keys(STAGE_LABEL) as ProductionStage[];
 
 /**
- * Office > Order: move a custom jersey order through design review and
+ * Office > Order: move a custom jersey or team order through design review and
  * production. Every move notifies the customer (bell + email).
  */
 export function ProductionCard({ order, onChanged }: { order: AdminOrder; onChanged: (message: string) => void }) {
@@ -66,7 +66,7 @@ export function ProductionCard({ order, onChanged }: { order: AdminOrder; onChan
     <Card className="border-brand-strong/40">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Factory className="size-5" /> Custom Jersey Production
+          <Factory className="size-5" /> Design &amp; Production
         </CardTitle>
         <p className="text-sm text-muted-foreground">
           {stage ? (

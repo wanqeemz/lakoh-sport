@@ -11,9 +11,12 @@ import { CM_PER_UNIT, REFERENCE_SIZE, nameNumberSpec, printPlacements } from "@/
 import { JobSheetV2Body } from "@/components/orders/job-sheet-v2";
 import { DeliveryDetails } from "@/components/orders/delivery-details";
 import { isTemplateDesign, printsNames } from "@/lib/jersey-design";
+import { TEAM_ARTWORK_INFO, teamArtworkOf, teamSizeSummary } from "@/lib/team-order";
+import { sizeName } from "@/lib/api/products";
 
 /**
- * Printable production job sheet for an order (A4, one page per custom jersey).
+ * Printable production job sheet for an order (A4, one page per custom jersey
+ * and one per team order: artwork with its place, and the player list).
  * Opened from the admin order page: /print/orders/:id
  */
 export default function JobSheetPage() {
@@ -62,7 +65,14 @@ function JobSheet() {
   }
 
   const customItems = order.items.filter((item) => item.customDesign && item.players?.length);
-  const otherItems = order.items.filter((item) => !(item.customDesign && item.players?.length));
+  // Team orders are stored one line per size: put each team's lines together.
+  const teamLines = order.items.filter((item) => !item.customDesign && item.productId && item.players?.length);
+  const teams = [...teamLines.reduce((groups, item) => {
+    const key = JSON.stringify([item.productId, item.color ?? "", item.itemNotes ?? "", teamArtworkOf(item).map((art) => [art.placement, art.url, art.note ?? ""])]);
+    groups.set(key, [...(groups.get(key) ?? []), item]);
+    return groups;
+  }, new Map<string, AdminOrderItem[]>()).values()];
+  const otherItems = order.items.filter((item) => !(item.players?.length && (item.customDesign || item.productId)));
 
   return (
     <div className="mx-auto w-full max-w-[210mm] bg-white px-6 py-6 text-[13px] text-neutral-900 print:max-w-none print:p-0">
@@ -74,7 +84,8 @@ function JobSheet() {
 
       <div className="mb-6 flex items-center justify-between gap-4 print:hidden">
         <p className="text-sm text-neutral-500">
-          {customItems.length} custom jersey design{customItems.length === 1 ? "" : "s"} · one page each
+          {customItems.length} custom jersey design{customItems.length === 1 ? "" : "s"}
+          {teams.length > 0 && ` · ${teams.length} team order${teams.length === 1 ? "" : "s"}`} · one page each
         </p>
         <button
           type="button"
@@ -85,8 +96,8 @@ function JobSheet() {
         </button>
       </div>
 
-      {customItems.length === 0 && (
-        <p className="rounded-lg border p-6 text-center text-neutral-500">This order has no custom jerseys to produce.</p>
+      {customItems.length === 0 && teams.length === 0 && (
+        <p className="rounded-lg border p-6 text-center text-neutral-500">This order has no custom jerseys or team orders to produce.</p>
       )}
 
       {customItems.map((item, index) => (
@@ -98,6 +109,10 @@ function JobSheet() {
           count={customItems.length}
           printedAt={printedAt}
         />
+      ))}
+
+      {teams.map((lines, index) => (
+        <TeamOrderPage key={lines[0]!.id} order={order} lines={lines} index={index} count={teams.length} printedAt={printedAt} first={index === 0 && customItems.length === 0} />
       ))}
 
       {otherItems.length > 0 && (
@@ -126,6 +141,97 @@ function JobSheet() {
         </section>
       )}
     </div>
+  );
+}
+
+/** One A4 page for a team order: shirt, colour and sizes, artwork with its place, players. */
+function TeamOrderPage({ order, lines, index, count, printedAt, first }: { order: AdminOrder; lines: AdminOrderItem[]; index: number; count: number; printedAt: string; first: boolean }) {
+  const item = lines[0]!;
+  const players = lines.flatMap((line) => line.players ?? []);
+  const artwork = teamArtworkOf(item);
+  return (
+    <section className={first ? "" : "break-before-page"}>
+      <header className="flex items-start justify-between gap-4 border-b-2 border-neutral-900 pb-3">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Production job sheet · Team order</p>
+          <h1 className="text-xl font-bold">{order.orderNumber}</h1>
+          <p className="text-neutral-600">
+            Team order {index + 1} of {count} · {players.length} pcs · {teamSizeSummary(players)}
+          </p>
+        </div>
+        <div className="text-right text-[11px] text-neutral-500">
+          <p>Customer: {order.customer?.name ?? "—"}</p>
+          <p>Printed: {dateTime(printedAt)}</p>
+        </div>
+      </header>
+
+      <div className="mt-4 grid grid-cols-3 gap-3">
+        <div className="rounded border p-2">
+          <p className="text-[11px] uppercase text-neutral-500">Jersey</p>
+          <p className="font-semibold">{item.itemName ?? item.product?.name ?? "Shop jersey"}</p>
+        </div>
+        <div className="rounded border p-2">
+          <p className="text-[11px] uppercase text-neutral-500">Color</p>
+          <p className="font-semibold">{item.color ?? "—"}</p>
+        </div>
+        <div className="rounded border p-2">
+          <p className="text-[11px] uppercase text-neutral-500">Sizes</p>
+          <p className="font-semibold">{teamSizeSummary(players)}</p>
+        </div>
+      </div>
+
+      <h2 className="mt-5 text-sm font-bold uppercase">Artwork</h2>
+      {artwork.length ? (
+        <div className="mt-2 grid grid-cols-3 gap-3">
+          {artwork.map((art, at) => (
+            <figure key={`${art.placement}-${at}`} className="rounded border p-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={assetUrl(art.url) ?? ""} alt={art.name} className="h-28 w-full object-contain" />
+              <figcaption className="mt-1.5 text-[11px]">
+                <span className="font-semibold">{TEAM_ARTWORK_INFO[art.placement]?.label ?? art.placement}</span>
+                <span className="block truncate text-neutral-500">{art.name}</span>
+                {art.note && <span className="block italic">“{art.note}”</span>}
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-2 text-neutral-500">No artwork: names and numbers only.</p>
+      )}
+
+      {item.itemNotes && (
+        <p className="mt-4 rounded border border-amber-400 bg-amber-50 p-2">
+          <span className="font-semibold">Customer notes: </span>
+          {item.itemNotes}
+        </p>
+      )}
+
+      <h2 className="mt-5 text-sm font-bold uppercase">Players ({players.length})</h2>
+      <table className="mt-2 w-full border-collapse">
+        <thead>
+          <tr className="border-b-2 border-neutral-900 text-left">
+            <th className="w-8 py-1">#</th>
+            <th className="py-1">Name</th>
+            <th className="py-1">Number</th>
+            <th className="py-1">Size</th>
+            <th className="w-16 py-1 text-center">Printed</th>
+            <th className="w-16 py-1 text-center">Packed</th>
+          </tr>
+        </thead>
+        <tbody>
+          {players.map((player, row) => (
+            <tr key={`${player.id ?? row}`} className="border-b">
+              <td className="py-1 text-neutral-500">{row + 1}</td>
+              <td className="py-1 font-semibold uppercase">{player.name || "—"}</td>
+              <td className="py-1 font-semibold">{player.number || "—"}</td>
+              <td className="py-1">{sizeName(player.size)}</td>
+              <td className="py-1 text-center">☐</td>
+              <td className="py-1 text-center">☐</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   );
 }
 

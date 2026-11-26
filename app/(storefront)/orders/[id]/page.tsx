@@ -147,6 +147,8 @@ export default function OrderDetailsPage() {
     
 
   const customItem = order.items.find((item) => isCustomDesignItem(item));
+  // Team orders go through design review and production too.
+  const madeToOrder = Boolean(customItem || order.items.some((item) => isTeamOrderItem(item)));
   const step = orderStep(order);
   const invoiceReady = order.paymentStatus === "PAID" || order.paymentStatus === "REFUNDED";
   const invoiceButton = invoiceReady && (
@@ -228,10 +230,10 @@ export default function OrderDetailsPage() {
           )}
         </section>
 
-        {customItem && order.status !== "CANCELLED" && (
+        {madeToOrder && order.status !== "CANCELLED" && (
           <div className="mt-6 rounded-2xl border bg-background p-6 shadow-sm">
             <h2 className="mb-6 text-lg font-semibold">Design &amp; Production</h2>
-            <CustomJerseyProgress order={order} editHref={designEditable ? `/jersey-designer?order=${order.id}&item=${customItem.id}` : null} />
+            <CustomJerseyProgress order={order} editHref={designEditable && customItem ? `/jersey-designer?order=${order.id}&item=${customItem.id}` : null} />
           </div>
         )}
 

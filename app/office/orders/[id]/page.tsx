@@ -246,7 +246,8 @@ export default function OrderDetailPage() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
-          {order.items.some((item) => isCustomDesignItem(item)) && (
+          {/* Custom (3D) jerseys and team orders are made to order: design review and production. */}
+          {order.items.some((item) => isCustomDesignItem(item) || isTeamOrderItem(item)) && (
             <ProductionCard order={order} onChanged={handleProductionChanged} />
           )}
           <Card>
@@ -315,7 +316,19 @@ export default function OrderDetailPage() {
           </div>
         )}
 
-        {isTeamOrderItem(item) && <TeamOrderDetails item={item} showFiles />}
+        {isTeamOrderItem(item) && (
+          <div className="space-y-2">
+            <a
+              href={`/print/orders/${order.id}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-md border bg-background px-3 py-1.5 text-xs font-medium hover:bg-muted"
+            >
+              <Printer className="h-3.5 w-3.5" /> Print job sheet
+            </a>
+            <TeamOrderDetails item={item} showFiles />
+          </div>
+        )}
 
         {isCustomJersey && (
           <div className="space-y-1 rounded-lg border bg-muted/30 p-3 text-sm">

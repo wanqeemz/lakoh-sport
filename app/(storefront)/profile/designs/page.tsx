@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, Pencil, Plus, Shirt, Trash2, Users } from "lucide-react";
+import { Clock, EyeOff, Globe, Loader2, Pencil, Plus, Shirt, Trash2, Users } from "lucide-react";
 
 import { AccountPanel, Feedback } from "@/components/account/account-shell";
 import { DesignNameDialog } from "@/components/jersey/design-name-dialog";
@@ -14,6 +14,8 @@ import {
   getSavedDesigns,
   renameDesign,
   SavedDesignError,
+  shareDesign,
+  type DesignGalleryStatus,
   type SavedDesignSummary,
 } from "@/lib/api/jersey-designs";
 import { assetUrl } from "@/lib/custom-jersey";
@@ -84,6 +86,25 @@ export default function MyDesignsPage() {
     }
   }
 
+  async function share(design: SavedDesignSummary, next: boolean) {
+    const token = readToken();
+    if (!token || busyId !== null) return;
+    setBusyId(design.id);
+    try {
+      const updated = await shareDesign(token, design.id, next);
+      setDesigns((list) => list?.map((item) => (item.id === updated.id ? updated : item)) ?? null);
+      toast.add({
+        title: !next ? "Design is private again" : updated.galleryStatus === "APPROVED" ? "Design is on the Home page" : "Design sent for approval",
+        description: next && updated.galleryStatus === "PENDING" ? "We'll let you know when it's shown in the design gallery." : undefined,
+        type: "success",
+      });
+    } catch (err) {
+      handleError(err, "Unable to change sharing");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function remove(design: SavedDesignSummary) {
     const token = readToken();
     if (!token || busyId !== null || !window.confirm(`Delete “${design.name}”? This can't be undone.`)) return;
@@ -144,6 +165,7 @@ export default function MyDesignsPage() {
                 busy={busyId === design.id}
                 onRename={() => setRenaming(design)}
                 onDelete={() => remove(design)}
+                onShare={(next) => share(design, next)}
               />
             ))}
           </ul>
@@ -168,11 +190,13 @@ function DesignCard({
   busy,
   onRename,
   onDelete,
+  onShare,
 }: {
   design: SavedDesignSummary;
   busy: boolean;
   onRename: () => void;
   onDelete: () => void;
+  onShare: (share: boolean) => void;
 }) {
   const href = `/jersey-designer?design=${design.id}`;
   const preview = assetUrl(design.previewImageUrl);
@@ -208,6 +232,7 @@ function DesignCard({
             {!design.printNames && " · no names"} · Updated {formatDate(design.updatedAt)}
           </p>
         </div>
+        <GalleryShare status={design.galleryStatus ?? "PRIVATE"} busy={busy} onShare={onShare} />
         <div className="mt-auto flex items-center gap-2">
           <Button variant="brand" size="sm" className="flex-1" nativeButton={false} render={<Link href={href} />}>
             Open in designer
@@ -229,5 +254,31 @@ function DesignCard({
         </div>
       </div>
     </li>
+  );
+}
+
+const GALLERY_TEXT: Record<DesignGalleryStatus, { label: string; hint: string; action: string }> = {
+  PRIVATE: { label: "Private", hint: "Only you can see this design.", action: "Share on Home page" },
+  PENDING: { label: "Waiting for approval", hint: "Lakoh Sport checks shared designs before showing them.", action: "Stop sharing" },
+  APPROVED: { label: "In the Home page gallery", hint: "Shown with your first name only.", action: "Stop sharing" },
+  REJECTED: { label: "Not added to the gallery", hint: "Change the design and save it, or send it again.", action: "Send again" },
+};
+
+/** Sharing to the Home page design gallery: status and one button. */
+function GalleryShare({ status, busy, onShare }: { status: DesignGalleryStatus; busy: boolean; onShare: (share: boolean) => void }) {
+  const text = GALLERY_TEXT[status];
+  const Icon = status === "PRIVATE" ? EyeOff : status === "PENDING" ? Clock : Globe;
+  const sharing = status === "PENDING" || status === "APPROVED";
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg border bg-muted/40 px-2.5 py-2">
+      <Icon className={`size-4 shrink-0 ${status === "APPROVED" ? "text-emerald-600" : status === "REJECTED" ? "text-destructive" : "text-muted-foreground"}`} />
+      <div className="min-w-[10rem] flex-1">
+        <p className="text-xs font-medium">{text.label}</p>
+        <p className="text-[11px] leading-tight text-muted-foreground">{text.hint}</p>
+      </div>
+      <Button variant={sharing ? "ghost" : "outline"} size="sm" className="ml-auto text-xs" disabled={busy} onClick={() => onShare(!sharing)}>
+        {text.action}
+      </Button>
+    </div>
   );
 }

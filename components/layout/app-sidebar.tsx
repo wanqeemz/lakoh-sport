@@ -16,6 +16,7 @@ import {
   CalendarDays,
   Trophy,
   MessageSquareQuote,
+  Palette,
   MessagesSquare,
   TicketPercent
 } from "lucide-react";
@@ -70,6 +71,7 @@ const menuItems = [
   { title: "Facility Bookings", url: "/office/facility-bookings", icon: CalendarDays, roles: ["ADMIN"] },
   { title: "Promo Codes", url: "/office/promo-codes", icon: TicketPercent, roles: ["ADMIN"] },
   { title: "Reviews", url: "/office/reviews", icon: MessageSquareQuote, roles: ["ADMIN", "SALES_ADMIN"] },
+  { title: "Customer Designs", url: "/office/designs", icon: Palette, roles: ["ADMIN", "SALES_ADMIN"] },
   {
     title: "Settings",
     url: "/office/settings",

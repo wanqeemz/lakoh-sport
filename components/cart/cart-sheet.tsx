@@ -17,6 +17,7 @@ import { designStyle, imageCount, styleLabel } from "@/lib/jersey-design";
 import { sizeLabel } from "@/lib/api/products";
 import { Minus, Pencil, Plus, Trash2 } from "lucide-react";
 import { BlurImage } from "@/components/products/blur-image";
+import { teamArtworkOf } from "@/lib/team-order";
 
 type CartSheetProps = {
   open: boolean;
@@ -123,7 +124,7 @@ export function CartSheet({
                       )}
                       <div className="min-w-0 flex-1">
                         <p className="font-medium">{item.name}</p>
-                        <p className="text-xs font-medium text-primary">Team order{item.logo ? " · with logo" : ""}</p>
+                        <p className="text-xs font-medium text-primary">Team order{teamArtworkOf(item).length ? ` · ${teamArtworkOf(item).length} artwork` : ""}</p>
                         <p className="mt-1 text-sm text-muted-foreground">
                           {line.quantity} player{line.quantity === 1 ? "" : "s"}{item.color ? ` · ${item.color}` : ""} · {teamSizeSummary(item.players)}
                         </p>

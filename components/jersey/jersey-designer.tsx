@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import {
+import { FolderOpen,
   AlertTriangle,
   ArrowDown,
   ArrowLeft,
@@ -63,6 +63,7 @@ import { toast } from "@/components/ui/toast";
 import { uploadCustomJerseyImage, CustomJerseyUploadError } from "@/lib/api/custom-jersey";
 import { getJerseyFabrics, surchargeLabel, type JerseyFabric } from "@/lib/api/fabrics";
 import { saveDesign, SavedDesignError } from "@/lib/api/jersey-designs";
+import { SavedDesignsSheet } from "@/components/jersey/saved-designs-sheet";
 import { OrderApiError, updateCustomJerseyDesign } from "@/lib/api/orders";
 import { useCartStore } from "@/lib/store/cart-store";
 import {
@@ -360,6 +361,9 @@ function DesignerWorkspace({
   // "Save design" (profile › My Designs): the saved copy this work updates, if any.
   const [savedAs, setSavedAs] = useState<SavedDesignRef | null>(openedSavedDesign ?? null);
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
+  // "My saved designs" panel, and the work as it was last opened or saved (to warn before leaving it).
+  const [savedListOpen, setSavedListOpen] = useState(false);
+  const [savedPoint, setSavedPoint] = useState(() => ({ design, players }));
   const [savingDesign, setSavingDesign] = useState(false);
   const [showDraftNotice, setShowDraftNotice] = useState(restoredDraft);
   const [importOpen, setImportOpen] = useState(false);
@@ -883,6 +887,7 @@ function DesignerWorkspace({
         asNew ? undefined : savedAs?.id
       );
       setSavedAs({ id: saved.id, name: saved.name });
+      setSavedPoint({ design, players });
       setSaveDialogOpen(false);
       toast.add({
         title: asNew || !savedAs ? "Design saved" : "Design updated",
@@ -1023,6 +1028,15 @@ function DesignerWorkspace({
             Pick a style, add your artwork and sponsors, set the colours and the names.
             <span className="sm:block"> The live 3D view shows every change.</span>
           </p>
+          {token && (
+            <button
+              type="button"
+              onClick={() => setSavedListOpen(true)}
+              className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-ink/60 px-3.5 py-1.5 text-sm font-medium text-ink-foreground backdrop-blur-sm transition-colors hover:border-brand hover:bg-ink/80"
+            >
+              <FolderOpen className="size-4 text-brand" /> My saved designs
+            </button>
+          )}
         </div>
         {/* Phones: one swipeable row. Wider screens: the steps wrap so all of them stay visible. */}
         <nav
@@ -1998,6 +2012,15 @@ function DesignerWorkspace({
             <Button type="button" variant="outline" className="w-full" onClick={openSaveDesign} disabled={adding || uploading || savingDesign}>
               <Bookmark className="size-4" /> {savedAs ? "Save design" : "Save to My Designs"}
             </Button>
+            {token && (
+              <button
+                type="button"
+                onClick={() => setSavedListOpen(true)}
+                className="mx-auto flex items-center gap-1.5 text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+              >
+                <FolderOpen className="size-3.5" /> See my saved designs
+              </button>
+            )}
             <p className="text-center text-xs text-muted-foreground">Delivery is calculated at checkout.</p>
             </div>
           </section>
@@ -2032,6 +2055,23 @@ function DesignerWorkspace({
           </Button>
         </div>
       </div>
+
+      {token && (
+        <SavedDesignsSheet
+          open={savedListOpen}
+          onOpenChange={setSavedListOpen}
+          token={token}
+          currentId={savedAs?.id}
+          unsavedWarning={
+            // A new jersey stays in this browser as a draft; anything else is lost when leaving.
+            (mode.kind === "new" && !savedAs) || (design === savedPoint.design && players === savedPoint.players)
+              ? null
+              : savedAs && mode.kind === "new"
+                ? `Your changes to “${savedAs.name}” aren't saved yet. Open another design anyway?`
+                : "Your changes to this jersey aren't saved yet. Leave anyway?"
+          }
+        />
+      )}
 
       <DesignNameDialog
         open={saveDialogOpen}

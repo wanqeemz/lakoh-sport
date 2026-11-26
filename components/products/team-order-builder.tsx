@@ -3,16 +3,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertTriangle, ClipboardPaste, ImagePlus, Loader2, Plus, ShoppingCart, Trash2, Users, X } from "lucide-react";
+import { AlertTriangle, ClipboardPaste, Plus, ShoppingCart, Trash2, Users } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
-import { CustomJerseyUploadError, uploadCustomJerseyImage } from "@/lib/api/custom-jersey";
 import { colorVariants, compareSizes, isKidsSize, sizeLabel, sizeName, type ProductSize } from "@/lib/api/products";
 import { useProductColor } from "@/lib/store/product-color";
 import { ColorPicker } from "@/components/products/color-picker";
 import { isVideo } from "@/lib/media";
-import { assetUrl } from "@/lib/custom-jersey";
 import { useCartStore } from "@/lib/store/cart-store";
 import { requireLogin } from "@/lib/login-gate";
 import { SizeChartButton } from "@/components/shop/size-chart-dialog";
@@ -20,6 +18,8 @@ import type { ProductColor, ProductSizeChart } from "@/lib/types/product";
 import { sizeCounts, teamSizeSummary, TEAM_NAME_MAX, TEAM_ORDER_MAX_PLAYERS } from "@/lib/team-order";
 import type { JerseySize, TeamOrderCartItem } from "@/lib/types/cart";
 import { cn } from "@/lib/utils";
+import { TeamArtworkField } from "@/components/products/team-artwork-field";
+import { teamArtworkOf, type TeamArtworkItem } from "@/lib/team-order";
 
 type Variant = { color?: string; size: ProductSize; stock: number };
 type Row = { key: string; name: string; number: string; size: ProductSize };
@@ -31,8 +31,9 @@ const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? 
 
 /**
  * Team order of a shop jersey: a list of players, each with their own size,
- * name and number, plus an optional team logo and notes. Goes into the cart
- * as one line; the order splits it per size for stock.
+ * name and number, plus optional artwork (logo, sponsors, sleeves …) and notes.
+ * Goes into the cart as one line; the order splits it per size for stock and
+ * goes through Design & production like a custom jersey.
  */
 export function TeamOrderBuilder({ productId, name, image, price, variants, sizeChart, colors = [] }: { productId: number; name: string; image: string | null; price: number; variants: Variant[]; sizeChart?: ProductSizeChart | null; colors?: ProductColor[] }) {
   const router = useRouter();
@@ -58,13 +59,11 @@ export function TeamOrderBuilder({ productId, name, image, price, variants, size
 
   const [open, setOpen] = useState(Boolean(editId));
   const [rows, setRows] = useState<Row[]>(() => Array.from({ length: 5 }, blankRow));
-  const [logo, setLogo] = useState<TeamOrderCartItem["logo"]>(null);
+  const [artwork, setArtwork] = useState<TeamArtworkItem[]>([]);
   const [notes, setNotes] = useState("");
-  const [uploading, setUploading] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState("");
   const [tried, setTried] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
   const loadedEdit = useRef<string | null>(null);
 
   // Editing a team order from the cart: load its players once.
@@ -72,7 +71,7 @@ export function TeamOrderBuilder({ productId, name, image, price, variants, size
     if (!editing || loadedEdit.current === editing.cartItemId) return;
     loadedEdit.current = editing.cartItemId;
     setRows(editing.players.map((player) => ({ key: newKey(), name: player.name, number: player.number, size: player.size as ProductSize })));
-    setLogo(editing.logo ?? null);
+    setArtwork(teamArtworkOf(editing));
     setNotes(editing.notes ?? "");
     if (editing.color && colors.some((item) => item.name === editing.color)) setColor(editing.color);
     setOpen(true);
@@ -126,22 +125,6 @@ export function TeamOrderBuilder({ productId, name, image, price, variants, size
     toast.add({ title: `${parsed.length} player${parsed.length === 1 ? "" : "s"} added`, type: "success" });
   }
 
-  async function uploadLogo(file: File) {
-    if (!requireLogin("upload your team logo", `/products/${productId}#team-order`)) return;
-    const token = localStorage.getItem("customerToken");
-    if (!token) return;
-    setUploading(true);
-    try {
-      const upload = await uploadCustomJerseyImage(token, file, "ARTWORK", file.name);
-      setLogo({ uploadId: upload.id, url: upload.fileUrl, name: upload.originalName });
-    } catch (error) {
-      toast.add({ title: "Upload failed", description: error instanceof CustomJerseyUploadError ? error.message : "Please try again.", type: "error" });
-    } finally {
-      setUploading(false);
-      if (fileRef.current) fileRef.current.value = "";
-    }
-  }
-
   function save() {
     if (!requireLogin("add a team order to your cart", `/products/${productId}#team-order`)) return;
     setTried(true);
@@ -167,7 +150,8 @@ export function TeamOrderBuilder({ productId, name, image, price, variants, size
       price,
       ...(color ? { color } : {}),
       players: players.map((row) => ({ name: row.name.trim(), number: row.number, size: row.size as JerseySize })),
-      logo,
+      logo: null,
+      artwork: artwork.map((art) => ({ ...art, note: art.note?.trim() || null })),
       notes: notes.trim() || undefined,
     };
     if (editing) {
@@ -179,7 +163,7 @@ export function TeamOrderBuilder({ productId, name, image, price, variants, size
     addItem(line);
     toast.add({ title: "Team order added to cart", description: `${name}${color ? ` · ${color}` : ""} · ${players.length} jerseys`, type: "success" });
     setRows(Array.from({ length: 5 }, blankRow));
-    setLogo(null);
+    setArtwork([]);
     setNotes("");
     setTried(false);
   }
@@ -196,7 +180,7 @@ export function TeamOrderBuilder({ productId, name, image, price, variants, size
           <div>
             <h2 className="font-heading text-2xl font-bold uppercase sm:text-3xl">{editing ? "Edit team order" : "Team order"}</h2>
             <p className="mt-1 max-w-xl text-sm text-ink-muted">
-              Ordering for a team? List every player with their own size, name and number. Add your team logo and any notes, all in one go.
+              Ordering for a team? List every player with their own size, name and number. Add your logo, sponsors and sleeve badges (all optional) and any notes. We check the artwork before production.
             </p>
           </div>
         </div>
@@ -329,42 +313,10 @@ export function TeamOrderBuilder({ productId, name, image, price, variants, size
             {tried && invalid && <p className="mt-1 text-xs text-destructive">Fix the names marked in red (letters, spaces, . &apos; - only).</p>}
           </div>
 
-          {/* Colour, logo, notes, summary */}
+          {/* Colour, artwork, notes, summary */}
           <div className="space-y-5">
             <ColorPicker colors={colors} selected={color} onSelect={chooseColor} stockOf={stockOfColor} />
-            <div>
-              <p className="mb-2 text-sm font-semibold uppercase tracking-wider">Team logo <span className="font-normal normal-case tracking-normal text-muted-foreground">(optional)</span></p>
-              {logo ? (
-                <div className="flex items-center gap-3 rounded-xl border p-2.5">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={assetUrl(logo.url) ?? ""} alt="Team logo" className="size-14 shrink-0 rounded-lg border bg-white object-contain p-1" />
-                  <p className="min-w-0 flex-1 truncate text-sm">{logo.name}</p>
-                  <button type="button" aria-label="Remove logo" onClick={() => setLogo(null)} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive">
-                    <X className="size-4" />
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  disabled={uploading}
-                  onClick={() => fileRef.current?.click()}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed p-4 text-sm font-medium text-muted-foreground transition-colors hover:border-brand-strong hover:text-foreground disabled:opacity-60"
-                >
-                  {uploading ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" />}
-                  {uploading ? "Uploading…" : "Upload logo (PNG or JPG, max 5 MB)"}
-                </button>
-              )}
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/png,image/jpeg"
-                className="hidden"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (file) void uploadLogo(file);
-                }}
-              />
-            </div>
+            <TeamArtworkField value={artwork} onChange={setArtwork} loginReturn={`/products/${productId}#team-order`} />
 
             <div>
               <label htmlFor="team-notes" className="mb-2 block text-sm font-semibold uppercase tracking-wider">
@@ -376,7 +328,7 @@ export function TeamOrderBuilder({ productId, name, image, price, variants, size
                 maxLength={NOTES_MAX}
                 value={notes}
                 onChange={(event) => setNotes(event.target.value)}
-                placeholder="e.g. Logo on the left chest. Needed by 15 Dec."
+                placeholder="e.g. Gold numbers, needed by 15 Dec."
                 className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
               <p className="text-right text-[11px] text-muted-foreground">{notes.length}/{NOTES_MAX}</p>
@@ -396,7 +348,7 @@ export function TeamOrderBuilder({ productId, name, image, price, variants, size
                 </span>
                 <span className="font-heading text-3xl font-bold">{money(players.length * price)}</span>
               </p>
-              <Button type="button" variant="brand" size="lg" className="mt-3 h-11 w-full" disabled={uploading} onClick={save}>
+              <Button type="button" variant="brand" size="lg" className="mt-3 h-11 w-full" onClick={save}>
                 <ShoppingCart className="size-4" /> {editing ? "Update team order" : "Add team order to cart"}
               </Button>
               {editing && (

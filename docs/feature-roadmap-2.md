@@ -36,3 +36,17 @@ Status: **Done** · **In progress** · **To do** · **Needs setup** (code done, 
 |---|---------|--------|-------|
 | 15 | A product in several colors; the office types each color's name | Done | Office › product form › *Comes in several colors*: name (typed by the office, e.g. "Navy", "Merah Hitam"), swatch, own photos/videos (up to 6, optional) and order. *Stock per color* table under Sizes & Stock. Stored in `products.colors` (JSON); `product_variants.color` ("" = no colors, unique per product + color + size); `order_items.color` keeps the name bought. |
 | 16 | Customers pick a color, then a size | Done | Product page *Color* buttons (sold-out colors crossed out); the gallery shows that color's photos; sizes and stock follow the color. Team orders use one color for the team. Shop cards show the color dots. Cart, checkout, orders, office, print sheet and invoice show "Color · Size"; stock is taken and returned per color and size. |
+
+## Sixth request (26 Nov 2026): match countdown and teams
+
+| # | Feature | Status | Notes |
+|---|---------|--------|-------|
+| 17 | Remaining time and date for a booked game; optional teams; upcoming matches on the home page | Done | `facility_bookings.homeTeam/awayTeam/showOnHome`. Booking form *Match (optional)* (team names only); *Add/Edit match* in My Bookings (`PATCH /api/facility-bookings/:id/match`). Countdown (days/hrs/min/sec, Live now, Full time) on the booking, My Bookings and the home page. Home *Upcoming matches* (`GET /api/facilities/matches`): every paid, confirmed booking ("Game on" when no team names), no customer details; `showOnHome` defaults to true and is only the office switch *Hide from home page*. |
+| 18 | Team order artwork (logo, sponsors, sleeves, other), all optional; team orders go through production like 3D designs | Done | Team order builder *Artwork*: Team logo, Sponsor (front/back), Left/Right sleeve, up to 3 Other with a note (`order_items.teamArtwork`; logo also in `teamLogoUrl`; old carts with `logoUploadId` still work). Team orders now count as made to order (`productionItemsWhere`): Design & production card, stage moves, "finish production before shipping", customer progress; print job sheet has a Team order page (artwork + players). |
+
+## Seventh request (26 Nov 2026): customer design gallery and saved designs in the designer
+
+| # | Feature | Status | Notes |
+|---|---------|--------|-------|
+| 19 | Show customers' 3D designs on the home page | Done | Shown in 2D: the 3D snapshot (front + back) saved with each design, so the home page does not load the 3D engine. Customer opts in per design in My Designs (*Share on Home page*); office approves in *Customer Designs* (`/office/designs`, `GET/PATCH /api/admin/jersey-designs`). `jersey_designs.galleryStatus` (PRIVATE/PENDING/APPROVED/REJECTED) + `galleryAt`; changing an approved design sends it back to PENDING. Home *Designed by you.* (`GET /api/jersey-designs/gallery`, newest 12, first name only, tap to enlarge). |
+| 20 | See other saved designs from the designer | Done | *My saved designs* button (hero and under Save) opens a side panel with every saved design (preview, style, jerseys, date, *Open now*, *On Home page*); open one, start a new design or go to My Designs. Warns first when changes to the open design are not saved. |
