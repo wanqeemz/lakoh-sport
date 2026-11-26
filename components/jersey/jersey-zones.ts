@@ -2,7 +2,8 @@ import * as THREE from "three";
 import type { CustomJerseyZone } from "@/lib/custom-jersey";
 
 /**
- * Print zones for /models/jerseys/jersey-base-fixed.glb, in the mesh's own
+ * Print zones from the first jersey model (jersey-base-fixed.glb, since removed;
+ * the numbers are still used by lib/jersey-print-spec.ts), in the mesh's own
  * (unscaled) coordinates. The model faces +z, is ~34 units wide and ~39 tall
  * (y = 0 at the hem). The wearer's left is +x.
  *
