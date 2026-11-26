@@ -1,6 +1,7 @@
 import { clearDraft } from "@/components/jersey/designer-draft";
 import { useCartStore } from "@/lib/store/cart-store";
 import { CUSTOMER_TOKEN_EVENT } from "@/lib/login-gate";
+import { dropBrowserPush, forgetPushDevice } from "@/lib/push";
 
 /**
  * The jersey designer draft and the cart live in this browser's localStorage,
@@ -20,7 +21,11 @@ function clearShopperData() {
 export function claimShopperData(customerId: number) {
   try {
     const owner = localStorage.getItem(OWNER_KEY);
-    if (owner && owner !== String(customerId)) clearShopperData();
+    if (owner && owner !== String(customerId)) {
+      clearShopperData();
+      // Phone notifications on this device were for the previous customer.
+      dropBrowserPush();
+    }
     localStorage.setItem(OWNER_KEY, String(customerId));
   } catch {
     // Storage blocked: nothing was kept anyway.
@@ -29,6 +34,8 @@ export function claimShopperData(customerId: number) {
 
 /** Sign the customer out and remove their design draft and cart from this browser. */
 export function signOutCustomer() {
+  // This device stops getting their phone notifications (before the token goes).
+  forgetPushDevice("customer");
   try {
     localStorage.removeItem("customerToken");
     localStorage.removeItem("customer");

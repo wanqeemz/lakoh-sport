@@ -9,6 +9,7 @@ import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { NotificationBell } from "@/components/notifications/notification-bell";
+import { forgetPushDevice } from "@/lib/push";
 
 interface AdminUser {
   id: number;
@@ -45,6 +46,8 @@ export function Header() {
   }, []);
 
   const handleLogout = () => {
+    // This device stops getting office phone notifications (before the token goes).
+    forgetPushDevice("admin");
     localStorage.removeItem("adminToken");
     localStorage.removeItem("admin");
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertCircle, CreditCard, Loader2, LockKeyhole, Mail, RefreshCw, Settings, User } from "lucide-react";
+import { AlertCircle, BellRing, CreditCard, Loader2, LockKeyhole, Mail, RefreshCw, Settings, User } from "lucide-react";
 import { changeOfficePassword, getOfficeSettings, updateOfficeProfile, type OfficeSettings } from "@/lib/api/admin-settings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,6 +17,7 @@ import { methodLabel } from "@/components/payments/payment-methods";
 import { passwordProblem } from "@/lib/password-policy";
 import { PasswordChecklist } from "@/components/account/password-checklist";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PushToggle } from "@/components/pwa/push-toggle";
 
 function Feedback({ error, success }: { error: string; success: string }) {
   return error ? <div role="alert" className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"><AlertCircle className="mt-0.5 size-4 shrink-0" />{error}</div> : success ? <p role="status" className="rounded-md border bg-muted p-3 text-sm">{success}</p> : null;
@@ -101,6 +102,7 @@ export default function SettingsPage() {
           <Feedback error={passwordError} success={passwordSuccess} />
           <Button type="submit" disabled={savingPassword}>{savingPassword && <Loader2 className="mr-2 size-4 animate-spin" />}{savingPassword ? "Updating..." : "Update Password"}</Button>
         </form></CardContent></Card>
+        <Card><CardHeader><CardTitle className="flex items-center gap-2"><BellRing className="size-5" />Phone notifications</CardTitle><p className="text-sm text-muted-foreground">Get office notifications on this phone or computer, even when the office isn&apos;t open. Turn it on for each device.</p></CardHeader><CardContent><PushToggle audience="admin" /></CardContent></Card>
         <Card><CardHeader><CardTitle className="flex items-center gap-2"><CreditCard className="size-5" />Stripe payments</CardTitle><p className="text-sm text-muted-foreground">Card and QR payments for orders and pitch bookings.</p></CardHeader><CardContent className="space-y-4"><Status label="Secret key" ready={settings.connections.stripe.secretKeyConfigured} /><div className="flex items-center justify-between text-sm"><span>Mode</span><Badge variant={settings.connections.stripe.testMode ? "secondary" : "default"}>{!settings.connections.stripe.secretKeyConfigured ? "Not set" : settings.connections.stripe.testMode ? "Test" : "Live"}</Badge></div><Status label="Webhook signing secret" ready={settings.connections.stripe.webhookConfigured} /><div className="flex items-center justify-between gap-4 text-sm"><span>Payment methods</span><span className="text-right font-medium">{settings.connections.stripe.methods.map(methodLabel).join(", ")}</span></div><p className="border-t pt-4 text-xs text-muted-foreground">Set STRIPE_SECRET_KEY (and STRIPE_WEBHOOK_SECRET once the site is online) in the backend environment file, then restart the backend. Turn on each payment method in the Stripe Dashboard › Settings › Payment methods. Refunds are made in the Stripe Dashboard.</p></CardContent></Card>
         <Card><CardHeader><CardTitle className="flex items-center gap-2"><Mail className="size-5" />Email & System</CardTitle><p className="text-sm text-muted-foreground">Check the configuration used for store email.</p></CardHeader><CardContent className="space-y-4"><Status label="SMTP host" ready={settings.connections.email.hostConfigured} /><Status label="SMTP username" ready={settings.connections.email.userConfigured} /><Status label="SMTP password" ready={settings.connections.email.passwordConfigured} /><div className="flex items-center justify-between border-t pt-4 text-sm"><span>Office API</span><Badge>Connected</Badge></div><div className="flex items-center justify-between text-sm"><span>Store currency</span><span className="font-medium">MYR (RM)</span></div><p className="text-xs text-muted-foreground">Email credentials are managed in the backend environment file. Save changes there and restart the backend to apply them.</p></CardContent></Card>
         <CompanyCard />

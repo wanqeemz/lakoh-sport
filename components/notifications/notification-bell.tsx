@@ -16,6 +16,7 @@ import {
   type NotificationAudience,
 } from "@/lib/api/notifications";
 import { cn } from "@/lib/utils";
+import { PushToggle } from "@/components/pwa/push-toggle";
 
 // How often the bell asks for new notifications while the tab is visible.
 const POLL_MS = 45_000;
@@ -196,6 +197,7 @@ export function NotificationBell({ audience, className, allHref }: { audience: N
                 </ul>
               )}
             </div>
+            <PushToggle audience={audience} variant="prompt" />
             {allHref && (
               <Link
                 href={allHref}

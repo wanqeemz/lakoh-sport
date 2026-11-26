@@ -6,6 +6,7 @@ import { Bell, CheckCheck, Loader2 } from "lucide-react";
 import { AccountPanel } from "@/components/account/account-shell";
 import { NotificationRow, useNotifications } from "@/components/notifications/notification-bell";
 import { Button } from "@/components/ui/button";
+import { PushToggle } from "@/components/pwa/push-toggle";
 import type { AppNotification } from "@/lib/api/notifications";
 
 /** Profile > Notifications: order, design, payment and booking updates. */
@@ -30,6 +31,8 @@ export default function NotificationsPage() {
         ) : undefined
       }
     >
+      <PushToggle audience="customer" className="mb-5" />
+
       {!loaded ? (
         <p role="status" className="py-10 text-center text-sm text-muted-foreground">
           <Loader2 className="mr-2 inline size-4 animate-spin" />Loading notifications…
