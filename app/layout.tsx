@@ -1,10 +1,12 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Barlow_Condensed, Geist_Mono, Inter } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import { Toaster } from "@/components/ui/toast";
 import { ThemeProvider } from "@/components/theme-provider";
 import { THEME_SCRIPT } from "@/lib/theme";
+import { INSTALL_SCRIPT, SW_REGISTER_SCRIPT } from "@/lib/pwa";
+import { PwaProvider } from "@/components/pwa/pwa-client";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
 
@@ -23,6 +25,15 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Lakoh Sport",
   description: "Shop jerseys, design your own team kit in 3D, and book a football pitch with Lakoh Sport.",
+  applicationName: "Lakoh Sport",
+  // Installed on iPhone/iPad (Share › Add to Home Screen): opens full screen with this name.
+  appleWebApp: { capable: true, title: "Lakoh Sport", statusBarStyle: "black-translucent" },
+  formatDetection: { telephone: false },
+};
+
+// Browser bar and installed app colour (brand navy, as in the app icon).
+export const viewport: Viewport = {
+  themeColor: "#0b1220",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -31,11 +42,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         {/* The signed-in account's own theme (customer in the store, admin in the office), before the first paint. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: INSTALL_SCRIPT }} />
+        {/* Service worker (PWA) in production builds; `next dev` changes files all the time. */}
+        {process.env.NODE_ENV === "production" && <script dangerouslySetInnerHTML={{ __html: SW_REGISTER_SCRIPT }} />}
       </head>
       <body className="min-h-full flex flex-col">
         <ThemeProvider>
           {children}
           <Toaster />
+          <PwaProvider />
         </ThemeProvider>
       </body>
     </html>

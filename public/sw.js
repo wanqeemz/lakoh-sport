@@ -1,0 +1,127 @@
+/*
+ * Lakoh Sport service worker (PWA).
+ *
+ * - Pages: network first. A page that can't load (no internet) falls back to the
+ *   copy saved on an earlier visit, or to /offline.
+ * - Built files (/_next/static, hashed names never change): cache first.
+ * - Images, 3D models and fonts in /public: served from the cache, refreshed in the background.
+ * - Never cached: other sites (the API, Stripe, Google), non-GET requests, the
+ *   office, admin, print and payment pages. Prices, stock, orders and payments
+ *   always come from the server.
+ *
+ * Bump VERSION to drop old caches after a change here.
+ */
+const VERSION = "v2";
+const PAGES = `lakoh-pages-${VERSION}`;
+const STATIC = `lakoh-static-${VERSION}`;
+const ASSETS = `lakoh-assets-${VERSION}`;
+const OFFLINE_URL = "/offline";
+const START_URL = "/";
+const PRECACHE = [OFFLINE_URL, "/icons/icon-192.png", "/icons/icon-512.png", "/brand/logo-white.png"];
+const KEEP = new Set([...PRECACHE, START_URL]);
+
+const NO_CACHE_PAGES = /^\/(office|admin|print|payment|api)(\/|$)/;
+const ASSET_PATHS = /^\/(images|brand|icons|models|textures)\//;
+const MAX_ASSETS = 120;
+const MAX_PAGES = 40;
+
+/**
+ * Save the offline page and the home page (where the app opens), with the
+ * styles, scripts and fonts they need, so both work with no internet, even
+ * on the very first time the app is opened offline.
+ */
+async function precache() {
+  const pages = await caches.open(PAGES);
+  await pages.addAll(PRECACHE);
+  await pages.add(START_URL).catch(() => undefined);
+  const files = new Set();
+  for (const url of [OFFLINE_URL, START_URL]) {
+    const saved = await pages.match(url);
+    const html = saved ? await saved.text() : "";
+    for (const file of html.match(/\/_next\/static\/[^"'\s)\\]+/g) || []) files.add(file);
+  }
+  const assets = await caches.open(STATIC);
+  await Promise.all([...files].map((file) => assets.add(file).catch(() => undefined)));
+}
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(precache().then(() => self.skipWaiting()));
+});
+
+self.addEventListener("activate", (event) => {
+  const keep = new Set([PAGES, STATIC, ASSETS]);
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((key) => key.startsWith("lakoh-") && !keep.has(key)).map((key) => caches.delete(key))))
+      .then(() => self.clients.claim())
+  );
+});
+
+/** Keep a cache from growing without end: drop the oldest entries. */
+async function trim(name, max) {
+  const cache = await caches.open(name);
+  // The offline page, home page and icons saved on install always stay.
+  const keys = (await cache.keys()).filter((request) => !KEEP.has(new URL(request.url).pathname));
+  for (let index = 0; index < keys.length - max; index++) await cache.delete(keys[index]);
+}
+
+async function pageRequest(request, url) {
+  const cache = await caches.open(PAGES);
+  try {
+    const response = await fetch(request);
+    if (response.ok && response.type === "basic" && !NO_CACHE_PAGES.test(url.pathname)) {
+      cache.put(request, response.clone()).then(() => trim(PAGES, MAX_PAGES));
+    }
+    return response;
+  } catch {
+    const saved = await cache.match(request, { ignoreSearch: true });
+    if (saved) return saved;
+    // Go to the offline page itself (its own address, so the app's router stays in step);
+    // it remembers the page that was asked for, to open it again once back online.
+    if (url.pathname !== OFFLINE_URL) return Response.redirect(`${OFFLINE_URL}?from=${encodeURIComponent(url.pathname + url.search)}`, 302);
+    return (await cache.match(OFFLINE_URL)) || Response.error();
+  }
+}
+
+async function cacheFirst(request) {
+  const cache = await caches.open(STATIC);
+  const cached = await caches.match(request);
+  if (cached) return cached;
+  const response = await fetch(request);
+  if (response.ok) cache.put(request, response.clone());
+  return response;
+}
+
+async function staleWhileRevalidate(request) {
+  const cache = await caches.open(ASSETS);
+  // Any of our caches: the offline page logo and icons are saved on install.
+  const cached = await caches.match(request);
+  const fresh = fetch(request)
+    .then((response) => {
+      if (response.ok) cache.put(request, response.clone()).then(() => trim(ASSETS, MAX_ASSETS));
+      return response;
+    })
+    .catch(() => cached || Response.error());
+  return cached || fresh;
+}
+
+self.addEventListener("fetch", (event) => {
+  const { request } = event;
+  if (request.method !== "GET") return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  if (request.mode === "navigate") {
+    event.respondWith(pageRequest(request, url));
+    return;
+  }
+  if (url.pathname.startsWith("/_next/static/")) {
+    event.respondWith(cacheFirst(request));
+    return;
+  }
+  if (ASSET_PATHS.test(url.pathname) || /\.(woff2?|png|jpe?g|webp|svg|glb)$/.test(url.pathname)) {
+    event.respondWith(staleWhileRevalidate(request));
+  }
+});
+

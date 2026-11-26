@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BrandLogo } from "@/components/layout/brand-logo";
 import { SocialIcons } from "@/components/layout/social-icons";
+import { InstallAppButton } from "@/components/pwa/pwa-client";
 
 const COLUMNS = [
   {
@@ -37,6 +38,7 @@ export function SiteFooter() {
               For the love of the game.
             </p>
             <SocialIcons className="mt-5" />
+            <InstallAppButton className="mt-5" />
           </div>
           {COLUMNS.map((column) => (
             <div key={column.title}>

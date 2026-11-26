@@ -13,6 +13,26 @@ const nextConfig: NextConfig = {
       { source: "/orders_old", destination: "/profile/orders", permanent: false },
     ];
   },
+  // PWA: the service worker is never cached, so updates reach phones at once.
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        ],
+      },
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'" },
+        ],
+      },
+    ];
+  },
   images: {
     remotePatterns: [
       {
@@ -21,8 +41,27 @@ const nextConfig: NextConfig = {
         port: "5000",
         pathname: "/uploads/**",
       },
+      // Uploads from the API this build talks to (a live domain, or a test tunnel).
+      ...apiUploads(),
     ],
   },
 };
+
+function apiUploads() {
+  try {
+    const api = new URL(process.env.NEXT_PUBLIC_API_URL ?? "");
+    if (api.hostname === "localhost") return [];
+    return [
+      {
+        protocol: api.protocol.replace(":", "") as "http" | "https",
+        hostname: api.hostname,
+        ...(api.port ? { port: api.port } : {}),
+        pathname: "/uploads/**",
+      },
+    ];
+  } catch {
+    return [];
+  }
+}
 
 export default nextConfig;
