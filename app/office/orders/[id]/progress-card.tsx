@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, Ban, Loader2, Lock, Save, Truck } from "lucide-react";
+import { PackageCheck, ArrowRight, Ban, Loader2, Lock, Save, Truck } from "lucide-react";
 
 import { OrderStepper, StepSummary, TrackingPanel } from "@/components/orders/order-progress";
 import { Button } from "@/components/ui/button";
@@ -36,6 +36,8 @@ export function OrderProgressCard({ order, onChanged }: { order: AdminOrder; onC
     if (to === step) return "Current step";
     if (to === "PENDING") return "Can't go back";
     if (step === "DELIVERED") return "Completed";
+    // The customer confirms delivery ("Order received" on their order page).
+    if (to === "DELIVERED") return "Customer confirms";
     if (stepIndex(to) < stepIndex(step) && stepIndex(to) < stepIndex("PROCESSING")) return "Can't go back";
     if (stepIndex(to) >= stepIndex("READY_TO_SHIP") && !paid) return "Not paid yet";
     if (stepIndex(to) >= stepIndex("READY_TO_SHIP") && !productionDone) return "Finish production first";
@@ -104,7 +106,18 @@ export function OrderProgressCard({ order, onChanged }: { order: AdminOrder; onC
 
         {step && step !== "DELIVERED" && (
           <div className="flex flex-col gap-3 rounded-xl border bg-muted/30 p-4 lg:flex-row lg:items-end">
-            {next && (
+            {next === "DELIVERED" && (
+              <div className="flex flex-1 items-start gap-3 rounded-lg border border-dashed bg-background p-3 text-sm">
+                <PackageCheck className="mt-0.5 size-5 shrink-0 text-brand-strong" />
+                <span>
+                  <span className="block font-medium">Waiting for the customer to confirm delivery</span>
+                  <span className="text-xs text-muted-foreground">
+                    They tap &quot;Order received&quot; on their order page once the parcel arrives. The order is then completed and they can review their items.
+                  </span>
+                </span>
+              </div>
+            )}
+            {next && next !== "DELIVERED" && (
               <div className="flex-1 space-y-1.5">
                 <p className="text-sm font-medium">Next step</p>
                 <Button

@@ -60,3 +60,15 @@ Status: **Done** · **In progress** · **To do** · **Needs setup** (code done, 
 
 ### Later (agreed 26 Nov 2026)
 - **Match reminders by push**, e.g. "Your match at Lakoh Arena starts in 1 hour": needs a scheduler in the backend (a timer that checks upcoming paid bookings every few minutes and sends each reminder once, using `notifyCustomer` with a dedupe key so it is never sent twice).
+
+## Ninth request (26 Nov 2026): store polish, delivery by the customer, product reviews, motion
+
+| # | Feature | Status | Notes |
+|---|---------|--------|-------|
+| 23 | Office stock boxes: typing replaces the 0 | Done | Stock inputs select their number on focus; the colour × size table shows empty (placeholder 0) instead of 0. |
+| 24 | The customer confirms delivery, then reviews the products | Done | `POST /api/orders/:id/received` (Shipped → Delivered/Completed); the office can no longer mark Delivered (progress card shows "Waiting for the customer"). Shipped notice/email say to tap "Order received". `product_reviews` table (one per product per order; stars, comment, photos/videos via `/api/reviews/media`), shown at once on the product page ("Verified purchase", average + breakdown; rating by the price); Office › Reviews › Product reviews to hide/delete. Customer order page: "Has your parcel arrived?" card, then "Rate your items". |
+| 25 | Product page: description under the photos | Done | `ProductDetails` (description folded with "Read more" + specs) under the gallery on wide screens, after the buy box on phones. |
+| 26 | Artwork: print safe zone + its button | Done | Red edge band (2 cm, less on narrow parts) and a yellow safe line in the editor only; "Print safe zone" toggle next to the grid; warning when the selected item crosses it (not for full designs). |
+| 27 | Logos centred left–right, height up to the customer | Done | Dragging near a part's centre line snaps onto it (guide line; hold Alt to place freely); "Centre left–right" keeps the height. |
+| 28 | GSAP, Motion and Lenis | Done | `components/motion/`: Lenis smooth scroll on store pages (not the office; native in the 3D view, nested scroll areas and modal dialogs; off for "reduce motion"), synced with GSAP ScrollTrigger; `Reveal` fades Home/product sections in on scroll; Motion for the hero lines and the countdown digits. |
+| 29 | 3D view: reset icon instead of a full-screen-looking one | Done | "Reset view (whole jersey)" with a ↺ icon. |

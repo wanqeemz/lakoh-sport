@@ -8,6 +8,7 @@ import { getSavedDesigns, type SavedDesignSummary } from "@/lib/api/jersey-desig
 import { assetUrl } from "@/lib/custom-jersey";
 import { styleLabel } from "@/lib/jersey-design";
 import { CUSTOMER_TOKEN_EVENT } from "@/lib/login-gate";
+import { Reveal } from "@/components/motion/reveal";
 
 const SHOWN = 4;
 
@@ -77,7 +78,7 @@ export function MyRecentDesigns() {
         </Link>
       </div>
 
-      <ul className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      <Reveal as="ul" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" stagger=":scope > li">
         {designs.map((design) => {
           const preview = assetUrl(design.previewImageUrl);
           return (
@@ -128,7 +129,7 @@ export function MyRecentDesigns() {
             </Link>
           </li>
         )}
-      </ul>
+      </Reveal>
     </section>
   );
 }

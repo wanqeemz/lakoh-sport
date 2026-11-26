@@ -24,6 +24,8 @@ import { DeliveryDetails } from "@/components/orders/delivery-details";
 import { CustomJerseyDetails, isCustomDesignItem } from "@/components/orders/custom-jersey-details";
 import { DesignFiles } from "@/components/orders/design-files";
 import { TeamOrderDetails, isTeamOrderItem } from "@/components/orders/team-order-details";
+import { OrderReceivedCard } from "@/components/orders/order-received";
+import { OrderReviews } from "@/components/orders/order-reviews";
 import { BlurImage } from "@/components/products/blur-image";
 
 const STEP_CLASS: Record<string, string> = {
@@ -47,6 +49,17 @@ export default function OrderDetailsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [downloading, setDownloading] = useState(false);
+
+  /** Load the order again (after "Order received"). */
+  async function reloadOrder() {
+    const token = localStorage.getItem("customerToken");
+    if (!token || !orderId) return;
+    try {
+      setOrder((await getMyOrder(token, orderId)).data);
+    } catch {
+      // The page keeps what it has; a refresh shows the change.
+    }
+  }
 
   async function saveInvoice() {
     if (!order || downloading) return;
@@ -229,6 +242,10 @@ export default function OrderDetailsPage() {
             </div>
           )}
         </section>
+
+        {/* The customer confirms delivery (not the office), then rates the items. */}
+        {step === "SHIPPED" && <OrderReceivedCard orderId={order.id} orderNumber={order.orderNumber} onReceived={() => void reloadOrder()} />}
+        {step === "DELIVERED" && <OrderReviews orderId={order.id} />}
 
         {madeToOrder && order.status !== "CANCELLED" && (
           <div className="mt-6 rounded-2xl border bg-background p-6 shadow-sm">

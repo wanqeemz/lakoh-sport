@@ -172,6 +172,8 @@ export function ChatWidget() {
       {open && (
         <section
           role="dialog"
+          // Floating panel, not modal: the page behind keeps scrolling.
+          aria-modal="false"
           aria-label="Chat with Lakoh Sport"
           className={cn(
             "fixed right-3 z-50 flex w-[min(24rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border bg-card shadow-2xl sm:right-5",

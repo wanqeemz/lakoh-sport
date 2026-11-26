@@ -3,8 +3,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 
 import { printOrder, type DesignLayer, type JerseyDesign, type JerseyPiece } from "@/lib/jersey-design";
-import { pieceAt, type JerseyTemplate } from "./jersey-template";
-import { letteringBox, renderTemplate, type Player } from "./render-template";
+import { pieceAt, templatePiece, type JerseyTemplate } from "./jersey-template";
+import { insideSafeZone, letteringBox, renderTemplate, type Player } from "./render-template";
 
 /**
  * 2D template editor: the jersey's flat pattern pieces with the customer's
@@ -25,6 +25,8 @@ type TemplateEditorProps = {
   zoom: number;
   /** Show the centimetre grid and ruler. */
   showGrid: boolean;
+  /** Show the print safe zone (red edge band, yellow safe line). */
+  showSafeZone: boolean;
   onSelect: (selection: EditorSelection) => void;
   /** commit = false while dragging (no undo step), true when the gesture ends. */
   onChange: (design: JerseyDesign, commit: boolean) => void;
@@ -38,6 +40,9 @@ type Gesture =
   | { mode: "rotate"; id: string; startAngle: number; startRotation: number };
 
 const HANDLE_PX = 9;
+/** Dragging an item this close to a part's centre line (left–right) snaps it onto the line. */
+const SNAP_CM = 1.5;
+const SNAP_MIN_PX = 10;
 const ROTATE_OFFSET_PX = 26;
 
 function layerBox(layer: DesignLayer, design: JerseyDesign, player: Player): Box {
@@ -58,6 +63,20 @@ function fromLocal(box: Box, lx: number, ly: number) {
   return { x: box.x + lx * Math.cos(angle) - ly * Math.sin(angle), y: box.y + lx * Math.sin(angle) + ly * Math.cos(angle) };
 }
 
+/** The item's corners and edge middles (to check it against the safe zone). */
+function outlinePoints(box: Box) {
+  const points: { x: number; y: number }[] = [];
+  for (const [sx, sy] of [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]]) {
+    points.push(fromLocal(box, (sx * box.w) / 2, (sy * box.h) / 2));
+  }
+  return points;
+}
+
+/** False when part of the item is outside the print safe zone of its part. */
+export function layerInSafeZone(template: JerseyTemplate, layer: DesignLayer, design: JerseyDesign, player: Player) {
+  return insideSafeZone(template, layer.piece, outlinePoints(layerBox(layer, design, player)));
+}
+
 function updateLayer(design: JerseyDesign, id: string, changes: Partial<DesignLayer>): JerseyDesign {
   return {
     ...design,
@@ -74,12 +93,15 @@ export function TemplateEditor({
   selection,
   zoom,
   showGrid,
+  showSafeZone,
   onSelect,
   onChange,
 }: TemplateEditorProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const gesture = useRef<Gesture | null>(null);
+  // While an item is held on a part's centre line: that line, to draw as a guide.
+  const [centreGuide, setCentreGuide] = useState<{ x: number; y0: number; y1: number } | null>(null);
   const [containerWidth, setContainerWidth] = useState(600);
 
   // Fit the sheet to the container width (times zoom).
@@ -119,10 +141,11 @@ export function TemplateEditor({
         highlightPiece,
         placeholders: true,
         grid: showGrid,
+        safeZone: showSafeZone,
       });
     });
     return () => cancelAnimationFrame(frame);
-  }, [template, design, images, assetsVersion, player, cssWidth, cssHeight, cssScale, highlightPiece, showGrid]);
+  }, [template, design, images, assetsVersion, player, cssWidth, cssHeight, cssScale, highlightPiece, showGrid, showSafeZone]);
 
   const toTemplate = (event: PointerEvent) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -191,7 +214,20 @@ export function TemplateEditor({
 
     if (current.mode === "move") {
       current.moved = true;
-      onChange(updateLayer(design, layer.id, { x: p.x - current.dx, y: p.y - current.dy }), false);
+      let x = p.x - current.dx;
+      const y = p.y - current.dy;
+      // Centred left–right is the usual spot: snap onto the part's centre line when close
+      // (hold Alt to place freely). Up and down stay where the customer puts it.
+      const key = pieceAt(template, x, y) ?? layer.piece;
+      const part = templatePiece(template, key);
+      const snap = Math.max(SNAP_CM / template.cmPerUnit, SNAP_MIN_PX / cssScale);
+      if (!event.altKey && Math.abs(x - part.center.x) <= snap) {
+        x = part.center.x;
+        setCentreGuide({ x, y0: part.bbox.y0, y1: part.bbox.y1 });
+      } else if (centreGuide) {
+        setCentreGuide(null);
+      }
+      onChange(updateLayer(design, layer.id, { x, y }), false);
     } else if (current.mode === "scale") {
       const factor = Math.max(0.05, Math.hypot(p.x - layer.x, p.y - layer.y) / current.startDistance);
       const start = current.start;
@@ -217,6 +253,7 @@ export function TemplateEditor({
   function onPointerUp(event: PointerEvent<SVGSVGElement>) {
     const current = gesture.current;
     gesture.current = null;
+    setCentreGuide(null);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
     if (!current) return;
     const layer = design.layers.find((item) => item.id === current.id);
@@ -325,6 +362,18 @@ export function TemplateEditor({
             onPointerCancel={onPointerUp}
             style={{ cursor: selectedLayer ? "move" : "default" }}
           >
+            {centreGuide && (
+              <line
+                x1={centreGuide.x}
+                x2={centreGuide.x}
+                y1={centreGuide.y0}
+                y2={centreGuide.y1}
+                stroke="#e879f9"
+                strokeWidth={1.5 / cssScale}
+                strokeDasharray={`${6 / cssScale} ${4 / cssScale}`}
+                style={{ pointerEvents: "none" }}
+              />
+            )}
             {overlay}
           </svg>
         </div>

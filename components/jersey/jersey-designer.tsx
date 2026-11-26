@@ -25,8 +25,11 @@ import { FolderOpen,
   Moon,
   Plus,
   Redo2,
+  RotateCcw,
   Sun,
+  SquareDashed,
   Trash2,
+  TriangleAlert,
   Undo2,
   UserRound,
   ZoomIn,
@@ -57,7 +60,8 @@ import {
 import { migrateDesign, switchTemplate } from "@/components/jersey/template/migrate-design";
 import { linkedCopy, linkedSiblings, matchingPiece, syncLinks } from "@/components/jersey/template/linked-layers";
 import { LETTERING_FONT_CSS } from "@/components/jersey/template/lettering-fonts";
-import { TemplateEditor, type EditorSelection } from "@/components/jersey/template/template-editor";
+import { layerInSafeZone, TemplateEditor, type EditorSelection } from "@/components/jersey/template/template-editor";
+import { SAFE_MARGIN_CM } from "@/components/jersey/template/render-template";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { uploadCustomJerseyImage, CustomJerseyUploadError } from "@/lib/api/custom-jersey";
@@ -217,6 +221,13 @@ export type DesignerInitial = {
   players: JerseyPlayer[];
 };
 
+/** A full design (cover-fitted image) runs to the edges on purpose: no safe zone warning. */
+function coversPiece(template: JerseyTemplate, layer: DesignLayer) {
+  if (layer.kind !== "image") return false;
+  const { bbox } = templatePiece(template, layer.piece);
+  return layer.w >= (bbox.x1 - bbox.x0) * 0.95 && layer.h >= (bbox.y1 - bbox.y0) * 0.95;
+}
+
 /** The saved design (profile › My Designs) open in the designer. */
 export type SavedDesignRef = { id: number; name: string };
 
@@ -340,6 +351,8 @@ function DesignerWorkspace({
   const [activePlayerId, setActivePlayerId] = useState<string | null>(null);
   const [view, setView] = useState<{ piece: JerseyPiece; nonce: number }>({ piece: "FRONT", nonce: 0 });
   const [showGrid, setShowGrid] = useState(true);
+  // Print safe zone in the artwork editor: on by default, so customers see what may be cut off.
+  const [showSafeZone, setShowSafeZone] = useState(true);
   // "Set as default": new full designs also go on the matching part (front & back, left & right). Logos never do.
   const [linkMatching, setLinkMatching] = useState(true);
   const [letteringKind, setLetteringKind] = useState<"name" | "number">("name");
@@ -1256,6 +1269,17 @@ function DesignerWorkspace({
             >
               <Grid3x3 className="h-4 w-4" />
             </Button>
+            <Button
+              type="button"
+              size="icon"
+              variant={showSafeZone ? "default" : "outline"}
+              aria-label="Print safe zone"
+              title="Print safe zone: keep logos and text inside the yellow line"
+              aria-pressed={showSafeZone}
+              onClick={() => setShowSafeZone((on) => !on)}
+            >
+              <SquareDashed className="h-4 w-4" />
+            </Button>
             <Button type="button" size="icon" variant="outline" aria-label="Zoom out" title="Zoom out" disabled={zoom <= TEMPLATE_ZOOM_STEPS[0]} onClick={() => setZoom((z) => stepZoom(z, -1))}>
               <ZoomOut className="h-4 w-4" />
             </Button>
@@ -1274,6 +1298,7 @@ function DesignerWorkspace({
             selection={selection}
             zoom={zoom}
             showGrid={showGrid}
+            showSafeZone={showSafeZone}
             onSelect={(next) => {
               setSelection(next);
               const layer = next?.type === "layer" ? design.layers.find((l) => l.id === next.id) : undefined;
@@ -1284,6 +1309,16 @@ function DesignerWorkspace({
             onChange={setDesign}
           />
 
+          {showSafeZone && (
+            <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden className="h-0.5 w-5 rounded bg-yellow-400" /> Print safe zone: keep logos and text inside this line
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden className="h-2.5 w-5 rounded-sm bg-red-500/40" /> Edge ({SAFE_MARGIN_CM} cm): may be cut off or sewn into the seam
+              </span>
+            </p>
+          )}
           <p className="text-xs text-muted-foreground">
             Click a part to colour it or add images · drag to move · corners to resize · round handle to rotate (hold Shift for 15°
             steps) · drop an image on another part to move it there · Delete removes the selected item. Grid squares are 5 cm on a
@@ -1292,6 +1327,14 @@ function DesignerWorkspace({
 
           {/* Selection panel */}
           <div className="rounded-xl border bg-muted/30 p-4">
+            {selectedLayer && showSafeZone && !coversPiece(template, selectedLayer) && !layerInSafeZone(template, selectedLayer, design, previewPlayer) && (
+              <p role="status" className="mb-3 flex items-start gap-2 rounded-lg border border-amber-400/60 bg-amber-50 p-2.5 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+                <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+                <span>
+                  Part of this is outside the print safe zone. Move it inside the yellow line, or it may be cut off or sewn into the seam.
+                </span>
+              </p>
+            )}
             {selectedLayer?.kind === "image" ? (
               <ImageLayerPanel
                 layer={selectedLayer}
@@ -1300,12 +1343,7 @@ function DesignerWorkspace({
                 onFill={() =>
                   setDesign({ ...design, layers: design.layers.map((l) => (l.id === selectedLayer.id ? fillPiece(template, selectedLayer) : l)) })
                 }
-                onCenter={() =>
-                  changeLayer(selectedLayer.id, {
-                    x: templatePiece(template, selectedLayer.piece).center.x,
-                    y: templatePiece(template, selectedLayer.piece).center.y,
-                  })
-                }
+                onCenter={() => changeLayer(selectedLayer.id, { x: templatePiece(template, selectedLayer.piece).center.x })}
                 onReplace={() => startUpload(selectedLayer.piece, false, selectedLayer.id)}
                 onAddLogo={() => startUpload(selectedLayer.piece, false)}
                 onNudge={(dx, dy) => nudge(selectedLayer, dx, dy)}
@@ -1861,7 +1899,7 @@ function DesignerWorkspace({
                 captureRef={captureRef}
                 studio={studio}
               />
-              {/* Zoom: closer, further, back to the whole shirt */}
+              {/* Zoom: closer, further, reset to the whole shirt (not full screen, so no expand icon) */}
               <div
                 className={`absolute bottom-3 right-3 flex flex-col overflow-hidden rounded-xl shadow-sm backdrop-blur ${
                   studio === "dark" ? "bg-white/10 text-white" : "bg-background/85 text-foreground"
@@ -1871,7 +1909,7 @@ function DesignerWorkspace({
                   [
                     { label: "Zoom in", icon: ZoomIn, onClick: () => zoomBy(-1) },
                     { label: "Zoom out", icon: ZoomOut, onClick: () => zoomBy(1) },
-                    { label: "Show whole jersey", icon: Maximize2, onClick: () => showPart(view.piece === "BACK" ? "BACK" : "FRONT") },
+                    { label: "Reset view (whole jersey)", icon: RotateCcw, onClick: () => showPart(view.piece === "BACK" ? "BACK" : "FRONT") },
                   ] as const
                 ).map((control) => (
                   <button
@@ -2305,7 +2343,7 @@ function ImageLayerPanel({
           <Maximize2 className="h-4 w-4" /> Fill part
         </Button>
         <Button type="button" size="sm" variant="outline" onClick={onCenter}>
-          <Crosshair className="h-4 w-4" /> Centre
+          <Crosshair className="h-4 w-4" /> Centre left–right
         </Button>
         <Button
           type="button"

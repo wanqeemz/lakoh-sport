@@ -11,6 +11,8 @@ import {
   useNow,
 } from "@/components/facilities/match-countdown";
 import { cn } from "@/lib/utils";
+import { AnimatePresence, motion } from "motion/react";
+import { Reveal } from "@/components/motion/reveal";
 
 const MYT = "Asia/Kuala_Lumpur";
 
@@ -65,7 +67,8 @@ export function UpcomingMatches() {
           Book a pitch <ArrowUpRight className="size-4" />
         </Link>
       </div>
-      <div
+      <Reveal
+        stagger=":scope > article"
         className={cn(
           "grid gap-4 md:grid-cols-2",
           matches.length > 2 && "xl:grid-cols-3",
@@ -74,7 +77,7 @@ export function UpcomingMatches() {
         {matches.map((match) => (
           <MatchCard key={match.id} match={match} />
         ))}
-      </div>
+      </Reveal>
     </section>
   );
 }
@@ -346,10 +349,20 @@ function MatchCard({ match }: { match: UpcomingMatch }) {
                       aria-hidden
                       className="absolute inset-x-0 top-1/2 h-px bg-black/50"
                     />
-                    <span className="font-heading text-2xl font-bold leading-none tabular-nums text-brand sm:text-3xl">
-                      {state === "loading"
-                        ? "--"
-                        : String(value).padStart(2, "0")}
+                    {/* Each new number drops in like a scoreboard flap. */}
+                    <span className="relative font-heading text-2xl font-bold leading-none tabular-nums text-brand sm:text-3xl">
+                      <AnimatePresence mode="popLayout" initial={false}>
+                        <motion.span
+                          key={state === "loading" ? "--" : value}
+                          className="inline-block"
+                          initial={{ y: "-60%", opacity: 0, rotateX: 80 }}
+                          animate={{ y: 0, opacity: 1, rotateX: 0 }}
+                          exit={{ y: "60%", opacity: 0, rotateX: -80 }}
+                          transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                        >
+                          {state === "loading" ? "--" : String(value).padStart(2, "0")}
+                        </motion.span>
+                      </AnimatePresence>
                     </span>
                     <span className="mt-1 text-[9px] font-semibold uppercase tracking-wider text-ink-muted">
                       {label}

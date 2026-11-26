@@ -91,6 +91,8 @@ export type Product = {
     createdAt: string;
     updatedAt: string;
   }[];
+  /** Product page: buyers' rating (only on GET /api/products/:id). */
+  reviewSummary?: { average: number | null; count: number };
 };
 
 export type ProductQuery = {

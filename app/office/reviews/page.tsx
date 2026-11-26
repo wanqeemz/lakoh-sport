@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { BadgeCheck, Check, Home, Loader2, MessageSquareQuote, RefreshCw, Trash2, X } from "lucide-react";
 
 import { CustomerAvatar } from "@/components/account/account-shell";
@@ -18,6 +20,7 @@ import {
   type ReviewStatus,
 } from "@/lib/api/reviews";
 import { cn } from "@/lib/utils";
+import { ProductReviewsPanel } from "./product-reviews-panel";
 
 const TABS: { value: ReviewStatus | "ALL"; label: string }[] = [
   { value: "PENDING", label: "Pending" },
@@ -34,7 +37,18 @@ const STATUS_BADGE: Record<ReviewStatus, string> = {
 
 const dateTime = (value: string) => new Date(value).toLocaleString("en-MY", { dateStyle: "medium", timeStyle: "short" });
 
+// useSearchParams needs a Suspense boundary.
 export default function OfficeReviewsPage() {
+  return (
+    <Suspense fallback={null}>
+      <OfficeReviews />
+    </Suspense>
+  );
+}
+
+function OfficeReviews() {
+  // Store reviews (one per customer, chosen for the Home page) or product reviews (?kind=product).
+  const kind = useSearchParams().get("kind") === "product" ? "product" : "store";
   const [tab, setTab] = useState<ReviewStatus | "ALL">("PENDING");
   const [page, setPage] = useState(1);
   const [list, setList] = useState<AdminReviewList | null>(null);
@@ -104,13 +118,39 @@ export default function OfficeReviewsPage() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Customer Reviews</h1>
-          <p className="text-sm text-muted-foreground">Approve reviews and choose up to 6 to show on the Home page.</p>
+          <p className="text-sm text-muted-foreground">
+            {kind === "store" ? "Approve reviews and choose up to 6 to show on the Home page." : "Ratings of the products customers received."}
+          </p>
         </div>
         <Button variant="outline" disabled={loading} onClick={reload}>
           {loading ? <Loader2 className="mr-2 size-4 animate-spin" /> : <RefreshCw className="mr-2 size-4" />}Refresh
         </Button>
       </div>
 
+      <div role="tablist" aria-label="Review type" className="inline-flex rounded-lg border bg-muted/40 p-1">
+        {([
+          ["store", "Store reviews", "/office/reviews"],
+          ["product", "Product reviews", "/office/reviews?kind=product"],
+        ] as const).map(([value, label, href]) => (
+          <Link
+            key={value}
+            href={href}
+            role="tab"
+            aria-selected={kind === value}
+            className={cn(
+              "rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors",
+              kind === value ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {label}
+          </Link>
+        ))}
+      </div>
+
+      {kind === "product" ? (
+        <ProductReviewsPanel />
+      ) : (
+      <>
       {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
       {notice && <p role="status" className="rounded-lg border bg-muted p-3 text-sm">{notice}</p>}
 
@@ -231,6 +271,8 @@ export default function OfficeReviewsPage() {
           )}
         </CardContent>
       </Card>
+      </>
+      )}
     </div>
   );
 }

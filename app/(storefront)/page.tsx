@@ -23,6 +23,8 @@ import { CATEGORY_LABEL_ONE, getProducts, totalStock, type Product } from "@/lib
 import { HomeReviews } from "@/components/reviews/home-reviews";
 import { UpcomingMatches } from "@/components/facilities/upcoming-matches";
 import { DesignGallery } from "@/components/jersey/design-gallery";
+import { motion } from "motion/react";
+import { Reveal } from "@/components/motion/reveal";
 import { MyRecentDesigns } from "@/components/jersey/my-recent-designs";
 import { BOOKING_DAYS_AHEAD, MAX_BOOKING_HOURS } from "@/lib/api/facilities";
 import { API_URL } from "@/lib/config";
@@ -103,6 +105,13 @@ const FEATURES = [
   { icon: MapPin, title: "A place to play", text: "Find availability and manage football bookings online." },
 ];
 
+// Hero: each line rises in, one after another (Motion; skipped for "reduce motion").
+const HERO_LIST = { hidden: {}, show: { transition: { staggerChildren: 0.11, delayChildren: 0.1 } } };
+const HERO_ITEM = {
+  hidden: { opacity: 0, y: 36 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.8, ease: [0.22, 1, 0.36, 1] as const } },
+};
+
 export default function HomePage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -144,29 +153,32 @@ export default function HomePage() {
         <div aria-hidden className="absolute inset-0 -z-10 bg-ink/70 lg:bg-transparent lg:bg-gradient-to-r lg:from-ink lg:via-ink/70 lg:to-transparent" />
         <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-40 bg-gradient-to-t from-ink/90 to-transparent" />
         <div className="mx-auto flex min-h-[600px] max-w-[1440px] items-center px-6 py-16 sm:px-12 sm:py-24 lg:min-h-[680px] xl:px-20">
-          <div className="max-w-2xl">
-            <p className="mb-7 flex items-center gap-3 font-heading text-sm font-bold uppercase tracking-[.18em] text-ink-foreground/80">
+          <motion.div className="max-w-2xl" variants={HERO_LIST} initial="hidden" animate="show">
+            <motion.p variants={HERO_ITEM} className="mb-7 flex items-center gap-3 font-heading text-sm font-bold uppercase tracking-[.18em] text-ink-foreground/80">
               <span aria-hidden className="h-[3px] w-10 bg-brand" />
               Jerseys · Custom kits · Pitch booking
-            </p>
+            </motion.p>
             <h1 className="text-display text-[clamp(3.6rem,8.5vw,8rem)] font-extrabold">
-              Your game.
-              <br />
-              <span className="text-brand">Your identity.</span>
+              <motion.span variants={HERO_ITEM} className="block">
+                Your game.
+              </motion.span>
+              <motion.span variants={HERO_ITEM} className="block text-brand">
+                Your identity.
+              </motion.span>
             </h1>
-            <p className="mt-7 max-w-md text-base leading-7 text-ink-muted">
+            <motion.p variants={HERO_ITEM} className="mt-7 max-w-md text-base leading-7 text-ink-muted">
               Jerseys that bring your team together. Design your own kit in 3D, then book a pitch to wear it. Everything starts with your
               next game.
-            </p>
-            <div className="mt-9 flex flex-wrap gap-3">
+            </motion.p>
+            <motion.div variants={HERO_ITEM} className="mt-9 flex flex-wrap gap-3">
               <Link href="/jersey-designer" className={brandLink}>
                 Design your kit <ArrowUpRight className="size-4" />
               </Link>
               <Link href="/products" className={ghostLink}>
                 Visit the shop
               </Link>
-            </div>
-            <dl className="mt-12 grid max-w-md grid-cols-3 gap-4 border-t border-white/10 pt-6">
+            </motion.div>
+            <motion.dl variants={HERO_ITEM} className="mt-12 grid max-w-md grid-cols-3 gap-4 border-t border-white/10 pt-6">
               {[
                 { icon: Box, label: "Live 3D", text: "preview" },
                 { icon: Users, label: "Names", text: "& numbers" },
@@ -178,18 +190,18 @@ export default function HomePage() {
                   <dd className="text-xs text-ink-muted">{item.text}</dd>
                 </div>
               ))}
-            </dl>
-            <a href="#collection" className="mt-10 inline-flex w-fit items-center gap-2 text-xs text-ink-muted hover:text-ink-foreground">
+            </motion.dl>
+            <motion.a variants={HERO_ITEM} href="#collection" className="mt-10 inline-flex w-fit items-center gap-2 text-xs text-ink-muted hover:text-ink-foreground">
               <ArrowDown className="size-3.5" />
               Explore the collection
-            </a>
-          </div>
+            </motion.a>
+          </motion.div>
         </div>
       </section>
 
       {/* Ways to shop */}
       <section aria-label="Ways to shop" className="relative z-10 mx-auto -mt-8 w-full max-w-7xl px-4 lg:px-8">
-        <div className="grid gap-3 md:grid-cols-3">
+        <Reveal className="grid gap-3 md:grid-cols-3" stagger=":scope > a" y={24}>
           {WAYS.map((item) => (
             <Link
               key={item.title}
@@ -206,7 +218,7 @@ export default function HomePage() {
               <ChevronRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-1 group-hover:text-foreground" />
             </Link>
           ))}
-        </div>
+        </Reveal>
       </section>
 
       {/* Upcoming matches: up top so customers see them (hidden when there are none) */}
@@ -214,7 +226,7 @@ export default function HomePage() {
 
       {/* Collection */}
       <section id="collection" className="mx-auto w-full max-w-7xl scroll-mt-24 px-6 py-16 sm:py-24 lg:px-8">
-        <div className="mb-9 flex flex-wrap items-end justify-between gap-5">
+        <Reveal className="mb-9 flex flex-wrap items-end justify-between gap-5">
           <div>
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-[.24em] text-brand-strong">Shop the latest drops</p>
             <h2 className="text-display text-5xl font-extrabold sm:text-6xl">Find your match.</h2>
@@ -222,7 +234,7 @@ export default function HomePage() {
           <Link href="/products" className="inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors hover:bg-ink hover:text-ink-foreground">
             Go to Shop <ArrowUpRight className="size-4" />
           </Link>
-        </div>
+        </Reveal>
         {error ? (
           <div role="alert" className="rounded-xl border bg-card p-8 text-center">
             <p className="text-sm text-muted-foreground">{error}</p>
@@ -259,7 +271,7 @@ export default function HomePage() {
             </Link>
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
+          <Reveal className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4" stagger=":scope > a" watch={products.length}>
             {products.map((product, index) => {
               const soldOut = totalStock(product) === 0;
               return (
@@ -304,7 +316,7 @@ export default function HomePage() {
                 </Link>
               );
             })}
-          </div>
+          </Reveal>
         )}
       </section>
 
@@ -312,7 +324,7 @@ export default function HomePage() {
       {/* Signed-in customers: their latest saved designs */}
       <MyRecentDesigns />
 
-      <section className="mx-auto grid w-full max-w-7xl gap-5 px-4 pb-16 sm:px-6 sm:pb-24 lg:grid-cols-[1.15fr_1fr] lg:px-8">
+      <Reveal as="section" className="mx-auto grid w-full max-w-7xl gap-5 px-4 pb-16 sm:px-6 sm:pb-24 lg:grid-cols-[1.15fr_1fr] lg:px-8" stagger=":scope > div" y={48}>
         {/* Custom jerseys */}
         <div className="group relative isolate flex min-h-[560px] flex-col overflow-hidden rounded-3xl bg-ink p-7 text-ink-foreground ring-1 ring-white/10 sm:p-10">
           <Image
@@ -454,7 +466,7 @@ export default function HomePage() {
             </Link>
           </div>
         </div>
-      </section>
+      </Reveal>
 
       <DesignGallery />
 
@@ -462,7 +474,7 @@ export default function HomePage() {
 
       {/* Features */}
       <section className="border-t bg-card">
-        <div className="mx-auto grid max-w-7xl gap-8 px-6 py-12 sm:grid-cols-3 lg:px-8">
+        <Reveal className="mx-auto grid max-w-7xl gap-8 px-6 py-12 sm:grid-cols-3 lg:px-8" stagger=":scope > div" y={20}>
           {FEATURES.map((item) => (
             <div className="flex items-start gap-4" key={item.title}>
               <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand/20 text-brand-strong">
@@ -474,7 +486,7 @@ export default function HomePage() {
               </div>
             </div>
           ))}
-        </div>
+        </Reveal>
       </section>
     </main>
   );

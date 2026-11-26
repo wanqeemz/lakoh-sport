@@ -33,6 +33,11 @@ export type RenderOptions = {
   placeholders?: boolean;
   /** Editor only: a centimetre grid with a ruler along the sheet edges. */
   grid?: boolean;
+  /**
+   * Editor only: the print safe zone. A red band along each piece's edge (cut and
+   * sewn there, so artwork may be lost) and a yellow line where the safe area starts.
+   */
+  safeZone?: boolean;
   /** Only draw these pieces (print files). Defaults to all the pieces of the template. */
   pieces?: readonly JerseyPiece[];
   /** Texture only: how far (in pixels) colour and artwork run past each outline. */
@@ -194,6 +199,12 @@ export function renderTemplate(ctx: CanvasRenderingContext2D, options: RenderOpt
       ctx.fillStyle = pieceColor(design, key);
       ctx.fill(path);
       for (const layer of layers) drawLayer(ctx, layer, options, pixelsPerUnit);
+      if (options.safeZone) {
+        ctx.lineJoin = "round";
+        ctx.lineWidth = safeMargin(template, piece) * 2;
+        ctx.strokeStyle = "rgba(239,68,68,0.3)";
+        ctx.stroke(path);
+      }
       ctx.restore();
 
       // Outline (+ highlight when selected).
@@ -276,6 +287,7 @@ export function renderTemplate(ctx: CanvasRenderingContext2D, options: RenderOpt
     if (options.cutLine) drawCutLine(ctx, smoothPiecePath(piece), pixelsPerUnit);
   }
 
+  if (mode === "editor" && options.safeZone) drawSafeLines(ctx, template, keys, transform, pixelsPerUnit);
   if (mode === "editor" && options.grid) drawGrid(ctx, template, pixelsPerUnit);
 
   if (mode === "editor") {
@@ -307,6 +319,84 @@ export function renderTemplate(ctx: CanvasRenderingContext2D, options: RenderOpt
   }
 
   ctx.restore();
+}
+
+// --- Print safe zone ---------------------------------------------------------------
+
+/** Keep logos and text this far from each piece's edge: it is cut and sewn there. */
+export const SAFE_MARGIN_CM = 2;
+
+/** Safe margin of a piece in template units (smaller on narrow parts like the collar). */
+export function safeMargin(template: JerseyTemplate, piece: TemplatePiece) {
+  const shortest = Math.min(piece.bbox.x1 - piece.bbox.x0, piece.bbox.y1 - piece.bbox.y0);
+  return Math.min(SAFE_MARGIN_CM / template.cmPerUnit, shortest * 0.12);
+}
+
+let safeCanvas: HTMLCanvasElement | null = null;
+
+/** Yellow line on the inner edge of each piece's safe margin (drawn off-screen, then copied). */
+function drawSafeLines(ctx: CanvasRenderingContext2D, template: JerseyTemplate, keys: JerseyPiece[], transform: Transform, pixelsPerUnit: number) {
+  safeCanvas ??= document.createElement("canvas");
+  safeCanvas.width = ctx.canvas.width;
+  safeCanvas.height = ctx.canvas.height;
+  const sctx = safeCanvas.getContext("2d");
+  if (!sctx) return;
+  sctx.setTransform(...transform);
+  sctx.lineJoin = "round";
+  for (const key of keys) {
+    const piece = template.pieces[key];
+    if (!piece?.islands.length) continue;
+    const path = cachedPiecePath(piece);
+    const margin = safeMargin(template, piece);
+    sctx.save();
+    sctx.clip(path);
+    // A wide yellow stroke, then the band erased: only a thin ring at the inner edge stays.
+    sctx.lineWidth = margin * 2 + 4 / pixelsPerUnit;
+    sctx.strokeStyle = "#facc15";
+    sctx.stroke(path);
+    sctx.globalCompositeOperation = "destination-out";
+    sctx.lineWidth = margin * 2;
+    sctx.stroke(path);
+    sctx.restore();
+  }
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(safeCanvas, 0, 0);
+  ctx.restore();
+}
+
+function insideIsland(island: Point[], x: number, y: number) {
+  let inside = false;
+  for (let i = 0, j = island.length - 1; i < island.length; j = i++) {
+    const [xi, yi] = island[i];
+    const [xj, yj] = island[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function distanceToEdge(island: Point[], x: number, y: number) {
+  let best = Infinity;
+  for (let i = 0, j = island.length - 1; i < island.length; j = i++) {
+    const [x1, y1] = island[j];
+    const [x2, y2] = island[i];
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const t = dx || dy ? Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy))) : 0;
+    best = Math.min(best, Math.hypot(x - (x1 + t * dx), y - (y1 + t * dy)));
+  }
+  return best;
+}
+
+/**
+ * True when every point is on the piece and at least the safe margin from its
+ * edge (pass an item's corners and edge middles to check the whole item).
+ */
+export function insideSafeZone(template: JerseyTemplate, key: JerseyPiece, points: { x: number; y: number }[]) {
+  const piece = template.pieces[key];
+  if (!piece?.islands.length) return true;
+  const margin = safeMargin(template, piece) * 0.98;
+  return points.every(({ x, y }) => piece.islands.some((island) => insideIsland(island, x, y) && distanceToEdge(island, x, y) >= margin));
 }
 
 /** Thin outline where the piece is cut (light and dark so it shows on any colour). */

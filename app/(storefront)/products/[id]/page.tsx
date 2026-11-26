@@ -6,6 +6,9 @@ import { Button } from "@/components/ui/button";
 import { ProductPurchase } from "@/components/products/product-purchase";
 import { TeamOrderBuilder } from "@/components/products/team-order-builder";
 import { ProductColorGallery } from "@/components/products/product-gallery";
+import { ProductDetails } from "@/components/products/product-details";
+import { ProductReviews } from "@/components/products/product-reviews";
+import { Stars } from "@/components/reviews/stars";
 import {
   CATEGORY_LABELS,
   CATEGORY_LABEL_ONE,
@@ -104,14 +107,14 @@ export default async function ProductPage({ params }: ProductPageProps) {
       </div>
 
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:py-12">
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-14">
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-14">
           {/* Image */}
-          <div className="lg:sticky lg:top-24 lg:self-start">
+          <div className="lg:col-start-1 lg:row-start-1">
             <ProductColorGallery productId={product.id} colors={colors} variants={product.variants} images={productImages(product).map(imageUrl)} name={product.name} badge={CATEGORY_LABEL_ONE[product.category]} soldOut={!stock} />
           </div>
 
-          {/* Details */}
-          <div className="flex flex-col">
+          {/* Name, price, buy (right column; on phones right after the photos) */}
+          <div className="flex flex-col lg:col-start-2 lg:row-span-2 lg:row-start-1">
             <p className="text-xs font-semibold uppercase tracking-[.2em] text-brand-strong">Lakoh Sport · {CATEGORY_LABEL_ONE[product.category]}</p>
             <h1 className="text-display mt-3 text-5xl font-extrabold sm:text-6xl">{product.name}</h1>
 
@@ -126,12 +129,17 @@ export default async function ProductPage({ params }: ProductPageProps) {
                 <span className="mb-0.5 rounded-full bg-muted px-2.5 py-1 text-xs font-semibold">{colors.length} colors</span>
               )}
             </div>
+            {product.reviewSummary?.count ? (
+              <a href="#reviews" className="mt-3 inline-flex w-fit items-center gap-2 text-sm hover:underline">
+                <Stars rating={product.reviewSummary.average ?? 0} />
+                <span className="font-semibold">{product.reviewSummary.average?.toFixed(1)}</span>
+                <span className="text-muted-foreground">
+                  ({product.reviewSummary.count} review{product.reviewSummary.count === 1 ? "" : "s"})
+                </span>
+              </a>
+            ) : null}
 
-            <p className="mt-5 whitespace-pre-line border-l-4 border-brand pl-4 leading-7 text-muted-foreground">
-              {product.description || DEFAULT_DESCRIPTION[product.category]}
-            </p>
-
-            <div className="mt-2 border-t pt-1">
+            <div className="mt-4 border-t pt-1">
               <ProductPurchase productId={product.id} name={product.name} image={product.image} price={Number(product.price)} variants={product.variants} category={product.category} sizeChart={product.sizeChart} colors={colors} />
             </div>
 
@@ -149,20 +157,6 @@ export default async function ProductPage({ params }: ProductPageProps) {
               ))}
             </ul>
 
-            {/* Product details */}
-            <dl className="mt-6 divide-y rounded-xl border bg-card text-sm">
-              {[
-                ["Category", CATEGORY_LABEL_ONE[product.category]],
-                ...(colors.length ? [["Colors", colors.map((color) => color.name).join(", ")]] : []),
-                ["Sizes", sizeSummary([...new Set(product.variants.map((variant) => variant.size))], ", ") || "-"],
-                ...(product.code ? [[product.category === "JERSEY" ? "Jersey code" : "Product code", product.code]] : []),
-              ].map(([label, value]) => (
-                <div key={label} className="flex justify-between gap-4 px-4 py-3">
-                  <dt className="text-muted-foreground">{label}</dt>
-                  <dd className="text-right font-medium">{value}</dd>
-                </div>
-              ))}
-            </dl>
 
             {product.category === "JERSEY" && (
               <Link href="/jersey-designer" className="bg-stadium group mt-6 flex items-center gap-4 rounded-2xl p-5 transition-transform hover:-translate-y-0.5">
@@ -177,6 +171,19 @@ export default async function ProductPage({ params }: ProductPageProps) {
               </Link>
             )}
           </div>
+
+          {/* Description and details: under the photos on wide screens, after "buy" on phones */}
+          <div className="lg:col-start-1 lg:row-start-2 lg:self-start">
+            <ProductDetails
+              description={product.description || DEFAULT_DESCRIPTION[product.category]}
+              specs={[
+                  ["Category", CATEGORY_LABEL_ONE[product.category]],
+                  ...(colors.length ? [["Colors", colors.map((color) => color.name).join(", ")]] : []),
+                  ["Sizes", sizeSummary([...new Set(product.variants.map((variant) => variant.size))], ", ") || "-"],
+                  ...(product.code ? [[product.category === "JERSEY" ? "Jersey code" : "Product code", product.code]] : []),
+              ] as [string, string][]}
+            />
+          </div>
         </div>
 
         {product.category === "JERSEY" && (
@@ -184,6 +191,8 @@ export default async function ProductPage({ params }: ProductPageProps) {
             <TeamOrderBuilder productId={product.id} name={product.name} image={product.image} price={Number(product.price)} variants={product.variants} sizeChart={product.sizeChart} colors={colors} />
           </Suspense>
         )}
+
+        <ProductReviews productId={product.id} />
 
         {related.length > 0 && (
           <section className="mt-20">

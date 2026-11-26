@@ -8,6 +8,7 @@ import { CustomerAvatar } from "@/components/account/account-shell";
 import { ReviewMediaStrip } from "@/components/reviews/review-media";
 import { Stars } from "@/components/reviews/stars";
 import { getHomeReviews, type ReviewSummary } from "@/lib/api/reviews";
+import { Reveal } from "@/components/motion/reveal";
 
 const monthYear = (value: string) => new Date(value).toLocaleDateString("en-MY", { month: "short", year: "numeric" });
 
@@ -62,7 +63,7 @@ export function HomeReviews() {
           <p className="mt-1 text-sm text-muted-foreground">Ordered a kit or played at Lakoh Arena? Be the first to share how it went.</p>
         </div>
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Reveal as="ul" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" stagger=":scope > li">
           {reviews.map((review, index) => (
             <li
               key={review.id}
@@ -92,7 +93,7 @@ export function HomeReviews() {
               </div>
             </li>
           ))}
-        </ul>
+        </Reveal>
       )}
     </section>
   );
