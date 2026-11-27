@@ -44,9 +44,11 @@ model Product {
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
 
-  orderItems OrderItem[]
-  variants   ProductVariant[]
-  reviews    ProductReview[]
+  orderItems   OrderItem[]
+  variants     ProductVariant[]
+  reviews      ProductReview[]
+  wishlistedBy WishlistItem[]
+  stockAlerts  StockAlert[]
 
   @@index([category])
   @@index([isActive])
@@ -54,22 +56,22 @@ model Product {
 }
 
 model Customer {
-  id              Int             @id @default(autoincrement())
-  name            String
-  email           String          @unique
+  id               Int             @id @default(autoincrement())
+  name             String
+  email            String          @unique
   // Null for accounts made with Google / Facebook until a password is set.
-  passwordHash    String?
+  passwordHash     String?
   // Set once the email address is confirmed (sign-up code, Google or Facebook).
-  emailVerifiedAt DateTime?
-  googleId        String?         @unique @db.VarChar(64)
-  facebookId      String?         @unique @db.VarChar(64)
+  emailVerifiedAt  DateTime?
+  googleId         String?         @unique @db.VarChar(64)
+  facebookId       String?         @unique @db.VarChar(64)
   // Two-step sign-in: a code is emailed after the password.
-  twoFactorEnabled Boolean        @default(false)
-  phone           String?
-  avatarUrl       String?         @db.VarChar(255)
-  themePreference ThemePreference @default(SYSTEM)
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
+  twoFactorEnabled Boolean         @default(false)
+  phone            String?
+  avatarUrl        String?         @db.VarChar(255)
+  themePreference  ThemePreference @default(SYSTEM)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
 
   orders              Order[]
   facilityBookings    FacilityBooking[]
@@ -78,6 +80,8 @@ model Customer {
   passwordResets      PasswordReset[]
   review              Review?
   productReviews      ProductReview[]
+  wishlist            WishlistItem[]
+  stockAlerts         StockAlert[]
   notifications       Notification[]
   pushSubscriptions   PushSubscription[]
   chatThreads         ChatThread[]
@@ -159,7 +163,7 @@ model Order {
   deliveredAt    DateTime?
 
   // Issued automatically once the order is paid.
-  invoice       Invoice?
+  invoice Invoice?
 
   customer      Customer             @relation(fields: [customerId], references: [id])
   items         OrderItem[]
@@ -214,7 +218,7 @@ model OrderItem {
   quantity Int
   size     String
   // Shop product colour chosen (copied at order time); null = no colour.
-  color    String?  @db.VarChar(40)
+  color    String? @db.VarChar(40)
 
   // Jersey customization
   jerseyColor  String?
@@ -322,21 +326,23 @@ model Admin {
   jerseyTemplates   JerseyTemplate[]
   notifications     Notification[]
   pushSubscriptions PushSubscription[]
-  chatMessages    ChatMessage[]
+  chatMessages      ChatMessage[]
 
   @@index([role])
   @@map("admins")
 }
 
 model ProductVariant {
-  id        Int      @id @default(autoincrement())
-  productId Int
+  id                 Int       @id @default(autoincrement())
+  productId          Int
   // Colour name ("" = the product has no colours).
-  color     String   @default("") @db.VarChar(40)
-  size      String
-  stock     Int      @default(0)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  color              String    @default("") @db.VarChar(40)
+  size               String
+  stock              Int       @default(0)
+  // The office was told this one is running low (cleared when it is restocked above the limit).
+  lowStockNotifiedAt DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
@@ -414,21 +420,21 @@ model PushSubscription {
 }
 
 model Payment {
-  id            Int           @id @default(autoincrement())
-  orderId       Int
-  provider      String        @default("MANUAL_BANK_TRANSFER")
+  id              Int           @id @default(autoincrement())
+  orderId         Int
+  provider        String        @default("MANUAL_BANK_TRANSFER")
   // Old Billplz sandbox bills (kept for history; new payments use Stripe).
-  billplzBillId   String?     @unique
+  billplzBillId   String?       @unique
   // Stripe Checkout Session (cs_…) for provider STRIPE.
-  stripeSessionId String?     @unique @db.VarChar(255)
+  stripeSessionId String?       @unique @db.VarChar(255)
   // How the customer paid at Stripe: card, grabpay, alipay, …
-  method          String?     @db.VarChar(40)
-  amount        Decimal       @db.Decimal(10, 2)
-  status        PaymentStatus @default(UNPAID)
-  paymentUrl    String?       @db.Text
-  paidAt        DateTime?
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  method          String?       @db.VarChar(40)
+  amount          Decimal       @db.Decimal(10, 2)
+  status          PaymentStatus @default(UNPAID)
+  paymentUrl      String?       @db.Text
+  paidAt          DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
@@ -437,21 +443,23 @@ model Payment {
 }
 
 model JerseyDesign {
-  id              Int      @id @default(autoincrement())
+  id              Int                 @id @default(autoincrement())
   customerId      Int
-  name            String   @db.VarChar(60)
+  name            String              @db.VarChar(60)
   /// Designer format v3, with each image layer's file details filled in.
   design          Json
   /// Player list ({ name, number, size }[]) saved with the design.
   players         Json
   /// 3D snapshot shown on the "My Designs" card.
-  previewImageUrl String   @db.VarChar(255)
+  previewImageUrl String              @db.VarChar(255)
   /// Home page gallery: PRIVATE until the customer shares it, PENDING until approved.
   galleryStatus   DesignGalleryStatus @default(PRIVATE)
   /// When the design was approved for the gallery (newest first).
   galleryAt       DateTime?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  /// Share link (/designs/shared/<token>) for teammates to view the design; null = not shared.
+  shareToken      String?             @unique @db.VarChar(32)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
 
   customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
 
@@ -512,35 +520,35 @@ model Facility {
 }
 
 model FacilityBooking {
-  id            Int                   @id @default(autoincrement())
-  reference     String                @unique @db.VarChar(50)
-  customerId    Int
-  facilityId    Int
-  facilityName  String                @db.VarChar(150)
-  location      String                @db.VarChar(250)
-  startsAt      DateTime
-  endsAt        DateTime
-  total         Decimal               @db.Decimal(10, 2)
-  status        FacilityBookingStatus @default(PENDING)
-  expiresAt     DateTime
-  billplzBillId String?               @unique
+  id              Int                   @id @default(autoincrement())
+  reference       String                @unique @db.VarChar(50)
+  customerId      Int
+  facilityId      Int
+  facilityName    String                @db.VarChar(150)
+  location        String                @db.VarChar(250)
+  startsAt        DateTime
+  endsAt          DateTime
+  total           Decimal               @db.Decimal(10, 2)
+  status          FacilityBookingStatus @default(PENDING)
+  expiresAt       DateTime
+  billplzBillId   String?               @unique
   // Stripe Checkout Session (cs_…) and how it was paid (card, grabpay, …).
-  stripeSessionId String?             @unique @db.VarChar(255)
-  paymentMethod   String?             @db.VarChar(40)
-  paymentUrl    String?               @db.Text
-  paymentStatus PaymentStatus         @default(UNPAID)
-  notes         String?               @db.VarChar(500)
+  stripeSessionId String?               @unique @db.VarChar(255)
+  paymentMethod   String?               @db.VarChar(40)
+  paymentUrl      String?               @db.Text
+  paymentStatus   PaymentStatus         @default(UNPAID)
+  notes           String?               @db.VarChar(500)
   // Optional match details: the customer's team and the opponent. Paid bookings are
   // listed on the home page ("Upcoming matches"); showOnHome = false means the
   // office took this one off.
-  homeTeam      String?               @db.VarChar(60)
-  awayTeam      String?               @db.VarChar(60)
-  showOnHome    Boolean               @default(true)
-  createdAt     DateTime              @default(now())
-  updatedAt     DateTime              @updatedAt
-  customer      Customer              @relation(fields: [customerId], references: [id])
-  facility      Facility              @relation(fields: [facilityId], references: [id])
-  slots         FacilityBookingSlot[]
+  homeTeam        String?               @db.VarChar(60)
+  awayTeam        String?               @db.VarChar(60)
+  showOnHome      Boolean               @default(true)
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  customer        Customer              @relation(fields: [customerId], references: [id])
+  facility        Facility              @relation(fields: [facilityId], references: [id])
+  slots           FacilityBookingSlot[]
 
   @@index([customerId, createdAt])
   @@index([facilityId, startsAt])
@@ -649,6 +657,41 @@ model ProductReview {
   @@index([productId, hidden, createdAt])
   @@index([customerId])
   @@map("product_reviews")
+}
+
+// Wishlist: products a customer keeps to buy later (Profile › Wishlist, heart on products).
+model WishlistItem {
+  id         Int      @id @default(autoincrement())
+  customerId Int
+  productId  Int
+  createdAt  DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, productId])
+  @@index([productId])
+  @@map("wishlist_items")
+}
+
+// "Notify me when it's back": a customer waiting for a sold-out colour + size.
+// The scheduler tells them (bell, phone, email) once it is back in stock, then sets notifiedAt.
+model StockAlert {
+  id         Int       @id @default(autoincrement())
+  customerId Int
+  productId  Int
+  // Colour name ("" = the product has no colours) and size, as in ProductVariant.
+  color      String    @default("") @db.VarChar(40)
+  size       String    @db.VarChar(191)
+  notifiedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, productId, color, size])
+  @@index([notifiedAt, productId])
+  @@map("stock_alerts")
 }
 
 model Review {
@@ -760,20 +803,20 @@ model ChatThread {
 }
 
 model ChatMessage {
-  id        Int        @id @default(autoincrement())
-  threadId  Int
-  sender    ChatSender
+  id             Int        @id @default(autoincrement())
+  threadId       Int
+  sender         ChatSender
   // Office user who replied (null for customer messages, or if the user was removed).
-  adminId   Int?
-  body      String     @default("") @db.VarChar(1000)
+  adminId        Int?
+  body           String     @default("") @db.VarChar(1000)
   // Optional image or file (stored under uploads/chat with a random name).
-  attachmentUrl  String? @db.VarChar(255)
-  attachmentName String? @db.VarChar(191)
-  attachmentType String? @db.VarChar(100)
+  attachmentUrl  String?    @db.VarChar(255)
+  attachmentName String?    @db.VarChar(191)
+  attachmentType String?    @db.VarChar(100)
   attachmentSize Int?
   // When the other side saw it.
-  readAt    DateTime?
-  createdAt DateTime   @default(now())
+  readAt         DateTime?
+  createdAt      DateTime   @default(now())
 
   thread ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
   admin  Admin?     @relation(fields: [adminId], references: [id], onDelete: SetNull)

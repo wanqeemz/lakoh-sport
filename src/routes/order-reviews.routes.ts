@@ -7,9 +7,10 @@ import { authenticate, type AuthRequest } from "../middleware/auth";
 import { authenticateAdmin } from "../middleware/admin-auth";
 import { authorizeAdmin } from "../middleware/authorizeAdmin";
 import { rateLimit } from "../middleware/rate-limit";
-import { notifyAdmins, notifyCustomer } from "../services/notifications";
+import { notifyAdmins } from "../services/notifications";
 import { deleteMediaFile, isVideoUrl, mediaFileExists } from "../utils/media-files";
 import { orderStep } from "../utils/order-progress";
+import { markOrderReceived } from "../services/order-received";
 import { REVIEW_MEDIA_MAX, REVIEW_VIDEO_MAX, reviewMedia } from "./reviews.routes";
 
 /**
@@ -22,7 +23,8 @@ import { REVIEW_MEDIA_MAX, REVIEW_VIDEO_MAX, reviewMedia } from "./reviews.route
  *   GET    /api/admin/product-reviews             office: list (?filter=hidden, ?page)
  *   PATCH  /api/admin/product-reviews/:id         office: { hidden }
  *   DELETE /api/admin/product-reviews/:id         office
- * Only the customer marks an order delivered (the office can't).
+ * Only the customer marks an order delivered (the office can't); the scheduler does it
+ * AUTO_RECEIVE_DAYS after shipping if the customer never confirms.
  */
 export const orderReviewsRouter = Router();
 export const adminProductReviewsRouter = Router();
@@ -41,41 +43,9 @@ function idOf(value: unknown) {
 orderReviewsRouter.post("/orders/:id/received", authenticate, async (req: AuthRequest, res) => {
   const orderId = idOf(req.params.id);
   if (!orderId) return res.status(400).json({ success: false, message: "Invalid order" });
-  const customerId = req.customerId!;
   try {
-    const outcome = await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`;
-      const order = await tx.order.findFirst({ where: { id: orderId, customerId } });
-      if (!order) return { error: [404, "Order not found"] as const };
-      const step = orderStep(order);
-      if (step === "DELIVERED") return { error: [409, "This order is already marked as received."] as const };
-      if (step !== "SHIPPED") return { error: [400, "You can confirm this once the order has been shipped."] as const };
-      const now = new Date();
-      await tx.orderStatusHistory.create({ data: { orderId, status: "COMPLETED" } });
-      await tx.order.update({
-        where: { id: orderId },
-        data: { status: "COMPLETED", shippingStatus: "DELIVERED", deliveredAt: order.deliveredAt ?? now, shippedAt: order.shippedAt ?? now },
-      });
-      return { orderNumber: order.orderNumber };
-    });
-    if ("error" in outcome) {
-      const [code, message] = outcome.error;
-      return res.status(code).json({ success: false, message });
-    }
-    void notifyAdmins({
-      type: "ORDER_RECEIVED",
-      title: `Order ${outcome.orderNumber} received`,
-      body: "The customer confirmed the order arrived. It's now completed.",
-      link: `/office/orders/${orderId}`,
-      dedupeKey: `order-received-${orderId}`,
-    });
-    void notifyCustomer(customerId, {
-      type: "ORDER_REVIEW_INVITE",
-      title: "How were your items?",
-      body: `Thanks for confirming order ${outcome.orderNumber}. Rate what you bought to help other players choose.`,
-      link: `/orders/${orderId}#reviews`,
-      dedupeKey: `order-review-invite-${orderId}`,
-    });
+    const outcome = await markOrderReceived(orderId, { customerId: req.customerId! });
+    if (!outcome.ok) return res.status(outcome.status).json({ success: false, message: outcome.message });
     return res.json({ success: true, message: "Thanks! Your order is marked as received." });
   } catch (error) {
     console.error("Order received failed:", error);

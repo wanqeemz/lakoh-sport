@@ -33,6 +33,10 @@ import { adminProductReviewsRouter, orderReviewsRouter } from "./routes/order-re
 import { adminChatRouter, chatRouter } from "./routes/chat.routes";
 import { adminSizeChartsRouter, sizeChartsRouter } from "./routes/size-charts.routes";
 import { adminSizesRouter, sizesRouter } from "./routes/sizes.routes";
+import { startScheduler } from "./services/scheduler";
+import { goLiveCheck } from "./utils/go-live-check";
+import { stockAlertsRouter, wishlistRouter } from "./routes/wishlist.routes";
+import { adminReportsRouter } from "./routes/admin-reports.routes";
 
 const app = express();
 
@@ -90,6 +94,9 @@ app.use("/api/admin/sizes", adminSizesRouter);
 app.use("/api/sizes", sizesRouter);
 app.use("/api/shipping", shippingRouter);
 app.use("/api/admin/dashboard", adminDashboardRouter);
+app.use("/api/admin/reports", adminReportsRouter);
+app.use("/api/wishlist", wishlistRouter);
+app.use("/api/stock-alerts", stockAlertsRouter);
 app.use("/api/admin/jersey-designs", adminJerseyDesignsRouter);
 app.use("/api/admin/product-reviews", adminProductReviewsRouter);
 app.use(/^\/api\/admin(?=\/(?:facilities|facility-bookings)(?:\/|$))/, adminFacilitiesRouter);
@@ -106,6 +113,7 @@ const PORT = 5000;
 
 app.listen(PORT, () => {
   console.log(`Lakoh Sport API running on port ${PORT}`);
+  goLiveCheck();
 });
 
 // Release expired pitch holds (and their payment links) every minute.
@@ -113,3 +121,6 @@ const sweepBookings = () =>
   expireUnpaidBookings().catch((error) => console.error("Expiring pitch holds failed:", error instanceof Error ? error.message : error));
 void sweepBookings();
 setInterval(sweepBookings, 60_000).unref();
+
+// Match reminders, automatic "order received", low-stock and back-in-stock alerts (every 5 minutes).
+startScheduler();

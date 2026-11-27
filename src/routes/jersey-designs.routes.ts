@@ -1,3 +1,4 @@
+import { randomBytes } from "crypto";
 import { Router, type Response } from "express";
 import { z } from "zod";
 import prisma from "../config/prisma";
@@ -24,6 +25,9 @@ import {
  *   PUT    /api/jersey-designs/:id    overwrite a design
  *   PATCH  /api/jersey-designs/:id    rename
  *   DELETE /api/jersey-designs/:id
+ *   POST   /api/jersey-designs/:id/share-link   make a link teammates can open (view only)
+ *   DELETE /api/jersey-designs/:id/share-link   stop the link working
+ *   GET    /api/jersey-designs/shared/:token    public: the shared design (no player names)
  */
 const router = Router();
 
@@ -72,6 +76,7 @@ function summary(design: {
   design: unknown;
   players: unknown;
   galleryStatus: DesignGalleryStatus;
+  shareToken?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }) {
@@ -85,6 +90,7 @@ function summary(design: {
     printNames: body.printNames !== false,
     playerCount: Array.isArray(design.players) ? design.players.length : 0,
     galleryStatus: design.galleryStatus,
+    shareToken: design.shareToken ?? null,
     createdAt: design.createdAt,
     updatedAt: design.updatedAt,
   };
@@ -122,6 +128,44 @@ router.get("/gallery", async (_req, res) => {
     });
   } catch (error) {
     return failed(res, error, "Failed to fetch the design gallery");
+  }
+});
+
+// A design shared by link (view only). Public, so it comes before /:id. Player names stay private.
+router.get("/shared/:token", async (req, res) => {
+  const token = String(req.params.token ?? "");
+  if (!/^[A-Za-z0-9_-]{16,32}$/.test(token)) return res.status(404).json({ success: false, message: "This link doesn't work any more" });
+  try {
+    const design = await prisma.jerseyDesign.findUnique({
+      where: { shareToken: token },
+      select: { name: true, previewImageUrl: true, design: true, players: true, updatedAt: true, customer: { select: { name: true } } },
+    });
+    if (!design) return res.status(404).json({ success: false, message: "This link doesn't work any more" });
+    const body = (design.design ?? {}) as { style?: unknown; fabric?: unknown; printNames?: unknown; baseColor?: unknown; notes?: unknown };
+    const players = Array.isArray(design.players) ? (design.players as { size?: unknown }[]) : [];
+    const fabricCode = typeof body.fabric === "string" ? body.fabric : null;
+    const fabric = fabricCode ? await prisma.jerseyFabric.findUnique({ where: { code: fabricCode }, select: { name: true } }) : null;
+    const sizes: Record<string, number> = {};
+    for (const player of players) {
+      const size = typeof player.size === "string" ? player.size : "";
+      if (size) sizes[size] = (sizes[size] ?? 0) + 1;
+    }
+    return res.json({
+      success: true,
+      data: {
+        name: design.name,
+        previewImageUrl: design.previewImageUrl,
+        style: body.style ?? null,
+        fabric: fabric?.name ?? fabricCode,
+        printNames: body.printNames !== false,
+        playerCount: players.length,
+        sizes,
+        designer: firstName(design.customer.name),
+        updatedAt: design.updatedAt,
+      },
+    });
+  } catch (error) {
+    return failed(res, error, "Failed to fetch the shared design");
   }
 });
 
@@ -274,6 +318,38 @@ router.patch("/:id/share", authenticate, validate(shareSchema), async (req: Auth
     });
   } catch (error) {
     return failed(res, error, "Failed to update sharing");
+  }
+});
+
+router.post("/:id/share-link", authenticate, async (req: AuthRequest, res) => {
+  const customerId = customerOf(req, res);
+  const id = idOf(req, res);
+  if (customerId === null || id === null) return;
+
+  try {
+    const current = await prisma.jerseyDesign.findFirst({ where: { id, customerId }, select: { shareToken: true } });
+    if (!current) return res.status(404).json({ success: false, message: "Design not found" });
+    const design = current.shareToken
+      ? await prisma.jerseyDesign.findUniqueOrThrow({ where: { id } })
+      : await prisma.jerseyDesign.update({ where: { id }, data: { shareToken: randomBytes(12).toString("base64url") } });
+    return res.json({ success: true, message: "Share link ready", data: summary(design) });
+  } catch (error) {
+    return failed(res, error, "Failed to make the share link");
+  }
+});
+
+router.delete("/:id/share-link", authenticate, async (req: AuthRequest, res) => {
+  const customerId = customerOf(req, res);
+  const id = idOf(req, res);
+  if (customerId === null || id === null) return;
+
+  try {
+    const result = await prisma.jerseyDesign.updateMany({ where: { id, customerId }, data: { shareToken: null } });
+    if (result.count === 0) return res.status(404).json({ success: false, message: "Design not found" });
+    const design = await prisma.jerseyDesign.findUniqueOrThrow({ where: { id } });
+    return res.json({ success: true, message: "The share link no longer works", data: summary(design) });
+  } catch (error) {
+    return failed(res, error, "Failed to turn the share link off");
   }
 });
 
