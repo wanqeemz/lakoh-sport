@@ -7,6 +7,8 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { THEME_SCRIPT } from "@/lib/theme";
 import { INSTALL_SCRIPT, SW_REGISTER_SCRIPT } from "@/lib/pwa";
 import { PwaProvider } from "@/components/pwa/pwa-client";
+import { SmoothScroll } from "@/components/motion/smooth-scroll";
+import { SITE_URL } from "@/lib/site";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
 
@@ -23,12 +25,21 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  // Share previews and canonical links use the live address (NEXT_PUBLIC_SITE_URL).
+  metadataBase: new URL(SITE_URL),
   title: "Lakoh Sport",
   description: "Shop jerseys, design your own team kit in 3D, and book a football pitch with Lakoh Sport.",
   applicationName: "Lakoh Sport",
   // Installed on iPhone/iPad (Share › Add to Home Screen): opens full screen with this name.
   appleWebApp: { capable: true, title: "Lakoh Sport", statusBarStyle: "black-translucent" },
   formatDetection: { telephone: false },
+  openGraph: {
+    type: "website",
+    siteName: "Lakoh Sport",
+    title: "Lakoh Sport",
+    description: "Shop jerseys, design your own team kit in 3D, and book a football pitch with Lakoh Sport.",
+    images: ["/icons/icon-512.png"],
+  },
 };
 
 // Browser bar and installed app colour (brand navy, as in the app icon).
@@ -48,7 +59,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-full flex flex-col">
         <ThemeProvider>
-          {children}
+          {/* Smooth scrolling and entrance animations on every page (store, sign-in, office). */}
+          <SmoothScroll>{children}</SmoothScroll>
           <Toaster />
           <PwaProvider />
         </ThemeProvider>

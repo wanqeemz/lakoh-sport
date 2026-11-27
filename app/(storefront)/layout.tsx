@@ -4,7 +4,6 @@ import { Suspense } from "react";
 import { ClosureBanner } from "@/components/layout/closure-banner";
 import { ChatWidget } from "@/components/chat/chat-widget";
 import { LoginPrompt } from "@/components/auth/login-prompt";
-import { SmoothScroll } from "@/components/motion/smooth-scroll";
 
 export default function StorefrontLayout({
   children,
@@ -12,7 +11,7 @@ export default function StorefrontLayout({
   children: React.ReactNode;
 }) {
   return (
-    <SmoothScroll>
+    <>
       <ClosureBanner />
       <StorefrontHeader />
       <div className="flex flex-1 flex-col">{children}</div>
@@ -21,6 +20,6 @@ export default function StorefrontLayout({
         <ChatWidget />
       </Suspense>
       <LoginPrompt />
-    </SmoothScroll>
+    </>
   );
 }

@@ -16,6 +16,7 @@ import { hasSizeChart } from "@/lib/api/size-charts";
 import { SizeChartButton } from "@/components/shop/size-chart-dialog";
 import type { ProductColor, ProductSizeChart } from "@/lib/types/product";
 import { cn } from "@/lib/utils";
+import { BackInStock } from "@/components/products/back-in-stock";
 
 type ProductVariant = {
   id: number;
@@ -144,6 +145,9 @@ export function ProductPurchase({ productId, name, image, price, variants, categ
           ))}
         {!selected && !soldOut && <p className="mt-2 text-xs text-muted-foreground">Choose a size to see what&apos;s in stock.</p>}
       </div>
+
+      {/* Sold-out sizes of this colour: "tell me when it's back" */}
+      <BackInStock productId={productId} soldOut={sorted.filter((variant) => variant.stock <= 0).map((variant) => ({ color: variant.color ?? "", size: variant.size }))} />
 
       {/* Quantity + stock */}
       {selected && (

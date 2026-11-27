@@ -11,6 +11,7 @@ import { FolderOpen,
   ArrowRight,
   ArrowUp,
   Bookmark,
+  BookmarkCheck,
   CheckCircle2,
   ClipboardList,
   X,
@@ -377,6 +378,8 @@ function DesignerWorkspace({
   // "My saved designs" panel, and the work as it was last opened or saved (to warn before leaving it).
   const [savedListOpen, setSavedListOpen] = useState(false);
   const [savedPoint, setSavedPoint] = useState(() => ({ design, players }));
+  // Changes since the design was opened or last saved to My Designs (drives the save buttons' reminder dot).
+  const hasUnsaved = design !== savedPoint.design || players !== savedPoint.players;
   const [savingDesign, setSavingDesign] = useState(false);
   const [showDraftNotice, setShowDraftNotice] = useState(restoredDraft);
   const [importOpen, setImportOpen] = useState(false);
@@ -1041,15 +1044,26 @@ function DesignerWorkspace({
             Pick a style, add your artwork and sponsors, set the colours and the names.
             <span className="sm:block"> The live 3D view shows every change.</span>
           </p>
-          {token && (
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setSavedListOpen(true)}
-              className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-ink/60 px-3.5 py-1.5 text-sm font-medium text-ink-foreground backdrop-blur-sm transition-colors hover:border-brand hover:bg-ink/80"
+              onClick={openSaveDesign}
+              disabled={adding || uploading || savingDesign}
+              className="relative inline-flex items-center gap-2 rounded-full bg-brand px-4 py-1.5 text-sm font-semibold text-brand-foreground shadow-sm transition-colors hover:bg-brand/85 disabled:opacity-60"
             >
-              <FolderOpen className="size-4 text-brand" /> My saved designs
+              <Bookmark className="size-4" /> {savedAs ? "Save design" : "Save my design"}
+              {hasUnsaved && <UnsavedDot />}
             </button>
-          )}
+            {token && (
+              <button
+                type="button"
+                onClick={() => setSavedListOpen(true)}
+                className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-ink/60 px-3.5 py-1.5 text-sm font-medium text-ink-foreground backdrop-blur-sm transition-colors hover:border-brand hover:bg-ink/80"
+              >
+                <FolderOpen className="size-4 text-brand" /> My saved designs
+              </button>
+            )}
+          </div>
         </div>
         {/* Phones: one swipeable row. Wider screens: the steps wrap so all of them stay visible. */}
         <nav
@@ -1924,6 +1938,16 @@ function DesignerWorkspace({
                   </button>
                 ))}
               </div>
+              <button
+                type="button"
+                onClick={openSaveDesign}
+                disabled={adding || uploading || savingDesign}
+                aria-label={savedAs ? "Save design" : "Save my design"}
+                className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-brand px-3.5 py-2 text-xs font-bold uppercase tracking-wide text-brand-foreground shadow-md transition-transform hover:scale-[1.03] hover:bg-brand/90 disabled:opacity-60"
+              >
+                <Bookmark className="size-4" /> Save<span className="hidden sm:inline"> design</span>
+                {hasUnsaved && <UnsavedDot />}
+              </button>
               <div className="absolute left-3 top-3 flex gap-2">
                 {(["front", "back"] as const).map((side) => (
                   <button
@@ -1977,7 +2001,7 @@ function DesignerWorkspace({
                 })}
               </div>
               <p
-                className={`absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-3 py-1 text-xs backdrop-blur ${
+                className={`pointer-events-none absolute left-1/2 top-12 -translate-x-1/2 whitespace-nowrap rounded-full px-3 py-1 text-[11px] backdrop-blur ${
                   studio === "dark" ? "bg-white/10 text-white/70" : "bg-background/80 text-muted-foreground"
                 }`}
               >
@@ -2047,9 +2071,17 @@ function DesignerWorkspace({
                 saveLabel
               )}
             </Button>
-            <Button type="button" variant="outline" className="w-full" onClick={openSaveDesign} disabled={adding || uploading || savingDesign}>
-              <Bookmark className="size-4" /> {savedAs ? "Save design" : "Save to My Designs"}
+            <Button
+              type="button"
+              className="relative h-11 w-full bg-ink text-base text-ink-foreground hover:bg-ink/85"
+              onClick={openSaveDesign}
+              disabled={adding || uploading || savingDesign}
+            >
+              {savingDesign ? <Loader2 className="size-4 animate-spin" /> : <Bookmark className="size-4 text-brand" />}
+              {savedAs ? "Save design" : "Save to My Designs"}
+              {hasUnsaved && <UnsavedDot />}
             </Button>
+            <SaveStatus savedAs={savedAs} hasUnsaved={hasUnsaved} />
             {token && (
               <button
                 type="button"
@@ -2078,14 +2110,14 @@ function DesignerWorkspace({
           <Button
             type="button"
             variant="outline"
-            size="icon"
-            className="size-11"
-            aria-label="Save design"
-            title="Save design"
+            className="relative h-11 flex-col gap-0 border-ink px-3 text-[11px] font-semibold leading-tight"
+            aria-label={savedAs ? "Save design" : "Save my design"}
             onClick={openSaveDesign}
             disabled={adding || uploading || savingDesign}
           >
-            <Bookmark className="size-5" />
+            {savedAs && !hasUnsaved ? <BookmarkCheck className="size-5 text-emerald-600" /> : <Bookmark className="size-5" />}
+            Save
+            {hasUnsaved && <UnsavedDot />}
           </Button>
           <Button type="button" variant="brand" size="lg" className="h-11 px-5" onClick={handleSave} disabled={adding || uploading}>
             {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
@@ -2607,4 +2639,32 @@ function FabricSwatch({ code }: { code: string }) {
       style={{ background: `${FABRIC_TEXTURES[code] ?? "repeating-linear-gradient(90deg, rgba(255,255,255,.15) 0 1px, transparent 1px 3px)"}, #2457C5` }}
     />
   );
+}
+
+/** Small pulsing dot on a save button: there are changes that aren't in My Designs yet. */
+function UnsavedDot() {
+  return (
+    <span aria-hidden className="absolute -right-1 -top-1 flex size-3">
+      <span className="absolute inline-flex size-full animate-ping rounded-full bg-amber-400 opacity-75 motion-reduce:hidden" />
+      <span className="relative inline-flex size-3 rounded-full border-2 border-background bg-amber-500" />
+    </span>
+  );
+}
+
+/** One line under the save button: saved, or changes waiting. */
+function SaveStatus({ savedAs, hasUnsaved }: { savedAs: SavedDesignRef | null; hasUnsaved: boolean }) {
+  if (savedAs && !hasUnsaved)
+    return (
+      <p className="flex items-center justify-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400">
+        <BookmarkCheck className="size-3.5" /> Saved as “{savedAs.name}”
+      </p>
+    );
+  if (hasUnsaved)
+    return (
+      <p className="flex items-center justify-center gap-1.5 text-xs text-amber-600 dark:text-amber-400">
+        <span aria-hidden className="size-2 rounded-full bg-amber-500" />
+        {savedAs ? "Changes not saved yet" : "Not saved yet: save it to come back later"}
+      </p>
+    );
+  return <p className="text-center text-xs text-muted-foreground">Keep it in Profile › My Designs to finish later.</p>;
 }

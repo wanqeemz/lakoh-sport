@@ -1,9 +1,11 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowUpRight, ChevronRight, ImageOff, MessageCircle, PackageX, ShieldCheck, Sparkles, Truck } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { ProductPurchase } from "@/components/products/product-purchase";
+import { WishlistButton } from "@/components/products/wishlist-button";
 import { TeamOrderBuilder } from "@/components/products/team-order-builder";
 import { ProductColorGallery } from "@/components/products/product-gallery";
 import { ProductDetails } from "@/components/products/product-details";
@@ -61,6 +63,30 @@ function NotFound({ hidden = false }: { hidden?: boolean }) {
   );
 }
 
+/** Title, description and share preview (WhatsApp, Facebook, Google) for each product. */
+export async function generateMetadata({ params }: ProductPageProps): Promise<Metadata> {
+  const productId = Number((await params).id);
+  if (!Number.isSafeInteger(productId) || productId <= 0) return { title: "Product not found | Lakoh Sport" };
+  let product: Product;
+  try {
+    product = (await getProduct(productId)).data;
+  } catch {
+    return { title: "Product not found | Lakoh Sport", robots: { index: false } };
+  }
+  if (!product || product.isActive === false) return { title: "Not available | Lakoh Sport", robots: { index: false } };
+  const text = (product.description?.trim() || DEFAULT_DESCRIPTION[product.category]).replace(/\s+/g, " ");
+  const description = `${money(product.price)} · ${text.length > 150 ? `${text.slice(0, 147)}…` : text}`;
+  const images = productImages(product).filter((url) => !/\.(mp4|webm|mov)$/i.test(url)).slice(0, 1).map(imageUrl);
+  const title = `${product.name} | Lakoh Sport`;
+  return {
+    title,
+    description,
+    alternates: { canonical: `/products/${product.id}` },
+    openGraph: { type: "website", siteName: "Lakoh Sport", title, description, url: `/products/${product.id}`, images },
+    twitter: { card: images.length ? "summary_large_image" : "summary", title, description, images },
+  };
+}
+
 export default async function ProductPage({ params }: ProductPageProps) {
   const { id } = await params;
   const productId = Number(id);
@@ -116,7 +142,10 @@ export default async function ProductPage({ params }: ProductPageProps) {
           {/* Name, price, buy (right column; on phones right after the photos) */}
           <div className="flex flex-col lg:col-start-2 lg:row-span-2 lg:row-start-1">
             <p className="text-xs font-semibold uppercase tracking-[.2em] text-brand-strong">Lakoh Sport · {CATEGORY_LABEL_ONE[product.category]}</p>
-            <h1 className="text-display mt-3 text-5xl font-extrabold sm:text-6xl">{product.name}</h1>
+            <div className="mt-3 flex items-start justify-between gap-4">
+              <h1 className="text-display text-5xl font-extrabold sm:text-6xl">{product.name}</h1>
+              <WishlistButton productId={product.id} productName={product.name} size="lg" className="mt-1 shrink-0" />
+            </div>
 
             <div className="mt-5 flex flex-wrap items-end gap-3">
               <p className="font-heading text-4xl font-extrabold leading-none">{money(product.price)}</p>

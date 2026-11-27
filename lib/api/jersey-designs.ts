@@ -19,6 +19,8 @@ export type SavedDesignSummary = {
   playerCount: number;
   /** Home page gallery: PRIVATE until shared, PENDING until Lakoh Sport approves it. */
   galleryStatus: DesignGalleryStatus;
+  /** Share link token (view-only page for teammates); null = no link. */
+  shareToken: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -97,6 +99,45 @@ export async function deleteDesign(token: string, id: number): Promise<void> {
 export async function shareDesign(token: string, id: number, share: boolean): Promise<SavedDesignSummary> {
   const result = await read<{ data: SavedDesignSummary }>(
     await fetch(`${API_URL}/api/jersey-designs/${id}/share`, { method: "PATCH", headers: headers(token), body: JSON.stringify({ share }) })
+  );
+  return result.data;
+}
+
+// --- Share link (teammates view the design before ordering) -----------------------
+
+/** The page teammates open: /designs/shared/<token>. */
+export const shareLinkUrl = (shareToken: string) => `${window.location.origin}/designs/shared/${shareToken}`;
+
+export async function createShareLink(token: string, id: number): Promise<SavedDesignSummary> {
+  const result = await read<{ data: SavedDesignSummary }>(
+    await fetch(`${API_URL}/api/jersey-designs/${id}/share-link`, { method: "POST", headers: headers(token) })
+  );
+  return result.data;
+}
+
+export async function removeShareLink(token: string, id: number): Promise<SavedDesignSummary> {
+  const result = await read<{ data: SavedDesignSummary }>(
+    await fetch(`${API_URL}/api/jersey-designs/${id}/share-link`, { method: "DELETE", headers: headers(token) })
+  );
+  return result.data;
+}
+
+/** What a shared link shows (no player names). */
+export type SharedDesign = {
+  name: string;
+  previewImageUrl: string;
+  style: JerseyStyle | null;
+  fabric: string | null;
+  printNames: boolean;
+  playerCount: number;
+  sizes: Record<string, number>;
+  designer: string;
+  updatedAt: string;
+};
+
+export async function getSharedDesign(shareToken: string, signal?: AbortSignal): Promise<SharedDesign> {
+  const result = await read<{ data: SharedDesign }>(
+    await fetch(`${API_URL}/api/jersey-designs/shared/${encodeURIComponent(shareToken)}`, { cache: "no-store", signal })
   );
   return result.data;
 }

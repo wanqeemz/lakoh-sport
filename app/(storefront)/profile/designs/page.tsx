@@ -3,10 +3,11 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Clock, EyeOff, Globe, Loader2, Pencil, Plus, Shirt, Trash2, Users } from "lucide-react";
+import { Clock, EyeOff, Globe, Link2, Loader2, Pencil, Plus, Shirt, Trash2, Users } from "lucide-react";
 
 import { AccountPanel, Feedback } from "@/components/account/account-shell";
 import { DesignNameDialog } from "@/components/jersey/design-name-dialog";
+import { ShareLinkDialog } from "@/components/jersey/share-link-dialog";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import {
@@ -41,6 +42,7 @@ export default function MyDesignsPage() {
   const [error, setError] = useState("");
   const [renaming, setRenaming] = useState<SavedDesignSummary | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [sharing, setSharing] = useState<SavedDesignSummary | null>(null);
 
   function handleError(err: unknown, fallback: string) {
     if (err instanceof SavedDesignError && err.status === 401) {
@@ -166,11 +168,22 @@ export default function MyDesignsPage() {
                 onRename={() => setRenaming(design)}
                 onDelete={() => remove(design)}
                 onShare={(next) => share(design, next)}
+                onShareLink={() => setSharing(design)}
               />
             ))}
           </ul>
         </>
       )}
+
+      <ShareLinkDialog
+        design={sharing}
+        token={sharing ? readToken() : null}
+        onOpenChange={(open) => !open && setSharing(null)}
+        onChange={(updated) => {
+          setDesigns((list) => list?.map((item) => (item.id === updated.id ? updated : item)) ?? null);
+          setSharing((current) => (current && current.id === updated.id ? updated : current));
+        }}
+      />
 
       <DesignNameDialog
         open={renaming !== null}
@@ -191,12 +204,14 @@ function DesignCard({
   onRename,
   onDelete,
   onShare,
+  onShareLink,
 }: {
   design: SavedDesignSummary;
   busy: boolean;
   onRename: () => void;
   onDelete: () => void;
   onShare: (share: boolean) => void;
+  onShareLink: () => void;
 }) {
   const href = `/jersey-designer?design=${design.id}`;
   const preview = assetUrl(design.previewImageUrl);
@@ -236,6 +251,17 @@ function DesignCard({
         <div className="mt-auto flex items-center gap-2">
           <Button variant="brand" size="sm" className="flex-1" nativeButton={false} render={<Link href={href} />}>
             Open in designer
+          </Button>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            aria-label={`Share link for ${design.name}`}
+            title={design.shareToken ? "Shared by link" : "Share with your team"}
+            className={design.shareToken ? "border-brand-strong text-brand-strong" : undefined}
+            disabled={busy}
+            onClick={onShareLink}
+          >
+            <Link2 className="size-4" />
           </Button>
           <Button variant="outline" size="icon-sm" aria-label={`Rename ${design.name}`} title="Rename" disabled={busy} onClick={onRename}>
             <Pencil className="size-4" />

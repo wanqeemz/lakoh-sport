@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { WishlistButton } from "@/components/products/wishlist-button";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowUpRight, ImageOff, Loader2, PackageSearch, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
 
@@ -491,6 +492,7 @@ function ProductCard({ product }: { product: Product }) {
         ) : stock <= LOW_STOCK ? (
           <span className="pointer-events-none absolute right-2.5 top-2.5 rounded-full bg-amber-400 px-2.5 py-0.5 text-[11px] font-semibold uppercase text-ink">Only {stock} left</span>
         ) : null}
+        <WishlistButton productId={product.id} productName={product.name} className="absolute bottom-2.5 left-2.5" />
         <span aria-hidden className="pointer-events-none absolute bottom-2.5 right-2.5 flex size-9 items-center justify-center rounded-full bg-ink text-ink-foreground transition-colors group-hover:bg-brand group-hover:text-brand-foreground">
           <ArrowUpRight className="size-4" />
         </span>

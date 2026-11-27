@@ -72,3 +72,25 @@ Status: **Done** · **In progress** · **To do** · **Needs setup** (code done, 
 | 27 | Logos centred left–right, height up to the customer | Done | Dragging near a part's centre line snaps onto it (guide line; hold Alt to place freely); "Centre left–right" keeps the height. |
 | 28 | GSAP, Motion and Lenis | Done | `components/motion/`: Lenis smooth scroll on store pages (not the office; native in the 3D view, nested scroll areas and modal dialogs; off for "reduce motion"), synced with GSAP ScrollTrigger; `Reveal` fades Home/product sections in on scroll; Motion for the hero lines and the countdown digits. |
 | 29 | 3D view: reset icon instead of a full-screen-looking one | Done | "Reset view (whole jersey)" with a ↺ icon. |
+
+## Tenth request (27 Nov 2026)
+
+| # | Feature | Status | Notes |
+|---|---------|--------|-------|
+| 30 | GSAP, Motion and Lenis on every page | Done | `SmoothScroll` moved to the root layout: store, sign-in pages and the office (not `/print`). `components/motion/auto-reveal.ts`: cards (`[data-slot=card]`, `.bg-card.border`, `[data-reveal]`) and card-less sections fade up when they scroll into view, and fade in on screen after a page change or when lists load; the first paint is left alone. Opt out with `data-reveal-skip`; `<Reveal>` parts are left to themselves. Dialogs, menus and select lists hold the page still. Off for "reduce motion". |
+| 31 | "Save my design" easier to notice in the 3D designer | Done | Save button in the designer header and on the 3D view, a stronger button in the order card with a status line ("Not saved yet" / "Saved as …"), a labelled Save button in the phone bar, and an amber pulsing dot on them while there are unsaved changes. |
+
+## Eleventh request (27 Nov 2026): "buat semuanya" + dashboard reports
+
+| # | Feature | Status | Notes |
+|---|---------|--------|-------|
+| 32 | Hydration warning | Done | auto-reveal waited for nothing: it marked server HTML before React hydrated it (e.g. profile). Now it keeps its own list (no DOM attribute) and only touches elements React has taken over. |
+| 33 | Scheduler | Done | Backend `src/services/scheduler.ts`, every 5 minutes: match reminders (~1 h before a paid booking; bell, phone, email), auto "order received" 7 days after shipping (`src/services/order-received.ts`, shared with the customer's button), low-stock alerts to the office (once per drop, `product_variants.lowStockNotifiedAt`), back-in-stock alerts. |
+| 34 | Go-live preparation | Done (keys are the owner's to add) | `docs/go-live.md` checklist; the API prints the settings still on test/placeholder values at start-up (`src/utils/go-live-check.ts`, names only); frontend `.env.example` with `NEXT_PUBLIC_SITE_URL`. |
+| 35 | SEO | Done | Product pages: title, description, canonical, Open Graph / Twitter image; `metadataBase` from `NEXT_PUBLIC_SITE_URL`; `app/sitemap.ts` (main pages + products, hourly) and `app/robots.ts` (private pages kept out). |
+| 36 | Wishlist | Done | `wishlist_items`; `/api/wishlist`; heart on product page and shop cards (one shared list, `components/products/wishlist-button.tsx`); Profile › Wishlist. |
+| 37 | Notify me when back in stock | Done | `stock_alerts`; `/api/stock-alerts`; "Sold out in your size?" chips under the size picker; sent once by the scheduler. |
+| 38 | Low-stock alert for the office | Done | Bell + phone notification (Admin and Sales admin) when a size drops to 5 or fewer; dashboard "Inventory watch" (#inventory). |
+| 39 | Sales reports on the dashboard | Done | Monthly / Yearly switch with month and year pickers; total, shop, bookings, new customers with change vs the previous period; stacked bars by day / month (tooltip, table view); best sellers; payment methods. `GET /api/admin/reports` (admins only). |
+| 40 | PDF report | Done | "Download PDF": `GET /api/admin/reports/pdf` (pdfkit): company header, 8 headline figures with change, sales chart, best sellers, payment methods, orders by status, notes. |
+| 41 | Share a design with the team | Done | `jersey_designs.shareToken`; Profile › My Designs › link button: copy / WhatsApp / turn off; view-only page `/designs/shared/<token>` (no player names; sizes summary; share preview image). |

@@ -61,7 +61,7 @@ export function Reveal({
   // Any tag (div, section, ul…); typed as a div for the ref.
   const Element = Tag as "div";
   return (
-    <Element ref={ref as React.Ref<HTMLDivElement>} className={className} {...rest}>
+    <Element ref={ref as React.Ref<HTMLDivElement>} className={className} data-reveal-managed="" {...rest}>
       {children}
     </Element>
   );

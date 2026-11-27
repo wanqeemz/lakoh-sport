@@ -139,7 +139,7 @@ export default function HomePage() {
   return (
     <main>
       {/* Hero */}
-      <section className="relative isolate overflow-hidden bg-ink text-ink-foreground">
+      <section data-reveal-skip className="relative isolate overflow-hidden bg-ink text-ink-foreground">
         {/* Night stadium photo; the player stays visible on the right. */}
         <Image
           src="/images/hero-stadium.webp"
