@@ -13,6 +13,17 @@ const nextConfig: NextConfig = {
       { source: "/orders_old", destination: "/profile/orders", permanent: false },
     ];
   },
+  // Testing through one tunnel (e.g. on a phone): with API_PROXY_TARGET set
+  // (http://localhost:5000), /api and /uploads are passed to the backend, so the
+  // store and the API share one address. Off when it isn't set.
+  async rewrites() {
+    const target = process.env.API_PROXY_TARGET?.replace(/\/$/, "");
+    if (!target) return [];
+    return [
+      { source: "/api/:path*", destination: `${target}/api/:path*` },
+      { source: "/uploads/:path*", destination: `${target}/uploads/:path*` },
+    ];
+  },
   // PWA: the service worker is never cached, so updates reach phones at once.
   async headers() {
     return [
