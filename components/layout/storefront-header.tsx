@@ -23,6 +23,7 @@ const NAV = [
   { href: "/products", label: "Shop" },
   { href: "/jersey-designer", label: "Customize" },
   { href: "/facilities", label: "Facilities" },
+  { href: "/about", label: "About" },
 ];
 
 export function StorefrontHeader() {

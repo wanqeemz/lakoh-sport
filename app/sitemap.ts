@@ -14,6 +14,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${SITE_URL}/customize-jersey`, changeFrequency: "monthly", priority: 0.8 },
     { url: `${SITE_URL}/jersey-designer`, changeFrequency: "monthly", priority: 0.7 },
     { url: `${SITE_URL}/facilities`, changeFrequency: "weekly", priority: 0.8 },
+    { url: `${SITE_URL}/about`, changeFrequency: "monthly", priority: 0.5 },
     { url: `${SITE_URL}/terms`, changeFrequency: "yearly", priority: 0.2 },
   ];
   const products: Product[] = [];

@@ -20,6 +20,7 @@ import {
   Users,
 } from "lucide-react";
 import { CATEGORY_LABEL_ONE, getProducts, totalStock, type Product } from "@/lib/api/products";
+import { BrandTicker } from "@/components/layout/brand-ticker";
 import { HomeReviews } from "@/components/reviews/home-reviews";
 import { UpcomingMatches } from "@/components/facilities/upcoming-matches";
 import { DesignGallery } from "@/components/jersey/design-gallery";
@@ -220,6 +221,9 @@ export default function HomePage() {
           ))}
         </Reveal>
       </section>
+
+      {/* The four Lakoh places */}
+      <BrandTicker className="mt-12 sm:mt-16" />
 
       {/* Upcoming matches: up top so customers see them (hidden when there are none) */}
       <UpcomingMatches />

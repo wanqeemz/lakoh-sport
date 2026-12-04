@@ -10,6 +10,7 @@ const COLUMNS = [
       { href: "/products", label: "Shop" },
       { href: "/jersey-designer", label: "Customize Your Kit" },
       { href: "/facilities", label: "Football Facilities" },
+      { href: "/about", label: "About Us" },
     ],
   },
   {
