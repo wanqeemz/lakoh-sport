@@ -19,7 +19,9 @@ import { REVIEW_MEDIA_MAX, REVIEW_VIDEO_MAX, reviewMedia } from "./reviews.route
  *   GET    /api/orders/:id/reviews                customer: the order's products and their reviews
  *   PUT    /api/orders/:id/reviews/:productId     customer: write or edit a product review
  *   DELETE /api/orders/:id/reviews/:productId     customer
+ *   GET    /api/product-reviews/me                customer: all their product reviews + items still to review
  *   GET    /api/products/:id/reviews?page=1       public: summary + reviews for the product page
+ *   GET    /api/product-reviews/highlights        public: best reviews + overall rating for the Home page
  *   GET    /api/admin/product-reviews             office: list (?filter=hidden, ?page)
  *   PATCH  /api/admin/product-reviews/:id         office: { hidden }
  *   DELETE /api/admin/product-reviews/:id         office
@@ -200,6 +202,90 @@ orderReviewsRouter.delete("/orders/:id/reviews/:productId", authenticate, async 
   } catch (error) {
     console.error("Delete product review failed:", error);
     return res.status(500).json({ success: false, message: "Unable to remove the review" });
+  }
+});
+
+// --- Customer: all their product reviews (Profile › My Review) ------------------------
+
+orderReviewsRouter.get("/product-reviews/me", authenticate, async (req: AuthRequest, res) => {
+  const customerId = req.customerId!;
+  try {
+    const [reviews, orders] = await Promise.all([
+      prisma.productReview.findMany({
+        where: { customerId },
+        include: { product: { select: { id: true, name: true, image: true } }, order: { select: { id: true, orderNumber: true } } },
+        orderBy: { updatedAt: "desc" },
+      }),
+      // Received orders (newest first) to find products still waiting for a review.
+      prisma.order.findMany({
+        where: { customerId, status: { not: "CANCELLED" }, OR: [{ status: "COMPLETED" }, { shippingStatus: "DELIVERED" }] },
+        select: {
+          id: true,
+          orderNumber: true,
+          updatedAt: true,
+          items: { select: { productId: true, size: true, color: true, product: { select: { id: true, name: true, image: true } } } },
+        },
+        orderBy: { updatedAt: "desc" },
+        take: 50,
+      }),
+    ]);
+    const reviewed = new Set(reviews.map((review) => `${review.orderId}:${review.productId}`));
+    const toReview = orders.flatMap((order) =>
+      orderProducts(order.items)
+        .filter((product) => !reviewed.has(`${order.id}:${product.productId}`))
+        .map((product) => ({ ...product, order: { id: order.id, orderNumber: order.orderNumber } }))
+    );
+    return res.json({
+      success: true,
+      data: {
+        reviews: reviews.map((review) => ({ ...reviewJson(review), variant: review.variant, product: review.product, order: review.order })),
+        toReview,
+      },
+    });
+  } catch (error) {
+    console.error("My product reviews failed:", error);
+    return res.status(500).json({ success: false, message: "Unable to load your product reviews" });
+  }
+});
+
+// --- Home page: the best product reviews ----------------------------------------------
+
+const HIGHLIGHTS = 6;
+
+orderReviewsRouter.get("/product-reviews/highlights", async (_req, res) => {
+  try {
+    const visible = { hidden: false };
+    const [summary, rows] = await Promise.all([
+      prisma.productReview.aggregate({ where: visible, _avg: { rating: true }, _count: { _all: true } }),
+      // Highest rated first, then the newest; only 4★ and 5★ make the Home page.
+      prisma.productReview.findMany({
+        where: { ...visible, rating: { gte: 4 } },
+        include: { customer: { select: { name: true, avatarUrl: true } }, product: { select: { id: true, name: true } } },
+        orderBy: [{ rating: "desc" }, { createdAt: "desc" }],
+        take: HIGHLIGHTS,
+      }),
+    ]);
+    return res.json({
+      success: true,
+      data: {
+        average: summary._avg.rating === null ? null : Math.round(summary._avg.rating * 10) / 10,
+        count: summary._count._all,
+        reviews: rows.map((row) => ({
+          id: row.id,
+          rating: row.rating,
+          comment: row.comment,
+          media: reviewMedia(row.media),
+          variant: row.variant,
+          name: firstName(row.customer.name),
+          avatarUrl: row.customer.avatarUrl,
+          product: row.product,
+          createdAt: row.createdAt,
+        })),
+      },
+    });
+  } catch (error) {
+    console.error("Review highlights failed:", error);
+    return res.status(500).json({ success: false, message: "Unable to load reviews" });
   }
 });
 
