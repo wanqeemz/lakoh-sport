@@ -94,6 +94,33 @@ export async function deleteProductReview(orderId: number, productId: number) {
   return read<{ message: string }>(await fetch(`${API_URL}/api/orders/${orderId}/reviews/${productId}`, { method: "DELETE", headers: headers("customerToken") }));
 }
 
+/** Profile › My Review: the customer's product reviews and received items not yet rated. */
+export type MyProductReviews = {
+  reviews: (NonNullable<OrderReviewItem["review"]> & {
+    variant: string | null;
+    product: { id: number; name: string; image: string | null };
+    order: { id: number; orderNumber: string };
+  })[];
+  toReview: (Omit<OrderReviewItem, "review"> & { order: { id: number; orderNumber: string } })[];
+};
+
+export async function getMyProductReviews(signal?: AbortSignal) {
+  return (await read<{ data: MyProductReviews }>(await fetch(`${API_URL}/api/product-reviews/me`, { headers: headers("customerToken"), cache: "no-store", signal }))).data;
+}
+
+// --- Home page ----------------------------------------------------------------------
+
+export type ReviewHighlights = {
+  average: number | null;
+  count: number;
+  reviews: (ProductReview & { product: { id: number; name: string } })[];
+};
+
+/** The best (4★–5★) product reviews and the overall rating, for "What teams say". */
+export async function getReviewHighlights(signal?: AbortSignal) {
+  return (await read<{ data: ReviewHighlights }>(await fetch(`${API_URL}/api/product-reviews/highlights`, { cache: "no-store", signal }))).data;
+}
+
 // --- Product page -----------------------------------------------------------------
 
 export async function getProductReviews(productId: number, page = 1, signal?: AbortSignal) {
