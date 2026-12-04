@@ -10,6 +10,7 @@ import {
   Mail,
   MapPin,
   MessageCircle,
+  Navigation,
   Palette,
   Phone,
   ShieldCheck,
@@ -63,6 +64,8 @@ type Venue = {
   shape: "portrait" | "landscape";
   text: string;
   highlights: string[];
+  /** Google Maps link for directions. */
+  mapUrl?: string;
   cta: { href: string; label: string };
   extra?: { href: string; label: string };
 };
@@ -77,6 +80,7 @@ const VENUES: Venue[] = [
     alt: "The front of the Lakoh Sport Warehouse store under its jersey billboards",
     shape: "landscape",
     text: "Our biggest store and one of the largest suppliers of ready-made jerseys in Kelantan, with more than 500 jerseys to choose from. Walk in, try the sizes and have names, numbers, logos and sponsors printed on your jersey.",
+    mapUrl: "https://share.google/1EXGixIsCFinkYPPS",
     highlights: ["500+ jersey choices", "Name, number & logo printing", "Team orders"],
     cta: { href: "/products", label: "Shop online" },
   },
@@ -90,6 +94,7 @@ const VENUES: Venue[] = [
     alt: "The Lakoh Outlet store inside AEON Mall Kota Bharu",
     shape: "portrait",
     text: "Our boutique inside AEON Kota Bharu. Drop by while you shop to see the latest jerseys up close and pick up sportswear for the whole family.",
+    mapUrl: "https://www.google.com/maps/search/?api=1&query=AEON+Mall+Kota+Bharu",
     highlights: ["Inside AEON Kota Bharu", "Latest jerseys", "Kids & adult sizes"],
     cta: { href: "/products", label: "See the collection" },
   },
@@ -102,6 +107,7 @@ const VENUES: Venue[] = [
     alt: "The Lakoh Arena pitch at night, with the Lakoh Arena board, the shop and the city lights behind",
     shape: "portrait",
     text: "Our own football pitch with artificial turf and floodlights for evening games. Check the free slots, book your hours online, pay by card or QR e-wallet and just show up to play.",
+    mapUrl: "https://share.google/2TawMacAgTPbKOtAw",
     highlights: ["Artificial turf", "Floodlit evening games", "Book & pay online"],
     cta: { href: "/facilities", label: "Book the pitch" },
     extra: { href: "https://www.tiktok.com/@lakoharena7s", label: "@lakoharena7s on TikTok" },
@@ -115,6 +121,7 @@ const VENUES: Venue[] = [
     alt: "The Lakoh Sport Sublimation workshop",
     shape: "landscape",
     text: "Our sublimation workshop prints full-colour team jerseys. The kits you design in our 3D designer are produced here, with every player's name, number and size.",
+    mapUrl: "https://share.google/NExHvjEm0czDw2wxH",
     highlights: ["Full sublimation print", "Bulk team orders", "From 3D design to jersey"],
     cta: { href: "/jersey-designer", label: "Design your kit" },
   },
@@ -299,6 +306,18 @@ export default async function AboutPage() {
                         {venue.cta.label}
                         <ArrowUpRight className="size-4" />
                       </Link>
+                      {venue.mapUrl && (
+                        <a
+                          href={venue.mapUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Get directions to ${venue.name.join(" ")} (opens Google Maps)`}
+                          className="inline-flex items-center gap-2 rounded-full border border-white/20 px-5 py-3 text-sm font-bold uppercase tracking-wide text-ink-foreground transition-colors hover:border-brand hover:text-brand"
+                        >
+                          <Navigation className="size-4" />
+                          Get directions
+                        </a>
+                      )}
                       {venue.extra && (
                         <a
                           href={venue.extra.href}
