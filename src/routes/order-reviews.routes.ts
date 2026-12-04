@@ -8,10 +8,9 @@ import { authenticateAdmin } from "../middleware/admin-auth";
 import { authorizeAdmin } from "../middleware/authorizeAdmin";
 import { rateLimit } from "../middleware/rate-limit";
 import { notifyAdmins } from "../services/notifications";
-import { deleteMediaFile, isVideoUrl, mediaFileExists } from "../utils/media-files";
+import { deleteMediaFile, isVideoUrl, mediaFileExists, readMediaUpload } from "../utils/media-files";
 import { orderStep } from "../utils/order-progress";
 import { markOrderReceived } from "../services/order-received";
-import { REVIEW_MEDIA_MAX, REVIEW_VIDEO_MAX, reviewMedia } from "./reviews.routes";
 
 /**
  * The customer confirms the order arrived, then rates what they bought.
@@ -19,6 +18,7 @@ import { REVIEW_MEDIA_MAX, REVIEW_VIDEO_MAX, reviewMedia } from "./reviews.route
  *   GET    /api/orders/:id/reviews                customer: the order's products and their reviews
  *   PUT    /api/orders/:id/reviews/:productId     customer: write or edit a product review
  *   DELETE /api/orders/:id/reviews/:productId     customer
+ *   POST   /api/product-reviews/media             customer: upload one photo / video (multipart "file")
  *   GET    /api/product-reviews/me                customer: all their product reviews + items still to review
  *   GET    /api/products/:id/reviews?page=1       public: summary + reviews for the product page
  *   GET    /api/product-reviews/highlights        public: best reviews + overall rating for the Home page
@@ -34,6 +34,14 @@ export const adminProductReviewsRouter = Router();
 const PAGE_SIZE = 10;
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || "Customer";
 const removeMedia = (urls: string[]) => Promise.all(urls.map((url) => deleteMediaFile(url, "reviews")));
+
+export const REVIEW_MEDIA_MAX = 6;
+export const REVIEW_VIDEO_MAX = 2;
+
+/** Photos / videos stored on a review (always an array of upload urls). */
+export function reviewMedia(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item.startsWith("/uploads/reviews/")) : [];
+}
 
 function idOf(value: unknown) {
   const id = Number(value);
@@ -56,6 +64,16 @@ orderReviewsRouter.post("/orders/:id/received", authenticate, async (req: AuthRe
 });
 
 // --- Customer: review the products of a received order ---------------------------
+
+// Photos / videos are uploaded one by one first, then saved with the review.
+// A few files per review, but not an endless stream.
+const mediaLimit = rateLimit({ name: "review-media", windowMs: 60 * 60 * 1000, max: 30, message: "Too many uploads. Please try again later." });
+
+orderReviewsRouter.post("/product-reviews/media", authenticate, mediaLimit, async (req: AuthRequest, res) => {
+  const media = await readMediaUpload(req, res, "reviews", `c${req.customerId!}-`);
+  if (!media) return;
+  res.status(201).json({ success: true, data: media });
+});
 
 type OrderLine = { productId: number | null; size: string; color: string | null; product: { id: number; name: string; image: string | null } | null };
 
@@ -131,7 +149,7 @@ const productReviewSchema = z
   .object({
     rating: z.number().int().min(1, "Choose 1 to 5 stars").max(5, "Choose 1 to 5 stars"),
     comment: z.string().trim().min(3, "Write a few words about it").max(1000, "Keep it under 1000 characters"),
-    // Uploaded first with POST /api/reviews/media; only this customer's own files are accepted.
+    // Uploaded first with POST /api/product-reviews/media; only this customer's own files are accepted.
     media: z
       .array(z.string().regex(/^\/uploads\/reviews\/c\d+-[0-9a-f-]{36}\.(jpg|png|webp|mp4|mov|webm)$/, "Invalid photo or video"))
       .max(REVIEW_MEDIA_MAX, `Add up to ${REVIEW_MEDIA_MAX} photos and videos`)

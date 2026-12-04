@@ -25,7 +25,6 @@ import { facilitiesRouter, facilityBookingsRouter, adminFacilitiesRouter } from 
 import { adminShippingRouter, shippingRouter } from "./routes/shipping.routes";
 import { expireUnpaidBookings, facilityPaymentsRouter } from "./routes/facility-payments.routes";
 import { adminFabricsRouter, fabricsRouter } from "./routes/fabrics.routes";
-import { adminReviewsRouter, reviewsRouter } from "./routes/reviews.routes";
 import { adminPromoRouter, promoRouter } from "./routes/promo.routes";
 import { adminNotificationsRouter, notificationsRouter } from "./routes/notifications.routes";
 import { adminPushRouter, pushRouter } from "./routes/push.routes";
@@ -79,8 +78,6 @@ app.use("/api/admin/settings", adminSettingsRouter);
 app.use("/api/admin/shipping-settings", adminShippingRouter);
 app.use("/api/admin/jersey-fabrics", adminFabricsRouter);
 app.use("/api/jersey-fabrics", fabricsRouter);
-app.use("/api/admin/reviews", adminReviewsRouter);
-app.use("/api/reviews", reviewsRouter);
 app.use("/api/admin/promo-codes", adminPromoRouter);
 app.use("/api/promo-codes", promoRouter);
 app.use("/api/admin/notifications", adminNotificationsRouter);
