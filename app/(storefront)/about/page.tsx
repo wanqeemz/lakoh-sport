@@ -73,11 +73,11 @@ const VENUES: Venue[] = [
     pillar: "Shop",
     name: ["Lakoh Sport", "Warehouse"],
     tagline: "Our flagship sports boutique",
-    image: "/images/about/lakoh-warehouse.webp",
-    alt: "The front of the Lakoh Sport Warehouse store with jerseys on display",
-    shape: "portrait",
-    text: "The biggest Lakoh store, packed with jerseys, training wear and team kits. Walk in, try the sizes and have names, numbers, logos and sponsors printed on your jersey.",
-    highlights: ["Jerseys & sportswear", "Name, number & logo printing", "Team orders"],
+    image: "/images/about/lakoh-warehouse-front.webp",
+    alt: "The front of the Lakoh Sport Warehouse store under its jersey billboards",
+    shape: "landscape",
+    text: "Our biggest store and one of the largest suppliers of ready-made jerseys in Kelantan, with more than 500 jerseys to choose from. Walk in, try the sizes and have names, numbers, logos and sponsors printed on your jersey.",
+    highlights: ["500+ jersey choices", "Name, number & logo printing", "Team orders"],
     cta: { href: "/products", label: "Shop online" },
   },
   {
@@ -98,8 +98,8 @@ const VENUES: Venue[] = [
     pillar: "Play",
     name: ["Lakoh", "Arena"],
     tagline: "Padang bola · our football pitch",
-    image: "/images/about/lakoh-arena.webp",
-    alt: "The entrance gate of Lakoh Arena with the football pitch behind it",
+    image: "/images/about/lakoh-arena-night.webp",
+    alt: "The Lakoh Arena football pitch under floodlights at night",
     shape: "portrait",
     text: "Our own football pitch with artificial turf and floodlights for evening games. Check the free slots, book your hours online, pay by card or QR e-wallet and just show up to play.",
     highlights: ["Artificial turf", "Floodlit evening games", "Book & pay online"],
@@ -177,7 +177,7 @@ export default async function AboutPage() {
           {/* Collage */}
           <div aria-hidden className="relative mx-auto h-[420px] w-full max-w-[520px] sm:h-[520px]">
             <div className="absolute left-0 top-6 h-[62%] w-[46%] -rotate-3 overflow-hidden rounded-2xl shadow-2xl ring-4 ring-white/10 animate-in fade-in zoom-in-95 duration-700">
-              <Image src="/images/about/lakoh-arena.webp" alt="" fill priority sizes="260px" className="object-cover object-top" />
+              <Image src="/images/about/lakoh-arena-night.webp" alt="" fill priority sizes="260px" className="object-cover object-top" />
             </div>
             <div className="absolute right-0 top-0 h-[48%] w-[56%] rotate-2 overflow-hidden rounded-2xl shadow-2xl ring-4 ring-white/10 animate-in fade-in zoom-in-95 duration-700 [animation-delay:120ms] fill-mode-backwards">
               <Image src="/images/about/lakoh-sublimation.webp" alt="" fill priority sizes="300px" className="object-cover" />
@@ -186,7 +186,7 @@ export default async function AboutPage() {
               <Image src="/images/about/lakoh-outlet.webp" alt="" fill sizes="220px" className="object-cover" />
             </div>
             <div className="absolute bottom-6 right-[4%] h-[46%] w-[40%] -rotate-2 overflow-hidden rounded-2xl shadow-2xl ring-4 ring-white/10 animate-in fade-in zoom-in-95 duration-700 [animation-delay:360ms] fill-mode-backwards">
-              <Image src="/images/about/lakoh-warehouse.webp" alt="" fill sizes="220px" className="object-cover object-bottom" />
+              <Image src="/images/about/lakoh-warehouse-front.webp" alt="" fill sizes="220px" className="object-cover object-[30%_center]" />
             </div>
             <div className="absolute left-1/2 top-1/2 flex size-24 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full bg-brand text-brand-foreground shadow-xl ring-8 ring-ink sm:size-28">
               <span className="text-display text-4xl font-extrabold sm:text-5xl">4</span>
