@@ -37,6 +37,7 @@ import { startScheduler } from "./services/scheduler";
 import { goLiveCheck } from "./utils/go-live-check";
 import { stockAlertsRouter, wishlistRouter } from "./routes/wishlist.routes";
 import { adminReportsRouter } from "./routes/admin-reports.routes";
+import { companyRouter } from "./routes/company.routes";
 
 const app = express();
 
@@ -97,6 +98,7 @@ app.use("/api/admin/dashboard", adminDashboardRouter);
 app.use("/api/admin/reports", adminReportsRouter);
 app.use("/api/wishlist", wishlistRouter);
 app.use("/api/stock-alerts", stockAlertsRouter);
+app.use("/api/company", companyRouter);
 app.use("/api/admin/jersey-designs", adminJerseyDesignsRouter);
 app.use("/api/admin/product-reviews", adminProductReviewsRouter);
 app.use(/^\/api\/admin(?=\/(?:facilities|facility-bookings)(?:\/|$))/, adminFacilitiesRouter);
