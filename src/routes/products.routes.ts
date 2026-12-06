@@ -412,17 +412,21 @@ router.delete(
       });
     }
 
-    // Order items keep a reference to the product, so ordered products
-    // cannot be removed without breaking order history.
+    // Order items keep a reference to the product, so an ordered product is
+    // hidden from the shop instead of removed (order history stays intact).
     const orderedCount = await prisma.orderItem.count({
       where: { productId: id },
     });
 
     if (orderedCount > 0) {
-      return res.status(409).json({
-        success: false,
+      if (existingProduct.isActive) {
+        await prisma.product.update({ where: { id }, data: { isActive: false } });
+      }
+      return res.json({
+        success: true,
+        hidden: true,
         message:
-          "This product has existing orders and cannot be deleted. Set its stock to 0 instead.",
+          "This product has existing orders, so it was hidden from the shop instead of deleted. Its order history is kept.",
       });
     }
 
