@@ -1,3 +1,5 @@
+// Had bilangan cubaan (rate limit) untuk log masuk dan kata laluan,
+// supaya kata laluan tidak boleh diteka berulang kali.
 import { type NextFunction, type Request, type Response } from "express";
 
 /**
@@ -6,6 +8,8 @@ import { type NextFunction, type Request, type Response } from "express";
  * passwords being guessed. Keys are the client IP plus, when present, the email
  * in the body, so one person guessing can't lock everyone else out.
  */
+// Cipta middleware had cubaan: maksimum `max` permintaan dalam tempoh `windowMs`
+// untuk setiap gabungan IP + email.
 export function rateLimit({ name, max, windowMs, message }: { name: string; max: number; windowMs: number; message: string }) {
   const hits = new Map<string, { count: number; resetAt: number }>();
 
@@ -36,6 +40,7 @@ export function rateLimit({ name, max, windowMs, message }: { name: string; max:
 
 const FIFTEEN_MINUTES = 15 * 60 * 1000;
 
+// Had untuk log masuk pelanggan.
 export const loginLimit = rateLimit({
   name: "login",
   max: 10,
@@ -43,6 +48,7 @@ export const loginLimit = rateLimit({
   message: "Too many sign-in attempts. Please wait 15 minutes and try again.",
 });
 
+// Had untuk log masuk admin.
 export const adminLoginLimit = rateLimit({
   name: "admin-login",
   max: 10,
@@ -50,6 +56,7 @@ export const adminLoginLimit = rateLimit({
   message: "Too many sign-in attempts. Please wait 15 minutes and try again.",
 });
 
+// Had untuk daftar akaun, lupa kata laluan dan kod email.
 export const accountLimit = rateLimit({
   name: "account",
   max: 5,

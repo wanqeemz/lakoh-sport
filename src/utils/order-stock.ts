@@ -1,3 +1,4 @@
+// Pengurusan STOK semasa pesanan: tolak stok bila pesanan dibuat, pulangkan bila dibatalkan.
 import { Prisma, OrderStatus } from "../generated/prisma/client";
 import { canUpdateOrderStatus } from "./order-status";
 
@@ -5,6 +6,7 @@ import { canUpdateOrderStatus } from "./order-status";
 type StockLine = { productId: number | null; color?: string | null; size: string; quantity: number };
 
 /** Combine lines for the same product, colour and size so each variant is updated once. */
+// Gabungkan baris yang sama (produk + warna + saiz) supaya setiap varian dikemas kini sekali.
 function groupLines(lines: StockLine[]) {
   const grouped = new Map<string, { productId: number; color: string; size: string; quantity: number }>();
   for (const line of lines) {
@@ -18,6 +20,7 @@ function groupLines(lines: StockLine[]) {
   return [...grouped.values()];
 }
 
+// Tolak stok. Jika stok tidak cukup, batalkan dengan ralat OUT_OF_STOCK (tiada overselling).
 /** Take stock for product lines. Throws OUT_OF_STOCK if any size cannot cover the quantity. */
 export async function reserveStock(tx: Prisma.TransactionClient, lines: StockLine[]) {
   for (const line of groupLines(lines)) {
@@ -30,6 +33,7 @@ export async function reserveStock(tx: Prisma.TransactionClient, lines: StockLin
   }
 }
 
+// Pulangkan stok, contohnya apabila pesanan dibatalkan.
 /** Return stock for product lines, e.g. when an order is cancelled. */
 export async function restoreStock(tx: Prisma.TransactionClient, lines: StockLine[]) {
   for (const line of groupLines(lines)) {
@@ -48,6 +52,8 @@ export type ChangeStatusResult =
   // cancelledBills: Stripe payment pages (session ids) to close once the transaction has committed.
   | { order: Prisma.OrderGetPayload<{}>; cancelledBills: string[] };
 
+// Tukar status pesanan dalam satu transaksi: semak peralihan, simpan sejarah,
+// dan jika dibatalkan - pulangkan stok serta tutup pautan bayaran yang belum dibayar.
 /**
  * Move an order to a new status inside a transaction: checks the allowed
  * transition, records history, and on cancellation returns stock and retires

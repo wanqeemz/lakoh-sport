@@ -1,3 +1,4 @@
+// ROUTE ADMIN - PELANGGAN (/api/admin/customers): senarai, butiran dan gantung akaun pelanggan.
 import { Router } from "express";
 import { z } from "zod";
 import prisma from "../config/prisma";
@@ -12,6 +13,7 @@ const paging = z.object({ page: z.coerce.number().int().min(1).max(100000).defau
 const customerId = z.coerce.number().int().positive().safe();
 const updateProfile = z.object({ name: z.string().trim().min(1, "Name is required").max(191), email: z.email("Enter a valid email address").max(191).transform(value => value.toLowerCase()), phone: z.union([z.string().trim().max(30).regex(/^[+\d\s().-]*$/, "Enter a valid phone number"), z.null()]).transform(value => value || null) }).strict();
 
+// GET: senarai pelanggan dengan carian dan halaman.
 adminCustomersRouter.get("/", async (req, res) => {
   const parsed = paging.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ success: false, message: "Invalid pagination or search parameters" });
@@ -28,6 +30,7 @@ adminCustomersRouter.get("/", async (req, res) => {
   }
 });
 
+// GET: butiran seorang pelanggan beserta pesanan dan tempahannya.
 adminCustomersRouter.get("/:id", async (req, res) => {
   const id = customerId.safeParse(req.params.id);
   const query = paging.safeParse(req.query);
@@ -48,6 +51,7 @@ adminCustomersRouter.get("/:id", async (req, res) => {
   }
 });
 
+// PATCH: kemas kini status akaun pelanggan (contoh: gantung / aktifkan).
 adminCustomersRouter.patch("/:id", async (req, res) => {
   const id = customerId.safeParse(req.params.id);
   const body = updateProfile.safeParse(req.body);

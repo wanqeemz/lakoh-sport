@@ -1,6 +1,8 @@
+// Fungsi bantuan untuk fail GAMBAR PRODUK dalam folder uploads/products.
 import path from "path";
 import { unlink } from "node:fs/promises";
 
+// Dapatkan laluan penuh fail gambar dari URL yang disimpan.
 export function getProductImagePath(
   image?: string | null
 ) {
@@ -24,6 +26,7 @@ export function getProductImagePath(
   );
 }
 
+// Padam fail gambar produk dari cakera (abaikan jika fail sudah tiada).
 export async function deleteProductImage(
   image?: string | null
 ) {

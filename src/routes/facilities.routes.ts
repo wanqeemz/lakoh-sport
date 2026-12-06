@@ -1,3 +1,5 @@
+// ROUTE TEMPAHAN PADANG: senarai padang, kekosongan slot, tempahan pelanggan
+// dan pengurusan padang/penutupan di Office.
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -14,6 +16,7 @@ export const facilitiesRouter = Router();
 export const facilityBookingsRouter = Router();
 export const adminFacilitiesRouter = Router();
 adminFacilitiesRouter.use(authenticateAdmin, authorizeAdmin("ADMIN"));
+// Lepaskan slot yang ditahan tetapi tidak dibayar dalam masa yang ditetapkan.
 async function expireHolds(tx: Prisma.TransactionClient, facilityId: number) {
   const now = new Date();
   await tx.facilityBookingSlot.deleteMany({ where: { facilityId, booking: { status: "PENDING", expiresAt: { lte: now } } } });
@@ -43,6 +46,7 @@ type SlotState = "available" | "booked" | "past" | "closed";
  *   AVAILABLE             at least one slot can be booked
  * A day with no time left (opening hours over) counts as CLOSED, with no closure.
  */
+// Kira slot jam yang kosong/penuh bagi satu padang pada satu tarikh.
 async function dayAvailability(facility: { id: number; opensAt: number; closesAt: number }, date: string) {
   const day = bookingDay(date);
   const end = new Date(day.getTime() + 86400000);
@@ -60,6 +64,7 @@ async function dayAvailability(facility: { id: number; opensAt: number; closesAt
   return { status, closure: closure ? closureJson(closure) : null, slots };
 }
 
+// GET: senarai padang untuk pelanggan.
 facilitiesRouter.get("/", async (_req, res) => {
   try {
     const facilities = await prisma.facility.findMany({ where: { isActive: true }, orderBy: { name: "asc" } });
@@ -87,6 +92,7 @@ facilitiesRouter.get("/matches", async (_req, res) => {
     return res.json({ success: true, data: matches });
   } catch (error) { return failure(res, error); }
 });
+// GET /closures: hari padang ditutup.
 facilitiesRouter.get("/closures", async (req, res) => {
   const days = z.coerce.number().int().min(1).max(366).default(BOOKING_DAYS_AHEAD).safeParse(req.query.days);
   if (!days.success) return res.status(400).json({ success: false, message: "Invalid range" });
@@ -95,6 +101,7 @@ facilitiesRouter.get("/closures", async (req, res) => {
     return res.json({ success: true, data: closures.map(closureJson) });
   } catch (error) { return failure(res, error); }
 });
+// GET /:id/availability: slot kosong bagi satu tarikh.
 facilitiesRouter.get("/:id/availability", async (req, res) => {
   const id = idSchema.safeParse(req.params.id);
   if (!id.success || typeof req.query.date !== "string") return res.status(400).json({ success: false, message: "Invalid facility or date" });
@@ -108,6 +115,7 @@ facilitiesRouter.get("/:id/availability", async (req, res) => {
   } catch (error) { return failure(res, error); }
 });
 facilityBookingsRouter.use(authenticate);
+// POST: pelanggan buat tempahan (slot ditahan sementara menunggu bayaran).
 facilityBookingsRouter.post("/", async (req: AuthRequest, res) => {
   const parsed = bookingSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0]?.message || "Invalid booking" });
@@ -142,6 +150,7 @@ facilityBookingsRouter.post("/", async (req: AuthRequest, res) => {
     return failure(res, error);
   }
 });
+// GET: senarai tempahan milik pelanggan.
 facilityBookingsRouter.get("/", async (req: AuthRequest, res) => {
   const page = pageSchema.safeParse(req.query.page);
   if (!page.success) return res.status(400).json({ success: false, message: "Invalid page" });
@@ -168,6 +177,7 @@ facilityBookingsRouter.patch("/:id/match", async (req: AuthRequest, res) => {
     return res.json({ success: true, data: booking });
   } catch (error) { return failure(res, error); }
 });
+// PATCH /:id/cancel: pelanggan batalkan tempahan.
 facilityBookingsRouter.patch("/:id/cancel", async (req: AuthRequest, res) => {
   const id = idSchema.safeParse(req.params.id);
   if (!id.success) return res.status(400).json({ success: false, message: "Invalid booking ID" });
@@ -185,6 +195,7 @@ facilityBookingsRouter.patch("/:id/cancel", async (req: AuthRequest, res) => {
     return res.json({ success: true, data: booking });
   } catch (error) { return failure(res, error); }
 });
+// --- Route Office: urus padang, penutupan dan tempahan ---
 adminFacilitiesRouter.get("/facilities", async (_req, res) => {
   try { return res.json({ success: true, data: await prisma.facility.findMany({ orderBy: { createdAt: "desc" } }) }); }
   catch (error) { return failure(res, error); }
@@ -271,6 +282,7 @@ adminFacilitiesRouter.get("/facility-bookings", async (req, res) => {
     return res.json({ success: true, data, pagination: { page: page.data, total, totalPages: Math.max(1, Math.ceil(total / 10)) } });
   } catch (error) { return failure(res, error); }
 });
+// PATCH: Office kemas kini status tempahan.
 adminFacilitiesRouter.patch("/facility-bookings/:id", async (req: AdminAuthRequest, res) => {
   const id = idSchema.safeParse(req.params.id), action = z.object({ action: z.enum(["CANCEL", "COMPLETE", "RECORD_REFUND", "HIDE_FROM_HOME"]) }).strict().safeParse(req.body);
   if (!id.success || !action.success) return res.status(400).json({ success: false, message: "Invalid booking action" });

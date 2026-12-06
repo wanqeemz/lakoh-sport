@@ -1,3 +1,4 @@
+// ROUTE ADMIN - DASHBOARD (/api/admin/dashboard): angka ringkasan untuk halaman utama Office.
 import { Router } from "express";
 import prisma from "../config/prisma";
 import { authenticateAdmin, type AdminAuthRequest } from "../middleware/admin-auth";
@@ -5,6 +6,7 @@ import { authenticateAdmin, type AdminAuthRequest } from "../middleware/admin-au
 export const adminDashboardRouter = Router();
 adminDashboardRouter.use(authenticateAdmin);
 
+// Senarai bulan untuk graf jualan di dashboard.
 export function dashboardMonths(now = new Date()) {
   const local = new Date(now.getTime() + 8 * 60 * 60 * 1000);
   return Array.from({ length: 6 }, (_, index) => {
@@ -16,6 +18,7 @@ export function dashboardMonths(now = new Date()) {
   });
 }
 
+// GET: jumlah jualan, pesanan, tempahan dan perkara yang perlu diberi perhatian.
 adminDashboardRouter.get("/", async (req: AdminAuthRequest, res) => {
   try {
     const months = dashboardMonths();

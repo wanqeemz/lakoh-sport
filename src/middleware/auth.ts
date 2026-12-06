@@ -1,13 +1,17 @@
+// Middleware pengesahan PELANGGAN.
+// Menyemak token JWT pelanggan (Authorization: Bearer <token>) untuk route yang perlu log masuk.
 
 import { type Request, type Response, type NextFunction } from "express";
 import jwt, { type JwtPayload } from "jsonwebtoken";
 
+// Kunci rahsia JWT dari .env.
 const JWT_SECRET: string = process.env.JWT_SECRET ?? "";
 
 if (!JWT_SECRET) {
   throw new Error("JWT_SECRET is not configured");
 }
 
+// Jenis request yang membawa customerId selepas token disahkan.
 export type AuthRequest = Request & {
   customerId?: number;
 };
@@ -16,6 +20,8 @@ type CustomerTokenPayload = JwtPayload & {
   customerId: number;
 };
 
+// Semak token pelanggan. Jika tiada atau tidak sah, balas 401.
+// Jika sah, simpan customerId dalam req supaya route tahu siapa pelanggan itu.
 export function authenticate(
   req: AuthRequest,
   res: Response,

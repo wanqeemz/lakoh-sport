@@ -1,3 +1,4 @@
+// Servis EMAIL: hantar email menggunakan nodemailer dan tetapan SMTP dalam .env.
 
 import nodemailer from "nodemailer";
 
@@ -19,6 +20,7 @@ const transporter =
       })
     : null;
 
+// Hantar satu email (penerima, tajuk, kandungan HTML).
 export async function sendEmail(params: {
   to: string;
   subject: string;

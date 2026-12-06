@@ -1,3 +1,4 @@
+// Keselamatan: tukar aksara khas (< > & " ') supaya teks pengguna selamat dimasukkan dalam HTML/email.
 const replacements: Record<string, string> = {
   "&": "&amp;",
   "<": "&lt;",

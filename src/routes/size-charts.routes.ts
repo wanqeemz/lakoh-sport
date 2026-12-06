@@ -1,3 +1,4 @@
+// ROUTE CARTA SAIZ: ukuran (cm) setiap saiz untuk jersi dan seluar.
 import { Router } from "express";
 import { z } from "zod";
 
@@ -65,6 +66,7 @@ const DEFAULT_NOTE: Record<ChartCategory, string> = {
   PANTS: "Measured with the pants laid flat. Elastic waist stretches a few cm. Measurements may vary by 1–2 cm.",
 };
 
+// Bina carta saiz bagi satu kategori (guna nilai yang disimpan atau nilai lalai).
 function chartFor(category: ChartCategory, sizes: string[], saved?: { rows: unknown; note: string | null; updatedAt: Date } | null) {
   const stored = (saved?.rows && typeof saved.rows === "object" ? saved.rows : {}) as Rows;
   const columns = SIZE_CHART_COLUMNS[category];
@@ -104,6 +106,7 @@ async function allCharts() {
 export const sizeChartsRouter = Router();
 
 // GET /api/size-charts — every shop size chart (jersey and pants).
+// GET: carta saiz untuk pelanggan.
 sizeChartsRouter.get("/", async (_req, res) => {
   try {
     return res.json({ success: true, data: await allCharts() });
@@ -133,6 +136,7 @@ adminSizeChartsRouter.get("/", async (_req, res) => {
 });
 
 // PUT /api/admin/size-charts/:category — replace the values and note of one chart.
+// PUT: Office kemas kini carta saiz satu kategori.
 adminSizeChartsRouter.put("/:category", validate(updateSchema), async (req, res) => {
   const category = String(req.params.category).toUpperCase() as ChartCategory;
   if (!SIZE_CHART_CATEGORIES.includes(category)) return res.status(404).json({ success: false, message: "Size charts are only for jerseys and pants" });

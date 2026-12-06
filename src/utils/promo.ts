@@ -1,8 +1,10 @@
+// KOD PROMO: kira diskaun, semak syarat (tarikh, had guna, minimum belanja) dan kira penggunaan.
 import { Prisma, type PromoCode } from "../generated/prisma/client";
 
 type Tx = Prisma.TransactionClient;
 
 /** A promo code that can't be used, with the reason to show the customer. */
+// Ralat dengan mesej yang boleh ditunjukkan kepada pelanggan.
 export class PromoError extends Error {}
 
 export const normalizePromoCode = (code: string) => code.trim().toUpperCase();
@@ -10,6 +12,7 @@ export const normalizePromoCode = (code: string) => code.trim().toUpperCase();
 const money = (value: Prisma.Decimal | number) => `RM ${new Prisma.Decimal(value).toFixed(2)}`;
 
 /** Money off `subtotal` (items only), rounded to sen and never more than the subtotal. */
+// Kira diskaun (peratus atau nilai tetap), dibundarkan dan tidak melebihi subtotal.
 export function promoDiscount(promo: Pick<PromoCode, "type" | "value" | "maxDiscount">, subtotal: Prisma.Decimal): Prisma.Decimal {
   let discount =
     promo.type === "PERCENT" ? subtotal.mul(promo.value).div(100) : new Prisma.Decimal(promo.value);
@@ -26,6 +29,8 @@ const countedUse = (promoCodeId: number, extra: Prisma.OrderWhereInput = {}): Pr
   ...extra,
 });
 
+// Semak kod promo untuk pelanggan ini dan kira diskaunnya.
+// Baris promo dikunci supaya dua pesanan tidak boleh mengambil penggunaan terakhir serentak.
 /**
  * Checks a promo code for this customer and items subtotal, and works out the
  * discount. Inside a transaction the promo row is locked, so two orders can't
@@ -64,6 +69,7 @@ export async function redeemPromo(
   return { promo, discount };
 }
 
+// Kira semula diskaun apabila item pesanan berubah (contoh: edit jersi custom).
 /**
  * Discount for an order whose items changed after ordering (custom jersey edit).
  * The code was already accepted, so only the amount is worked out again; if the
@@ -81,6 +87,7 @@ export async function reapplyPromo(
   return promoDiscount(promo, subtotal);
 }
 
+// Bilangan kali setiap promo telah digunakan (tidak termasuk pesanan batal/refund).
 /** Uses so far (orders that aren't cancelled or refunded), per promo id. */
 export async function promoUsage(db: Pick<Tx, "order">, promoIds: number[]) {
   if (!promoIds.length) return new Map<number, number>();

@@ -1,3 +1,4 @@
+// ROUTE ADMIN - TETAPAN (/api/admin/settings): profil admin, kata laluan dan maklumat syarikat.
 import { Router } from "express";
 import bcrypt from "bcrypt";
 import { z } from "zod";
@@ -22,6 +23,7 @@ const passwordSchema = z.object({
   newPassword: newPasswordSchema,
 }).strict();
 
+// Status sambungan perkhidmatan luar (email, Stripe, push) untuk dipaparkan di Office.
 export function connectionStatus() {
   const configured = (key: string) => Boolean(process.env[key]?.trim());
   const key = process.env.STRIPE_SECRET_KEY?.trim() ?? "";
@@ -35,6 +37,7 @@ export function connectionStatus() {
     email: { hostConfigured: configured("SMTP_HOST"), userConfigured: configured("SMTP_USER"), passwordConfigured: configured("SMTP_PASSWORD") },
   };
 }
+// GET: tetapan semasa admin.
 adminSettingsRouter.get("/", async (req: AdminAuthRequest, res) => {
   try {
     const admin = await prisma.admin.findUnique({ where: { id: req.adminId! }, select });
@@ -42,6 +45,7 @@ adminSettingsRouter.get("/", async (req: AdminAuthRequest, res) => {
     return res.json({ success: true, data: { profile: admin, connections: connectionStatus() } });
   } catch { return res.status(500).json({ success: false, message: "Unable to load settings" }); }
 });
+// PATCH: kemas kini profil admin (nama, email).
 adminSettingsRouter.patch("/profile", async (req: AdminAuthRequest, res) => {
   const parsed = profileSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0]?.message || "Invalid profile" });
@@ -57,6 +61,7 @@ adminSettingsRouter.patch("/profile", async (req: AdminAuthRequest, res) => {
     return res.status(500).json({ success: false, message: "Unable to update profile" });
   }
 });
+// POST: tukar kata laluan admin (perlu kata laluan semasa).
 adminSettingsRouter.post("/password", async (req: AdminAuthRequest, res) => {
   const parsed = passwordSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0]?.message || "Invalid password" });
@@ -87,6 +92,7 @@ const companySchema = z
   })
   .strict();
 
+// GET: maklumat syarikat (untuk invois dan laman web).
 adminSettingsRouter.get("/company", async (_req, res) => {
   try {
     return res.json({ success: true, data: await getCompanySettings() });
@@ -95,6 +101,7 @@ adminSettingsRouter.get("/company", async (_req, res) => {
   }
 });
 
+// PUT: simpan maklumat syarikat.
 adminSettingsRouter.put("/company", async (req, res) => {
   const parsed = companySchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0]?.message || "Invalid company details" });

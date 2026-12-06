@@ -1,6 +1,8 @@
+// Schema Zod untuk data pelanggan (daftar dan log masuk).
 import { z } from "zod";
 import { newPasswordSchema } from "../utils/password-policy";
 
+// Data pendaftaran pelanggan: nama, email, telefon dan kata laluan.
 export const registerCustomerSchema = z.object({
   name: z
     .string()
@@ -19,6 +21,7 @@ export const registerCustomerSchema = z.object({
     .optional(),
 });
 
+// Data log masuk pelanggan.
 export const loginCustomerSchema = z.object({
   email: z
     .string()

@@ -1,3 +1,4 @@
+// Servis INVOIS: keluarkan invois untuk pesanan yang sudah dibayar dan jana fail PDF.
 import fs from "fs";
 import path from "path";
 import PDFDocument from "pdfkit";
@@ -23,6 +24,7 @@ export type CompanyDetails = {
   invoiceNote: string | null;
 };
 
+// Baca maklumat syarikat (nama, alamat, logo) dari tetapan Office.
 export async function getCompanySettings(): Promise<CompanyDetails> {
   const row = await prisma.companySettings.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} });
   const { id: _id, updatedAt: _updatedAt, ...company } = row;
@@ -31,6 +33,7 @@ export async function getCompanySettings(): Promise<CompanyDetails> {
 
 const invoiceNumber = (id: number, issuedAt: Date) => `INV-${issuedAt.getFullYear()}-${String(id).padStart(5, "0")}`;
 
+// Keluarkan invois sekali sahaja selepas pesanan dibayar.
 /** Issue the invoice of a paid order (once). Returns it, or null when the order isn't paid. */
 export async function ensureInvoice(orderId: number) {
   const existing = await prisma.invoice.findUnique({ where: { orderId } });
@@ -53,6 +56,7 @@ export async function ensureInvoice(orderId: number) {
   }
 }
 
+// Bahagian di bawah melukis invois dalam format PDF.
 // --- PDF ----------------------------------------------------------------------
 // Layout: classic black & white invoice (logo and company top left, INVOICE and
 // balance due top right, Bill To / Ship To and the invoice details, a black-header
@@ -89,6 +93,7 @@ function sizeSummary(players: { size: string }[]) {
   return [...counts].map(([size, count]) => `${size} x${count}`).join(", ");
 }
 
+// Jana PDF invois untuk dimuat turun oleh pelanggan atau admin.
 /** The invoice of a paid order as a PDF, or null when the order isn't paid (or doesn't exist). */
 export async function invoicePdf(orderId: number): Promise<{ number: string; pdf: Buffer } | null> {
   const invoice = await ensureInvoice(orderId);

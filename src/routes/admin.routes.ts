@@ -1,3 +1,5 @@
+// ROUTE ADMIN UTAMA (/api/admin): daftar & log masuk admin, dan PENGURUSAN PESANAN di Office
+// (senarai, butiran, tukar status, pengeluaran jersi, invois).
 import { Router } from "express";
 import bcrypt from "bcrypt";
 
@@ -32,6 +34,7 @@ import { productionItemsWhere } from "../utils/team-artwork";
 
 const router = Router();
 
+// POST /register: daftar akaun admin baru.
 router.post(
   "/register",
   authenticateAdmin,
@@ -91,6 +94,7 @@ router.post(
   }
 );
 
+// GET /me: maklumat admin yang sedang log masuk.
 router.get(
   "/me",
   authenticateAdmin,
@@ -163,6 +167,7 @@ router.put("/me/theme", authenticateAdmin, validate(themeBodySchema), async (req
   }
 });
 
+// POST /login: log masuk admin dan terima token JWT.
 router.post(
   "/login",
   adminLoginLimit,
@@ -225,6 +230,7 @@ router.post(
   }
 );
 
+// GET /orders: senarai semua pesanan untuk Office (tapis, cari, halaman).
 router.get(
   "/orders",
   authenticateAdmin,
@@ -393,6 +399,7 @@ router.get(
   }
 );
 
+// GET /orders/:id: butiran penuh satu pesanan.
 router.get(
   "/orders/:id",
   authenticateAdmin,
@@ -457,6 +464,7 @@ router.get(
 );
 
 
+// PATCH /orders/:id/status: tukar status pesanan (contoh: Confirmed -> Processing).
 router.patch(
   "/orders/:id/status",
   authenticateAdmin,
@@ -542,6 +550,7 @@ router.patch(
  *   moves the order to PROCESSING, which also stops design edits.
  * - READY marks an unshipped order "ready to ship".
  */
+// PATCH /orders/:id/production: kemas kini peringkat pengeluaran jersi custom.
 router.patch(
   "/orders/:id/production",
   authenticateAdmin,
@@ -642,6 +651,7 @@ const STATUS_CHAIN: OrderStatus[] = ["PENDING", "CONFIRMED", "PROCESSING", "COMP
  * PATCH /api/admin/orders/:id/progress  { step, courierName?, trackingNumber? }
  * Sending the current step again only updates the courier / tracking number.
  */
+// PATCH /orders/:id/progress: gerakkan pesanan ke langkah seterusnya (termasuk penghantaran).
 router.patch("/orders/:id/progress", authenticateAdmin, authorizeAdmin("ADMIN"), async (req: AdminAuthRequest, res) => {
   const orderId = Number(req.params.id);
   if (!Number.isSafeInteger(orderId) || orderId <= 0) return res.status(400).json({ success: false, message: "Invalid order ID" });
@@ -738,6 +748,7 @@ router.patch("/orders/:id/progress", authenticateAdmin, authorizeAdmin("ADMIN"),
 });
 
 // Office: the order's invoice as a PDF (issued automatically once paid).
+// GET /orders/:id/invoice: muat turun invois PDF pesanan.
 router.get("/orders/:id/invoice", authenticateAdmin, authorizeAdmin("ADMIN"), async (req: AdminAuthRequest, res) => {
   const orderId = Number(req.params.id);
   if (!Number.isSafeInteger(orderId) || orderId <= 0) return res.status(400).json({ success: false, message: "Invalid order ID" });

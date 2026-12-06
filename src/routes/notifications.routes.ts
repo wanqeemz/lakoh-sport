@@ -1,3 +1,4 @@
+// ROUTE NOTIFIKASI (loceng): senarai dan tanda 'sudah dibaca' untuk pelanggan dan admin.
 import { Router, type Response } from "express";
 import { z } from "zod";
 
@@ -19,6 +20,7 @@ type Owner = { customerId: number } | { adminId: number };
 
 const readSchema = z.object({ ids: z.array(z.number().int().positive()).max(100).optional() }).strict();
 
+// Senaraikan notifikasi terkini milik pelanggan/admin.
 async function list(owner: Owner, limitParam: unknown, res: Response) {
   const limit = Math.min(Math.max(Number(limitParam) || 20, 1), 50);
   try {
@@ -38,6 +40,7 @@ async function list(owner: Owner, limitParam: unknown, res: Response) {
   }
 }
 
+// Tandakan notifikasi sebagai sudah dibaca.
 async function markRead(owner: Owner, body: unknown, res: Response) {
   const parsed = readSchema.safeParse(body ?? {});
   if (!parsed.success) return res.status(400).json({ success: false, message: "Invalid notification list" });
@@ -55,9 +58,11 @@ async function markRead(owner: Owner, body: unknown, res: Response) {
 }
 
 notificationsRouter.use(authenticate);
+// Route pelanggan.
 notificationsRouter.get("/", (req: AuthRequest, res) => list({ customerId: req.customerId! }, req.query.limit, res));
 notificationsRouter.post("/read", (req: AuthRequest, res) => markRead({ customerId: req.customerId! }, req.body, res));
 
 adminNotificationsRouter.use(authenticateAdmin);
+// Route admin.
 adminNotificationsRouter.get("/", (req: AdminAuthRequest, res) => list({ adminId: req.adminId! }, req.query.limit, res));
 adminNotificationsRouter.post("/read", (req: AdminAuthRequest, res) => markRead({ adminId: req.adminId! }, req.body, res));

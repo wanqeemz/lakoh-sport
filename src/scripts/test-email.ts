@@ -1,6 +1,9 @@
+// Skrip ujian: hantar satu email percubaan untuk memastikan tetapan SMTP (.env) berfungsi.
+// Jalankan secara manual; tidak digunakan oleh sistem.
 import "dotenv/config";
 import nodemailer from "nodemailer";
 
+// Baca tetapan SMTP, cipta transporter nodemailer dan hantar email ujian.
 async function main() {
   const user = process.env.SMTP_USER;
   const password = process.env.SMTP_PASSWORD;

@@ -1,3 +1,5 @@
+// PESANAN DITERIMA: tukar Shipped -> Delivered (oleh pelanggan atau automatik selepas 7 hari),
+// kemudian jemput pelanggan menulis ulasan.
 import prisma from "../config/prisma";
 import { notifyAdmins, notifyCustomer } from "./notifications";
 import { orderStep } from "../utils/order-progress";

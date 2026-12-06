@@ -1,15 +1,19 @@
+// Middleware pengesahan ADMIN (Office).
+// Menyemak token JWT admin dalam header Authorization sebelum route admin dibenarkan.
 
 import { type Request, type Response, type NextFunction } from "express";
 import jwt, { type JwtPayload } from "jsonwebtoken";
 import prisma from "../config/prisma";
 import { AdminRole } from "../generated/prisma/client";
 
+// Kunci rahsia untuk menandatangani dan menyemak token (dari .env).
 const JWT_SECRET: string = process.env.JWT_SECRET ?? "";
 
 if (!JWT_SECRET) {
   throw new Error("JWT_SECRET is not configured");
 }
 
+// Jenis request yang membawa id dan peranan admin selepas disahkan.
 export type AdminAuthRequest = Request & {
   adminId?: number;
   adminRole?: AdminRole;
@@ -25,6 +29,7 @@ type AdminTokenPayload = JwtPayload & {
  * seen (at most once every 30 s, without touching updatedAt). The office
  * sidebar checks messages every 20 s while it is open and visible.
  */
+// Rekod bila admin kali terakhir ditanda 'online' (untuk chat kedai).
 const lastWrite = new Map<number, number>();
 function markSeen(adminId: number) {
   const now = Date.now();
@@ -35,6 +40,8 @@ function markSeen(adminId: number) {
   );
 }
 
+// Semak token admin: wujud, sah, belum tamat tempoh, dan akaun admin masih aktif.
+// Jika lulus, simpan adminId dan adminRole dalam req lalu teruskan ke route.
 export async function authenticateAdmin(
   req: AdminAuthRequest,
   res: Response,

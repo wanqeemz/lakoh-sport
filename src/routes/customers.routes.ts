@@ -1,3 +1,5 @@
+// ROUTE PELANGGAN (/api/customers): daftar, log masuk (termasuk Google/Facebook dan kod email),
+// profil, gambar profil, tema dan kata laluan.
 import { Router, type Request, type Response } from "express";
 import bcrypt from "bcrypt";
 import crypto from "crypto";
@@ -53,6 +55,7 @@ async function removeAvatarFile(fileUrl: string | null) {
   await fs.unlink(file).catch(() => undefined);
 }
 
+// GET /me: maklumat pelanggan yang sedang log masuk.
 router.get(
   "/me",
   authenticate,
@@ -101,6 +104,7 @@ router.get(
 
 type SignedInCustomer = { id: number; name: string; email: string; phone: string | null; avatarUrl: string | null; themePreference: Parameters<typeof toTheme>[0] };
 
+// Bina respons log masuk (token JWT + maklumat pelanggan).
 function signedIn(customer: SignedInCustomer) {
   return {
     customer: {
@@ -122,6 +126,7 @@ const codeSchema = z.object({ ticket: ticketSchema, code: z.string().trim().rege
 // GET /api/customers/auth-config — which sign-in buttons the store can show.
 router.get("/auth-config", (_req, res) => res.json({ success: true, data: socialConfig() }));
 
+// POST /login: log masuk dengan email dan kata laluan.
 router.post("/login", loginLimit, validate(loginCustomerSchema), async (req, res) => {
   try {
     const { email, password } = req.body as { email: string; password: string };
@@ -213,6 +218,7 @@ router.post("/email-code/resend", otpLimit, validate(z.object({ ticket: ticketSc
 });
 
 /** Find the customer for a Google / Facebook profile: by provider id, then by email (linking it), else a new account. */
+// Cari atau cipta akaun pelanggan dari profil Google/Facebook.
 async function socialCustomer(provider: "google" | "facebook", profile: SocialProfile) {
   const idField = provider === "google" ? "googleId" : "facebookId";
   const linked = await prisma.customer.findUnique({ where: provider === "google" ? { googleId: profile.id } : { facebookId: profile.id } });
@@ -292,6 +298,7 @@ const customerPasswordSchema = z.object({
   newPassword: newPasswordSchema,
 }).strict();
 
+// PATCH /me: kemas kini profil pelanggan (nama, telefon, alamat).
 router.patch("/me", authenticate, async (req: AuthRequest, res) => {
   if (typeof req.customerId !== "number") return res.status(401).json({ success: false, message: "Authentication required" });
   const body = customerNameSchema.safeParse(req.body);
@@ -478,6 +485,7 @@ router.post("/reset-password", accountLimit, async (req, res) => {
   }
 });
 
+// POST /me/password: tukar kata laluan (perlu kata laluan semasa).
 router.post("/me/password", authenticate, loginLimit, async (req: AuthRequest, res) => {
   if (typeof req.customerId !== "number") return res.status(401).json({ success: false, message: "Authentication required" });
   const body = customerPasswordSchema.safeParse(req.body);

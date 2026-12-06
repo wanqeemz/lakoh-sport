@@ -1,3 +1,4 @@
+// ROUTE BAYARAN MANUAL (/api/payments): contohnya pindahan bank yang direkod oleh Office.
 
 import { Router } from "express";
 import { afterOrderPaid } from "../services/order-notifications";
@@ -12,6 +13,7 @@ import { authorizeAdmin } from "../middleware/authorizeAdmin";
 const router = Router();
 
 // Customer: create or retrieve a manual payment record for an order.
+// POST /orders/:orderId: rekod bayaran untuk satu pesanan.
 router.post(
   "/orders/:orderId",
   authenticate,
@@ -132,6 +134,7 @@ router.post(
 );
 
 // Admin: list payment records (customer contact details only, never the password hash).
+// GET: senarai semua bayaran (Office).
 router.get("/", authenticateAdmin, authorizeAdmin("ADMIN"), async (_req, res) => {
   try {
     const payments = await prisma.payment.findMany({
@@ -162,6 +165,7 @@ router.get("/", authenticateAdmin, authorizeAdmin("ADMIN"), async (_req, res) =>
 });
 
 // Admin: confirm that money has actually been received.
+// PATCH /:paymentId/confirm: Office sahkan bayaran telah diterima.
 router.patch(
   "/:paymentId/confirm",
   authenticateAdmin,

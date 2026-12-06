@@ -1,3 +1,4 @@
+// ROUTE AWAM - MAKLUMAT SYARIKAT (/api/company): nama, alamat dan hubungan untuk laman web.
 import { Router } from "express";
 
 import { getCompanySettings } from "../services/invoice";

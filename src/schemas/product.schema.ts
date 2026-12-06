@@ -1,3 +1,4 @@
+// Schema Zod untuk PRODUK: nama, harga, kategori, gambar, warna dan stok ikut saiz.
 import { z } from "zod";
 import { isVideoUrl } from "../utils/media-files";
 import { SIZE_CODE } from "../utils/sizes";
@@ -22,6 +23,7 @@ export const colorNameSchema = z
 
 const mediaUrl = z.string().regex(/^\/uploads\/products\/[\w.-]+$/, "Invalid product photo or video");
 
+// Satu warna produk: nama, kod warna dan gambar.
 const productColorSchema = z
   .object({
     name: colorNameSchema.refine((value) => value.length > 0, "Enter the color name"),
@@ -38,6 +40,7 @@ const productColorSchema = z
   })
   .strict();
 
+// Satu varian stok: warna + saiz + bilangan stok.
 const productVariantSchema = z.object({
   color: colorNameSchema.default(""),
   size: sizeCodeSchema,
@@ -47,6 +50,7 @@ const productVariantSchema = z.object({
     .min(0, "Stock cannot be negative"),
 });
 
+// Semua medan produk yang dihantar dari borang Office.
 const productFields = {
   // The store's own code (Lakoh Sport calls it the jersey code, e.g. "PC 01"); empty = none.
   code: z
@@ -123,6 +127,7 @@ const productFields = {
     ),
 };
 
+// Pastikan stok sepadan dengan senarai warna.
 /** Variants must match the colours: none without colours, a known colour with them, every colour stocked. */
 function checkColors(data: { colors?: { name: string }[] | undefined; variants: { color: string }[] }, ctx: z.RefinementCtx) {
   const colors = data.colors ?? [];
@@ -147,6 +152,7 @@ function checkColors(data: { colors?: { name: string }[] | undefined; variants: 
   }
 }
 
+// Schema untuk tambah produk dan kemas kini produk.
 export const createProductSchema = z.object(productFields).superRefine(checkColors);
 
 export const updateProductSchema = z.object(productFields).superRefine(checkColors);

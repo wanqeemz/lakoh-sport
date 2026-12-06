@@ -1,3 +1,4 @@
+// ROUTE WEB PUSH: daftar/batal peranti untuk menerima notifikasi di telefon.
 import { Router, type Response } from "express";
 import { z } from "zod";
 
@@ -34,12 +35,14 @@ const limiter = rateLimit({
   message: "Too many notification changes. Please try again later.",
 });
 
+// GET: kunci awam VAPID untuk browser.
 pushRouter.get("/public-key", (_req, res) => {
   const publicKey = pushPublicKey();
   if (!publicKey) return res.status(503).json({ success: false, message: "Phone notifications are not set up yet." });
   return res.json({ success: true, publicKey });
 });
 
+// Simpan langganan push satu peranti.
 async function subscribe(owner: PushOwner, body: unknown, userAgent: string | undefined, res: Response) {
   if (!pushPublicKey()) return res.status(503).json({ success: false, message: "Phone notifications are not set up yet." });
   const parsed = subscribeSchema.safeParse(body);
@@ -82,6 +85,7 @@ async function subscribe(owner: PushOwner, body: unknown, userAgent: string | un
   }
 }
 
+// Buang langganan push satu peranti.
 async function unsubscribe(owner: PushOwner, body: unknown, res: Response) {
   const parsed = unsubscribeSchema.safeParse(body);
   if (!parsed.success) return res.status(400).json({ success: false, message: "Invalid device" });

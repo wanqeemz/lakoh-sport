@@ -1,3 +1,5 @@
+// ROUTE PESANAN PELANGGAN (/api/orders): buat pesanan, senarai, butiran, batal,
+// edit reka bentuk jersi custom dan muat turun invois.
 
 import { Router } from "express";
 
@@ -74,6 +76,9 @@ type TeamOrderRequestItem = {
 type OrderRequestItem = ProductRequestItem | CustomJerseyRequestItem | TeamOrderRequestItem;
 
 // Create an order
+// POST /: BUAT PESANAN BARU.
+// Semua langkah dalam satu transaksi: jika satu langkah gagal (contoh: stok habis),
+// semuanya dibatalkan dan tiada data separuh jadi.
 router.post(
   "/",
   authenticate,
@@ -112,6 +117,7 @@ router.post(
           (item): item is CustomJerseyRequestItem => item.type === "CUSTOM_JERSEY"
         );
 
+        // LANGKAH 1: Semak produk wujud dan masih dijual.
         // Retrieve normal products.
         const productIds = [...new Set([...productItems, ...teamItems].map((item) => item.productId))];
 
@@ -184,6 +190,7 @@ router.post(
         // Each design's fabric (its surcharge is added to the bulk price).
         const fabrics = await Promise.all(customItems.map((item) => resolveFabric(tx, item.design.fabric)));
 
+        // LANGKAH 2: Kira harga setiap item (produk biasa, pesanan pasukan, jersi custom).
         let total = new Prisma.Decimal(0);
 
         const productOrderItems = productItems.map((item) => {
@@ -271,13 +278,16 @@ router.post(
           };
         });
 
+        // LANGKAH 3: Tolak stok.
         // Take stock for ready-made products; rolls back with the transaction.
         await reserveStock(tx, [...productOrderItems, ...teamOrderItems]);
 
+        // LANGKAH 4: Gunakan kod promo (jika ada).
         // Promo code: money off the items (not delivery), checked and locked here.
         const redeemed = promoCode ? await redeemPromo(tx, { code: promoCode, customerId, subtotal: total, lock: true }) : null;
         const discount = redeemed?.discount ?? new Prisma.Decimal(0);
 
+        // LANGKAH 5: Kira kos penghantaran.
         // Delivery charge by zone and parcel weight (added to the total).
         const shippingSettings = await getShippingSettings(tx);
         const itemGrams =
@@ -290,6 +300,7 @@ router.post(
           subtotal: total,
         });
 
+        // LANGKAH 6: Simpan pesanan, sejarah status dan nombor pesanan.
         const createdOrder = await tx.order.create({
           data: {
             orderNumber: "",
@@ -433,6 +444,7 @@ router.post(
 );
 
 // Get the authenticated customer's orders
+// GET /: senarai pesanan milik pelanggan.
 router.get(
   "/",
   authenticate,
@@ -520,6 +532,7 @@ router.get(
 
 // Get one order belonging to the authenticated customer
 // Customer: download the invoice of their own paid order (PDF).
+// GET /:id/invoice: muat turun invois PDF.
 router.get("/:id/invoice", authenticate, async (req: AuthRequest, res) => {
   const orderId = Number(req.params.id);
   if (!Number.isSafeInteger(orderId) || orderId <= 0) return res.status(400).json({ success: false, message: "Invalid order ID" });
@@ -538,6 +551,7 @@ router.get("/:id/invoice", authenticate, async (req: AuthRequest, res) => {
   }
 });
 
+// GET /:id: butiran satu pesanan (status, item, bayaran, penghantaran).
 router.get(
   "/:id",
   authenticate,
@@ -605,6 +619,7 @@ router.get(
 );
 
 // Admin updates an order status
+// PATCH /:id/status: kemas kini status oleh pelanggan.
 router.patch(
   "/:id/status",
   authenticateAdmin,
@@ -668,6 +683,7 @@ router.patch(
 );
 
 // Customer cancels their own order
+// PATCH /:id/cancel: pelanggan batalkan pesanan (stok dipulangkan).
 router.patch(
   "/:id/cancel",
   authenticate,
@@ -756,6 +772,8 @@ router.patch(
  * - Paid: design, names, numbers and sizes can change, but not the number of
  *   jerseys, so the amount already paid stays correct.
  */
+// PATCH: pelanggan ubah reka bentuk jersi custom selepas membuat pesanan
+// (hanya sebelum jersi masuk pengeluaran).
 router.patch(
   "/:id/items/:itemId/custom-design",
   authenticate,
@@ -950,6 +968,7 @@ router.patch(
  * Admin updates order shipping information.
  * PATCH /api/orders/:id/shipping
  */
+// PATCH /:id/shipping: kemas kini alamat penghantaran.
 router.patch(
   "/:id/shipping",
   authenticateAdmin,

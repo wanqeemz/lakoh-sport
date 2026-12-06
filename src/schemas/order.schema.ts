@@ -1,3 +1,5 @@
+// Schema Zod untuk PESANAN: item produk, jersi custom, pesanan pasukan, alamat dan status.
+// Semua data dari frontend disemak di sini sebelum diproses.
 import { z } from "zod";
 import {
   COLLAR_STYLES,
@@ -24,6 +26,7 @@ const quantitySchema = z
   .max(100, "Quantity must not exceed 100");
 
 // Existing product order format
+// Item produk biasa: produk, saiz, warna, kuantiti.
 const productOrderItemSchema = z.object({
   type: z.literal("PRODUCT").optional(),
 
@@ -54,6 +57,7 @@ const extent = z.number().finite().positive().max(300);
 const rotation = z.number().finite().min(-360).max(360);
 const pieceSchema = z.enum(JERSEY_PIECES);
 
+// Lapisan gambar (logo) pada jersi custom: kedudukan, saiz, putaran.
 const imageLayerSchema = z.object({
   id: z.string().min(1).max(64),
   kind: z.literal("image"),
@@ -68,6 +72,7 @@ const imageLayerSchema = z.object({
   linkId: z.string().min(1).max(64).optional(),
 }).strict();
 
+// Lapisan tulisan (nama/nombor) pada jersi custom.
 const letteringLayerSchema = z.object({
   id: z.string().min(1).max(64),
   kind: z.enum(["name", "number"]),
@@ -84,6 +89,7 @@ const letteringStyleSchema = z.object({
   outline: hexColor.nullable(),
 }).strict();
 
+// Reka bentuk penuh jersi custom: warna setiap bahagian dan semua lapisan.
 const designSchema = z.object({
   version: z.literal(DESIGN_VERSION),
   // Colour per piece; pieces the style doesn't have may be left out.
@@ -142,6 +148,7 @@ const designSchema = z.object({
     path: ["layers"],
   });
 
+// Seorang pemain: nama, nombor dan saiz jersi.
 const customJerseyPlayerSchema = z.object({
   name: z
     .string()
@@ -165,6 +172,7 @@ const customJerseyPlayerSchema = z.object({
 // Team order of a ready-made shop jersey: one line per player with their size,
 // and optionally a team logo (an uploaded image) and notes.
 export const TEAM_ORDER_MAX_PLAYERS = 100;
+// Item pesanan pasukan (jersi kedai) dengan senarai pemain dan logo.
 const teamOrderItemSchema = z.object({
   type: z.literal("TEAM_ORDER"),
   productId: z.number().int().positive(),
@@ -207,6 +215,7 @@ const customJerseyDesignShape = {
     .max(CUSTOM_JERSEY_MAX_PLAYERS_PER_ORDER),
 };
 
+// Item jersi custom dalam pesanan.
 const customJerseyOrderItemSchema = z.object({
   type: z.literal("CUSTOM_JERSEY"),
   ...customJerseyDesignShape,
@@ -231,6 +240,7 @@ export const savedDesignSchema = z.object({ name: savedDesignName, ...customJers
 // PATCH /api/jersey-designs/:id (rename only).
 export const renameDesignSchema = z.object({ name: savedDesignName }).strict();
 
+// Alamat penghantaran.
 const shippingAddressSchema = z.object({
   // Who receives the parcel (the courier calls this number).
   name: z.string().trim().min(2, "Recipient name is required").max(100),
@@ -249,6 +259,7 @@ const shippingAddressSchema = z.object({
   notes: z.string().trim().max(500, "Notes must not exceed 500 characters").optional(),
 });
 
+// Data penuh untuk membuat pesanan baru.
 export const createOrderSchema = z.object({
   items: z.array(
     z.union([
@@ -262,6 +273,7 @@ export const createOrderSchema = z.object({
   promoCode: z.string().trim().max(40).optional(),
 });
 
+// Data untuk Office menukar status pesanan.
 export const updateOrderStatusSchema = z.object({
   status: z.enum([
     "PENDING",
@@ -273,6 +285,7 @@ export const updateOrderStatusSchema = z.object({
 });
 
 
+// Data untuk Office mengemas kini penghantaran (kurier, nombor tracking).
 export const updateOrderShippingSchema = z
   .object({
     shippingStatus: z.enum([

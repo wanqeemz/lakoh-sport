@@ -1,3 +1,4 @@
+// SAIZ PRODUK: saiz dewasa (XS-XXL), saiz kanak-kanak (4Y-14Y) dan saiz tambahan dari Office.
 import prisma from "../config/prisma";
 
 /**
@@ -21,6 +22,7 @@ export const isKidsSize = (size: string) => /^\d{1,2}Y$/.test(size);
 const ADULT_RANK: Record<string, number> = { XXS: 5, XS: 10, S: 20, M: 30, L: 40, XL: 50, XXL: 60, XXXL: 70 };
 
 /** Sort key: adult sizes small → big, then kids by age, then free size, unknown ones last (A–Z). */
+// Kunci susunan: dewasa kecil -> besar, kemudian kanak-kanak ikut umur.
 export function sizeRank(size: string): number {
   if (size === "FREE") return 100000;
   const kids = /^(\d{1,2})Y$/.exec(size);
@@ -36,6 +38,7 @@ export const sortSizes = (sizes: string[]) => [...new Set(sizes)].sort((a, b) =>
 let cache: { at: number; sizes: string[] } | null = null;
 
 /** Every size the shop sells (built-in + added by the office), in shop order. FREE not included. */
+// Senarai semua saiz yang dijual (disimpan sementara dalam cache).
 export async function listSizes(): Promise<string[]> {
   if (cache && Date.now() - cache.at < 30_000) return cache.sizes;
   const custom = await prisma.productSize.findMany({ select: { code: true } });
@@ -49,6 +52,7 @@ export const clearSizeCache = () => {
 };
 
 /** Sizes in the list that the shop doesn't sell (FREE is always allowed). */
+// Cari saiz dalam senarai yang tidak dijual oleh kedai.
 export async function unknownSizes(sizes: string[]) {
   const known = new Set([...(await listSizes()), "FREE"]);
   return [...new Set(sizes)].filter((size) => !known.has(size));

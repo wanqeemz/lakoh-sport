@@ -1,3 +1,4 @@
+// ROUTE WISHLIST dan 'NOTIFY ME' (makluman stok kembali).
 import { Router } from "express";
 import { z } from "zod";
 
@@ -34,6 +35,7 @@ function productIdOf(value: unknown) {
 
 // --- Wishlist ---------------------------------------------------------------------
 
+// GET: senarai produk dalam wishlist pelanggan.
 wishlistRouter.get("/", async (req: AuthRequest, res) => {
   try {
     const items = await prisma.wishlistItem.findMany({
@@ -79,6 +81,7 @@ wishlistRouter.get("/ids", async (req: AuthRequest, res) => {
   }
 });
 
+// PUT: tambah produk ke wishlist.
 wishlistRouter.put("/:productId", limit, async (req: AuthRequest, res) => {
   const productId = productIdOf(req.params.productId);
   if (!productId) return res.status(400).json({ success: false, message: "Invalid product" });
@@ -102,6 +105,7 @@ wishlistRouter.put("/:productId", limit, async (req: AuthRequest, res) => {
   }
 });
 
+// DELETE: buang produk dari wishlist.
 wishlistRouter.delete("/:productId", limit, async (req: AuthRequest, res) => {
   const productId = productIdOf(req.params.productId);
   if (!productId) return res.status(400).json({ success: false, message: "Invalid product" });
@@ -139,6 +143,7 @@ stockAlertsRouter.get("/", async (req: AuthRequest, res) => {
   }
 });
 
+// POST: minta dimaklumkan apabila saiz yang habis ada stok semula.
 stockAlertsRouter.post("/", limit, async (req: AuthRequest, res) => {
   const parsed = alertSchema.safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ success: false, message: "Choose a size first" });
@@ -167,6 +172,7 @@ stockAlertsRouter.post("/", limit, async (req: AuthRequest, res) => {
   }
 });
 
+// DELETE: batalkan permintaan makluman stok.
 stockAlertsRouter.delete("/", limit, async (req: AuthRequest, res) => {
   const parsed = alertSchema.safeParse({ productId: req.query.productId, color: req.query.color ?? "", size: req.query.size });
   if (!parsed.success) return res.status(400).json({ success: false, message: "Invalid alert" });

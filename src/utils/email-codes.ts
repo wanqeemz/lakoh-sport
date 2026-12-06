@@ -1,3 +1,4 @@
+// KOD EMAIL 6 digit (OTP) untuk pengesahan pendaftaran dan log masuk dua langkah.
 import crypto from "crypto";
 
 import prisma from "../config/prisma";
@@ -13,6 +14,7 @@ import { escapeHtml } from "./html";
  * lasts 10 minutes, allows 5 wrong tries, and a new one can be sent after 60 s.
  */
 
+// Kod sah 10 minit, maksimum 5 cubaan salah, boleh hantar semula selepas 60 saat.
 export const CODE_MINUTES = 10;
 const MAX_ATTEMPTS = 5;
 const RESEND_SECONDS = 60;
@@ -37,6 +39,7 @@ const REASON: Record<EmailCodePurpose, string> = {
   LOGIN: "Use this code to finish signing in to your Lakoh Sport account.",
 };
 
+// Hantar email yang mengandungi kod kepada pelanggan.
 async function emailCode(purpose: EmailCodePurpose, email: string, name: string, code: string) {
   const sent = await sendEmail({
     to: email,
@@ -56,6 +59,7 @@ async function emailCode(purpose: EmailCodePurpose, email: string, name: string,
 
 export type CodeTicket = { ticket: string; email: string; expiresAt: Date; resendAt: Date };
 
+// Cipta kod baru dan hantar ke email (kod lama untuk tujuan sama dibatalkan).
 /** Start a verification: replaces any earlier unused code for the same email and purpose. */
 export async function createEmailCode(input: {
   purpose: EmailCodePurpose;
@@ -91,6 +95,7 @@ type CheckResult =
   | { ok: true; record: { id: number; email: string; payload: Prisma.JsonValue; customerId: number | null } }
   | { ok: false; status: number; message: string };
 
+// Semak kod yang dimasukkan pelanggan; jika betul, kod itu terus dianggap digunakan.
 /** Check a code. On success the code is used up (it can't be used twice). */
 export async function verifyEmailCode(ticket: string, code: string, purpose: EmailCodePurpose): Promise<CheckResult> {
   const record = await prisma.emailCode.findUnique({ where: { ticketHash: sha256(ticket) } });
@@ -113,6 +118,7 @@ export async function verifyEmailCode(ticket: string, code: string, purpose: Ema
   return { ok: true, record: { id: record.id, email: record.email, payload: record.payload, customerId: record.customerId } };
 }
 
+// Hantar semula kod baru untuk pengesahan yang sama.
 /** Send a fresh code for the same verification (after the 60 s wait). */
 export async function resendEmailCode(ticket: string): Promise<{ ok: true; data: CodeTicket } | { ok: false; status: number; message: string }> {
   const record = await prisma.emailCode.findUnique({ where: { ticketHash: sha256(ticket) } });

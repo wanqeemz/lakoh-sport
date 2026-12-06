@@ -1,3 +1,5 @@
+// PEMBAYARAN STRIPE: cipta halaman bayaran (Stripe Checkout), semak status bayaran,
+// tutup pautan lama dan sahkan webhook. Status 'dibayar' hanya diambil dari Stripe.
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 /**
@@ -39,6 +41,7 @@ export const METHOD_LABELS: Record<string, string> = {
   link: "Link",
 };
 
+// URL frontend untuk pelanggan kembali selepas membayar.
 function frontendUrl() {
   const raw = process.env.FRONTEND_URL?.trim();
   try {
@@ -59,6 +62,7 @@ function apiBase() {
   return url.href.replace(/\/$/, "");
 }
 
+// Kaedah bayaran yang dibenarkan (kad, GrabPay ...).
 export function paymentMethods() {
   const list = (process.env.STRIPE_PAYMENT_METHODS || "card,grabpay")
     .split(",")
@@ -67,6 +71,7 @@ export function paymentMethods() {
   return list.length ? [...new Set(list)] : ["card"];
 }
 
+// Semak kunci Stripe dalam .env.
 export function stripeConfig() {
   const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
   if (!secretKey || !/^(sk|rk)_(test|live)_\w+$/.test(secretKey)) {
@@ -94,6 +99,7 @@ export function stripePublicStatus() {
 }
 
 /** Stripe's form encoding: a[b][0][c]=value. */
+// Tukar data kepada format borang yang diterima Stripe.
 function encode(params: Record<string, unknown>, prefix = "", out = new URLSearchParams()) {
   for (const [name, value] of Object.entries(params)) {
     if (value === undefined || value === null) continue;
@@ -112,6 +118,7 @@ function encode(params: Record<string, unknown>, prefix = "", out = new URLSearc
   return out;
 }
 
+// Fungsi asas untuk memanggil API Stripe dengan kunci rahsia.
 async function stripe<T>(method: "GET" | "POST", path: string, params?: Record<string, unknown>): Promise<T> {
   const config = stripeConfig();
   const body = params && method === "POST" ? encode(params) : undefined;
@@ -168,6 +175,7 @@ export type CheckoutInput = {
   expiresInMinutes: number;
 };
 
+// Cipta sesi Stripe Checkout dan pulangkan URL halaman bayaran.
 export async function createCheckoutSession(input: CheckoutInput): Promise<CheckoutSession> {
   const config = stripeConfig();
   const minutes = Math.min(24 * 60 - 5, Math.max(31, input.expiresInMinutes));
@@ -200,6 +208,7 @@ export async function createCheckoutSession(input: CheckoutInput): Promise<Check
   return session;
 }
 
+// Dapatkan semula sesi bayaran dari Stripe untuk semakan.
 export function retrieveCheckoutSession(id: string) {
   if (!/^cs_\w+$/.test(id)) throw new StripeRequestError("Invalid session", 400);
   return stripe<CheckoutSession>("GET", `checkout/sessions/${id}`, { expand: ["payment_intent.payment_method"] });

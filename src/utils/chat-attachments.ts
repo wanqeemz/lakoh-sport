@@ -1,3 +1,4 @@
+// Lampiran CHAT (gambar atau dokumen) - semak, simpan dan padam fail dengan selamat.
 import crypto from "crypto";
 import fs from "fs/promises";
 import multer from "multer";
@@ -16,6 +17,7 @@ import type { Request, Response } from "express";
 export const CHAT_UPLOAD_DIR = path.join(process.cwd(), "uploads", "chat");
 export const CHAT_MAX_BYTES = 10 * 1024 * 1024;
 
+// Multer simpan fail dalam memori dahulu supaya kandungannya boleh disemak sebelum disimpan.
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: CHAT_MAX_BYTES, files: 1, fields: 4 } }).single("file");
 
 export type StoredAttachment = { url: string; name: string; type: string; size: number };
@@ -24,6 +26,7 @@ type Kind = { ext: string; type: string; check: (data: Buffer) => boolean };
 const startsWith = (data: Buffer, ...bytes: number[]) => bytes.every((byte, index) => data[index] === byte);
 const isText = (data: Buffer) => !data.subarray(0, 8192).includes(0);
 
+// Senarai jenis dokumen yang dibenarkan dan cara menyemak 'tandatangan' fail itu.
 const DOCUMENTS: Record<string, Kind> = {
   pdf: { ext: "pdf", type: "application/pdf", check: (d) => d.subarray(0, 5).toString("latin1") === "%PDF-" },
   docx: { ext: "docx", type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", check: (d) => startsWith(d, 0x50, 0x4b, 0x03, 0x04) },
@@ -49,6 +52,7 @@ function cleanName(original: string, ext: string) {
   return `${stem}.${ext}`;
 }
 
+// Simpan satu fail: semak jenisnya, buang metadata gambar, beri nama rawak.
 async function store(file: Express.Multer.File): Promise<StoredAttachment> {
   const data = file.buffer;
   const ext = path.extname(file.originalname).slice(1).toLowerCase();

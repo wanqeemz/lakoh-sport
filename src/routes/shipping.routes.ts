@@ -1,3 +1,4 @@
+// ROUTE PENGHANTARAN: kadar penghantaran, sebut harga di checkout, dan tetapan di Office.
 import { Router } from "express";
 import { z } from "zod";
 
@@ -36,6 +37,7 @@ function toJson(settings: ShippingSettings) {
 
 export const shippingRouter = Router();
 
+// GET /rates: kadar penghantaran setiap zon.
 shippingRouter.get("/rates", async (_req, res) => {
   try {
     const settings = await getShippingSettings(prisma);
@@ -60,6 +62,7 @@ const quoteSchema = z
   })
   .strict();
 
+// POST /quote: kira kos penghantaran untuk troli pelanggan.
 shippingRouter.post("/quote", async (req, res) => {
   const body = quoteSchema.safeParse(req.body);
   if (!body.success) return res.status(400).json({ success: false, message: "Invalid cart" });
@@ -117,6 +120,7 @@ const settingsSchema = z
   })
   .strict();
 
+// --- Route Office: tetapan kadar penghantaran ---
 export const adminShippingRouter = Router();
 adminShippingRouter.use(authenticateAdmin, authorizeAdmin("ADMIN"));
 

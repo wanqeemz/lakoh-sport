@@ -1,3 +1,5 @@
+// ROUTE PRODUK (/api/products): senarai dan butiran untuk kedai,
+// tambah/ubah/padam/sembunyi produk dan muat naik gambar untuk Office.
 
 import { Router } from "express";
 import prisma from "../config/prisma";
@@ -21,6 +23,7 @@ import { unknownSizes } from "../utils/sizes";
 import { productReviewSummary } from "./order-reviews.routes";
 
 /** Reply 400 when a variant uses a size that isn't in Office › Settings › Sizes. */
+// Tolak saiz yang tidak wujud dalam senarai saiz kedai.
 async function rejectUnknownSizes(variants: { size: string }[], res: import("express").Response) {
   const unknown = await unknownSizes(variants.map((variant) => variant.size));
   if (!unknown.length) return false;
@@ -31,6 +34,7 @@ async function rejectUnknownSizes(variants: { size: string }[], res: import("exp
 const router = Router();
 
 /** `image` + `images` from a request: the gallery in order, the first is the main picture. */
+// Susun senarai gambar galeri (gambar utama dahulu).
 function gallery(body: { image?: string; images?: string[]; colors?: { images: string[] }[] }) {
   const images = body.images ?? (body.image ? [body.image] : []);
   // No product photos: the first colour's photo is the main picture (shop card, cart, orders).
@@ -57,6 +61,7 @@ function colorsData(colors: { name: string; hex: string; images: string[] }[] | 
 }
 
 // ### Use the pagination and limit
+// GET /: senarai produk dengan carian, tapisan kategori, harga dan halaman.
 router.get("/", async (req, res) => {
   try {
     const search =
@@ -186,6 +191,7 @@ router.get("/", async (req, res) => {
   }
 });
 
+// POST /: Office tambah produk baru beserta stok setiap saiz/warna.
 router.post(
   "/",
   authenticateAdmin,
@@ -233,6 +239,7 @@ router.post(
 );
 
 // get ID
+// GET /:id: butiran satu produk (gambar, warna, saiz, stok, carta saiz).
 router.get("/:id", async (req, res) => {
   const id = Number(req.params.id);
 
@@ -273,6 +280,7 @@ router.get("/:id", async (req, res) => {
 });
 
 // update product
+// PUT /:id: Office kemas kini produk dan stoknya.
 router.put(
   "/:id",
   authenticateAdmin,
@@ -371,6 +379,7 @@ router.put(
 );
 
 // PATCH /api/products/:id/visibility { isActive } — show in / hide from the shop.
+// PATCH /:id/visibility: papar atau sembunyikan produk dari kedai.
 router.patch("/:id/visibility", authenticateAdmin, authorizeAdmin("ADMIN", "SALES_ADMIN"), async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ success: false, message: "Invalid product ID" });
@@ -386,6 +395,8 @@ router.patch("/:id/visibility", authenticateAdmin, authorizeAdmin("ADMIN", "SALE
 });
 
 // delete product
+// DELETE /:id: padam produk. Jika produk sudah ada pesanan, ia disembunyikan sahaja
+// supaya sejarah pesanan kekal.
 router.delete(
   "/:id",
   authenticateAdmin,
@@ -462,6 +473,7 @@ router.delete(
   }
 });
 
+// POST /upload-image: muat naik gambar produk.
 router.post(
   "/upload-image",
   authenticateAdmin,
@@ -487,6 +499,7 @@ router.post(
 );
 
 // Office: upload one gallery photo or video (saved on the product when it is saved).
+// POST /upload-media: muat naik gambar/video galeri produk.
 router.post("/upload-media", authenticateAdmin, authorizeAdmin("ADMIN", "SALES_ADMIN"), async (req, res) => {
   const media = await readMediaUpload(req, res, "products");
   if (!media) return;

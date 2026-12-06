@@ -1,3 +1,4 @@
+// ROUTE SAIZ: senarai saiz yang dijual, dan Office boleh tambah/padam saiz.
 import { Router } from "express";
 import { z } from "zod";
 
@@ -19,6 +20,7 @@ async function sizesJson() {
 }
 
 export const sizesRouter = Router();
+// GET: senarai saiz.
 sizesRouter.get("/", async (_req, res) => {
   try {
     return res.json({ success: true, data: await sizesJson() });
@@ -40,6 +42,7 @@ const addSchema = z
   })
   .strict();
 
+// POST: Office tambah saiz baru (contoh 3XL).
 adminSizesRouter.post("/", async (req, res) => {
   const body = addSchema.safeParse(req.body);
   if (!body.success) return res.status(400).json({ success: false, message: body.error.issues[0]?.message ?? "Invalid size" });
@@ -54,6 +57,7 @@ adminSizesRouter.post("/", async (req, res) => {
   }
 });
 
+// DELETE: Office padam saiz tambahan.
 adminSizesRouter.delete("/:code", async (req, res) => {
   const code = String(req.params.code).toUpperCase();
   try {

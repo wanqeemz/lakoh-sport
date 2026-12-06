@@ -1,3 +1,4 @@
+// Semakan sebelum sistem dilancarkan (go-live): beri amaran jika tetapan .env masih nilai ujian.
 /**
  * At start-up, list settings in .env that are still test or placeholder values
  * (names only; values are never printed). In production each one is a warning.

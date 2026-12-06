@@ -1,3 +1,5 @@
+// LOG MASUK GOOGLE dan FACEBOOK: server menyemak token dengan Google/Facebook
+// sebelum mempercayai email pelanggan.
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
 
@@ -17,6 +19,7 @@ export class SocialAuthError extends Error {
   }
 }
 
+// Semak sama ada kunci Google/Facebook telah ditetapkan dalam .env.
 export function socialConfig() {
   const google = process.env.GOOGLE_CLIENT_ID?.trim() || null;
   const facebookId = process.env.FACEBOOK_APP_ID?.trim() || null;
@@ -29,6 +32,7 @@ export function socialConfig() {
 type Jwk = { kid?: string; [key: string]: unknown };
 let googleKeys: { keys: Jwk[]; until: number } | null = null;
 
+// Dapatkan kunci awam Google untuk menyemak tandatangan token.
 async function googleKey(kid: string) {
   if (!googleKeys || googleKeys.until < Date.now() || !googleKeys.keys.some((key) => key.kid === kid)) {
     const response = await fetch("https://www.googleapis.com/oauth2/v3/certs");

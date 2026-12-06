@@ -1,8 +1,10 @@
+// Hari TUTUP padang/kedai (cuti umum, penyelenggaraan) dan fungsi tarikh waktu Malaysia.
 import { Prisma, type Closure, type ClosureKind } from "../generated/prisma/client";
 
 type Db = Pick<Prisma.TransactionClient, "closure">;
 
 /** "YYYY-MM-DD" for a Malaysian calendar day; `offsetDays` moves it forward. */
+// Tarikh hari ini (waktu Malaysia) dalam format YYYY-MM-DD.
 export function malaysiaDateKey(offsetDays = 0, now = new Date()) {
   return new Date(now.getTime() + 8 * 3600000 + offsetDays * 86400000).toISOString().slice(0, 10);
 }
@@ -13,6 +15,7 @@ export const dateKeyOf = (value: Date) => value.toISOString().slice(0, 10);
 export const dateValue = (key: string) => new Date(`${key}T00:00:00Z`);
 
 /** Closures for this facility (or the whole company) overlapping from..to (inclusive keys). */
+// Cari semua penutupan antara dua tarikh untuk satu padang atau seluruh syarikat.
 export function closuresBetween(db: Db, from: string, to: string, facilityId?: number) {
   return db.closure.findMany({
     where: {
@@ -25,6 +28,7 @@ export function closuresBetween(db: Db, from: string, to: string, facilityId?: n
   });
 }
 
+// Semak sama ada padang ini ditutup pada tarikh tertentu.
 /**
  * The closure that shuts this facility on `date`, if any. A company-wide holiday
  * or closure wins over a pitch's own maintenance, as it is what customers expect to see.
@@ -50,6 +54,7 @@ export const closureJson = (closure: Closure & { facility?: { name: string } | n
 });
 
 /** Thrown when someone tries to book a closed day; carries what to tell them. */
+// Ralat khas apabila pelanggan cuba menempah pada hari tutup.
 export class ClosedDayError extends Error {
   constructor(public closure: Closure) {
     super("CLOSED_DAY");

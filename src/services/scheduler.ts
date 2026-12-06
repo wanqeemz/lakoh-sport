@@ -1,3 +1,5 @@
+// PENJADUAL TUGAS (setiap 5 minit): peringatan perlawanan, pesanan diterima automatik,
+// amaran stok rendah dan makluman stok kembali.
 import prisma from "../config/prisma";
 import { notifyAdmins, notifyCustomer } from "./notifications";
 import { AUTO_RECEIVE_DAYS, markOrderReceived } from "./order-received";
@@ -11,6 +13,7 @@ import { AUTO_RECEIVE_DAYS, markOrderReceived } from "./order-received";
  * Each job is safe to run again: notifications use dedupe keys or a "sent" date.
  */
 
+// Stok dianggap rendah apabila tinggal 5 unit atau kurang.
 export const LOW_STOCK_LIMIT = 5;
 const MINUTE = 60_000;
 const REMINDER_BEFORE = 60 * MINUTE;
@@ -21,6 +24,7 @@ const klTime = (date: Date) =>
 const variantLabel = (color: string, size: string) => (color ? `${color} · size ${size}` : `size ${size}`);
 
 /** Paid bookings starting within the next hour (booked at least an hour ahead) get one reminder. */
+// Peringatan 1 jam sebelum perlawanan bagi tempahan yang sudah dibayar.
 export async function sendMatchReminders(now = new Date()) {
   const bookings = await prisma.facilityBooking.findMany({
     where: {
@@ -52,6 +56,7 @@ export async function sendMatchReminders(now = new Date()) {
 }
 
 /** Shipped long enough ago and still not confirmed by the customer. */
+// Tandakan pesanan sebagai diterima jika pelanggan tidak sahkan selepas 7 hari.
 export async function autoReceiveOrders(now = new Date()) {
   const cutoff = new Date(now.getTime() - AUTO_RECEIVE_DAYS * 24 * 60 * MINUTE);
   const orders = await prisma.order.findMany({
@@ -66,6 +71,7 @@ export async function autoReceiveOrders(now = new Date()) {
 }
 
 /** Tell the office (once per drop) which sizes are running low; reset when restocked. */
+// Maklumkan Office saiz/warna yang stoknya rendah.
 export async function lowStockAlerts() {
   await prisma.productVariant.updateMany({
     where: { lowStockNotifiedAt: { not: null }, stock: { gt: LOW_STOCK_LIMIT } },
@@ -109,6 +115,7 @@ export async function lowStockAlerts() {
 }
 
 /** Customers waiting for a sold-out size hear (once) when it can be bought again. */
+// Maklumkan pelanggan yang menekan 'Notify me' apabila stok ada semula.
 export async function backInStockAlerts() {
   const alerts = await prisma.stockAlert.findMany({
     where: { notifiedAt: null, product: { isActive: true } },
@@ -150,6 +157,7 @@ const JOBS: [string, () => Promise<void>][] = [
 let running = false;
 
 /** One pass over every job (one at a time; a failing job doesn't stop the others). */
+// Jalankan semua tugas satu demi satu.
 export async function runScheduledJobs() {
   if (running) return;
   running = true;
@@ -167,6 +175,7 @@ export async function runScheduledJobs() {
 }
 
 /** Start the timer (every 5 minutes; first pass shortly after start-up). */
+// Mulakan pemasa setiap 5 minit.
 export function startScheduler(intervalMs = 5 * MINUTE) {
   setTimeout(() => void runScheduledJobs(), 15_000).unref();
   setInterval(() => void runScheduledJobs(), intervalMs).unref();

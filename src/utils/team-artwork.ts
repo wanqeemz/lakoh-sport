@@ -1,3 +1,4 @@
+// PESANAN PASUKAN: fail logo/penaja untuk setiap tempat pada jersi (dada, belakang, lengan ...).
 import type { Prisma } from "../generated/prisma/client";
 
 /**

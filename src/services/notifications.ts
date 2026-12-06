@@ -1,3 +1,5 @@
+// Servis NOTIFIKASI: loceng dalam laman web, email dan push ke telefon.
+// Tidak pernah 'throw' supaya kegagalan notifikasi tidak membatalkan perubahan pesanan.
 import prisma from "../config/prisma";
 import { Prisma, type AdminRole } from "../generated/prisma/client";
 import { escapeHtml } from "../utils/html";
@@ -25,6 +27,7 @@ const frontendUrl = () => (process.env.FRONTEND_URL || "http://localhost:3000").
 const clip = (value: string, max: number) => (value.length > max ? `${value.slice(0, max - 1)}…` : value);
 
 /** True when created, false when the dedupe key was already used. */
+// Simpan notifikasi dalam pangkalan data (elak pendua menggunakan dedupe key).
 async function insert(data: Prisma.NotificationUncheckedCreateInput): Promise<boolean> {
   try {
     await prisma.notification.create({ data });
@@ -49,6 +52,7 @@ function fields(input: NotificationInput) {
   };
 }
 
+// Bina kandungan HTML email notifikasi.
 function emailHtml(name: string, input: NotificationInput, url: string | null, extraHtml = "") {
   return `
   <div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#111">
@@ -66,6 +70,7 @@ function emailHtml(name: string, input: NotificationInput, url: string | null, e
   </div>`;
 }
 
+// Hantar notifikasi kepada seorang pelanggan (loceng + push, dan email jika diminta).
 /**
  * Notify one customer. With `email`, the customer also gets the message by
  * email (only the first time for a given dedupe key).
@@ -103,6 +108,7 @@ export async function notifyCustomer(
   }
 }
 
+// Hantar notifikasi kepada semua admin yang mempunyai peranan tertentu.
 /** Notify every office user with one of these roles (default: full admins). */
 export async function notifyAdmins(input: NotificationInput, roles: AdminRole[] = ["ADMIN"]): Promise<void> {
   try {

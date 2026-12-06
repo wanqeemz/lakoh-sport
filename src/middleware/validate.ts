@@ -1,6 +1,9 @@
+// Middleware pengesahan data (validation) menggunakan Zod.
 import { Request, Response, NextFunction } from "express";
 import { ZodError, ZodSchema } from "zod";
 
+// Semak req.body mengikut schema Zod. Jika data salah, balas 400
+// bersama senarai ralat; jika betul, teruskan ke route.
 export function validate(schema: ZodSchema) {
   return (req: Request, res: Response, next: NextFunction) => {
     try {

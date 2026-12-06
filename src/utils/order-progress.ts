@@ -1,3 +1,5 @@
+// ALIRAN STATUS PESANAN: Pending -> Confirmed -> Processing -> Ready to Ship -> Shipped -> Delivered.
+// Menyelaraskan status pesanan dan status penghantaran.
 import type { OrderStatus, ShippingStatus } from "../generated/prisma/client";
 
 /**
@@ -17,6 +19,7 @@ import type { OrderStatus, ShippingStatus } from "../generated/prisma/client";
  * only possible once the order is paid and in Processing.
  */
 
+// Senarai langkah mengikut urutan.
 export const ORDER_STEPS = ["PENDING", "CONFIRMED", "PROCESSING", "READY_TO_SHIP", "SHIPPED", "DELIVERED"] as const;
 export type OrderStep = (typeof ORDER_STEPS)[number];
 
@@ -29,6 +32,7 @@ export const STEP_LABEL: Record<OrderStep, string> = {
   DELIVERED: "Delivered",
 };
 
+// Nilai status pesanan dan status penghantaran bagi setiap langkah.
 export const STEP_FIELDS: Record<OrderStep, { status: OrderStatus; shippingStatus: ShippingStatus }> = {
   PENDING: { status: "PENDING", shippingStatus: "NOT_SHIPPED" },
   CONFIRMED: { status: "CONFIRMED", shippingStatus: "NOT_SHIPPED" },
@@ -39,6 +43,7 @@ export const STEP_FIELDS: Record<OrderStep, { status: OrderStatus; shippingStatu
 };
 
 /** Where an order is in the flow (null = cancelled). */
+// Tentukan pesanan ini berada di langkah mana.
 export function orderStep(order: { status: OrderStatus; shippingStatus: ShippingStatus }): OrderStep | null {
   if (order.status === "CANCELLED") return null;
   if (order.status === "COMPLETED" || order.shippingStatus === "DELIVERED") return "DELIVERED";
@@ -54,6 +59,8 @@ export const stepIndex = (step: OrderStep) => ORDER_STEPS.indexOf(step);
 /** Steps from which shipping & tracking can be used (the order is being prepared). */
 export const SHIPPING_STEPS: OrderStep[] = ["PROCESSING", "READY_TO_SHIP", "SHIPPED", "DELIVERED"];
 
+// Semak sama ada Office boleh pindahkan pesanan dari satu langkah ke langkah lain;
+// pulangkan sebab jika tidak boleh.
 /**
  * Why the office can't move an order from `from` to `to`, or null when it can.
  * Forward moves may skip steps. Going back is only for correcting the shipping

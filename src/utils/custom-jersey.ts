@@ -1,3 +1,5 @@
+// Peraturan JERSI CUSTOM (reka sendiri dalam 3D designer): harga ikut kuantiti,
+// bahagian jersi, fon, gaya kolar/lengan dan saiz.
 import { Prisma } from "../generated/prisma/client";
 
 /**
@@ -8,6 +10,7 @@ import { Prisma } from "../generated/prisma/client";
 
 // Price per jersey, based on the TOTAL number of custom jerseys in one order.
 // Tiers are checked top to bottom; the first one whose minimum is met applies.
+// Harga seunit berdasarkan JUMLAH jersi dalam satu pesanan (lebih banyak = lebih murah).
 export const CUSTOM_JERSEY_PRICE_TIERS = [
   { minQuantity: 50, unitPrice: "15.00" },
   { minQuantity: 20, unitPrice: "16.00" },
@@ -17,6 +20,7 @@ export const CUSTOM_JERSEY_PRICE_TIERS = [
 
 export const CUSTOM_JERSEY_MAX_PLAYERS_PER_ORDER = 500;
 
+// Cari harga seunit mengikut jadual harga di atas.
 export function customJerseyUnitPrice(totalQuantity: number): Prisma.Decimal {
   const tier =
     CUSTOM_JERSEY_PRICE_TIERS.find((t) => totalQuantity >= t.minQuantity) ??
@@ -24,6 +28,7 @@ export function customJerseyUnitPrice(totalQuantity: number): Prisma.Decimal {
   return new Prisma.Decimal(tier.unitPrice);
 }
 
+// Bahagian corak jersi (depan, belakang, lengan ...) yang boleh direka pelanggan.
 /**
  * Design format v2: the customer works on a flat template of the jersey's sewn
  * pattern pieces. Keep in sync with lakoh-sport-frontend/lib/jersey-design.ts.
@@ -76,6 +81,7 @@ export const MAX_DESIGN_LAYERS = 30;
 export const JERSEY_SIZES = ["4Y", "6Y", "8Y", "10Y", "12Y", "14Y", "XS", "S", "M", "L", "XL", "XXL"] as const;
 
 /** Short size summary for the order item's `size` column, e.g. "M×3, L×2". */
+// Ringkasan saiz untuk disimpan dalam pesanan, contoh "M×3, L×2".
 export function summarizeSizes(sizes: string[]): string {
   const counts = new Map<string, number>();
   for (const size of sizes) counts.set(size, (counts.get(size) ?? 0) + 1);

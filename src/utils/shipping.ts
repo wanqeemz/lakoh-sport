@@ -1,3 +1,5 @@
+// KOS PENGHANTARAN: harga kilogram pertama + harga setiap kilogram tambahan, ikut zon
+// (Semenanjung atau Sabah/Sarawak/Labuan).
 import { Prisma, type ProductCategory, type ShippingSettings } from "../generated/prisma/client";
 
 /**
@@ -15,14 +17,17 @@ export const ZONE_LABELS: Record<ShippingZone, string> = {
 };
 
 /** Sabah, Sarawak and Labuan are East Malaysia; everything else is Peninsular. */
+// Tentukan zon berdasarkan negeri.
 export function zoneOf(state: string): ShippingZone {
   return /sabah|sarawak|labuan/i.test(state) ? "EAST" : "WEST";
 }
 
+// Baca tetapan penghantaran yang ditetapkan oleh Office.
 export async function getShippingSettings(tx: Prisma.TransactionClient): Promise<ShippingSettings> {
   return tx.shippingSettings.upsert({ where: { id: 1 }, update: {}, create: { id: 1 } });
 }
 
+// Anggaran berat (gram) satu item mengikut kategori produk.
 export function categoryGrams(settings: ShippingSettings, category: ProductCategory): number {
   switch (category) {
     case "PANTS":
@@ -37,10 +42,12 @@ export function categoryGrams(settings: ShippingSettings, category: ProductCateg
 }
 
 /** Parcel weight in grams: the items plus packaging. */
+// Berat bungkusan = berat item + pembungkusan.
 export function parcelGrams(settings: ShippingSettings, itemGrams: number): number {
   return itemGrams > 0 ? itemGrams + settings.packagingGrams : 0;
 }
 
+// Kira kos penghantaran akhir untuk satu pesanan.
 export function shippingQuote(
   settings: ShippingSettings,
   input: { state: string; grams: number; subtotal: Prisma.Decimal }

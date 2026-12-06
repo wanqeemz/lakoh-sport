@@ -1,3 +1,4 @@
+// ROUTE KOD PROMO: pelanggan semak kod semasa checkout, Office urus kod promo.
 import { Router, type Response } from "express";
 import { z } from "zod";
 
@@ -48,6 +49,7 @@ const checkSchema = z
   })
   .strict();
 
+// POST /check: semak kod promo dan kira diskaun untuk troli pelanggan.
 promoRouter.post("/check", authenticate, checkLimit, async (req: AuthRequest, res) => {
   const body = checkSchema.safeParse(req.body);
   if (!body.success) return res.status(400).json({ success: false, message: body.error.issues[0]?.message });
@@ -71,6 +73,7 @@ promoRouter.post("/check", authenticate, checkLimit, async (req: AuthRequest, re
 
 // --- Office -----------------------------------------------------------------
 
+// --- Route Office ---
 export const adminPromoRouter = Router();
 adminPromoRouter.use(authenticateAdmin, authorizeAdmin("ADMIN"));
 
@@ -107,6 +110,7 @@ const promoSchema = z
   .refine((value) => value.type !== "PERCENT" || value.value <= 100, { message: "A percentage can't be more than 100", path: ["value"] })
   .refine((value) => !value.startsAt || !value.endsAt || value.startsAt < value.endsAt, { message: "The end date must be after the start date", path: ["endsAt"] });
 
+// GET: senarai kod promo beserta bilangan penggunaan.
 adminPromoRouter.get("/", async (_req, res) => {
   try {
     const promos = await prisma.promoCode.findMany({ orderBy: [{ isActive: "desc" }, { createdAt: "desc" }] });
@@ -132,6 +136,7 @@ const toData = (value: z.infer<typeof promoSchema>) => ({
   maxDiscount: value.type === "PERCENT" ? value.maxDiscount : null,
 });
 
+// POST: cipta kod promo baru.
 adminPromoRouter.post("/", async (req, res) => {
   const body = promoSchema.safeParse(req.body);
   if (!body.success) return res.status(400).json({ success: false, message: body.error.issues[0]?.message });
@@ -143,6 +148,7 @@ adminPromoRouter.post("/", async (req, res) => {
   }
 });
 
+// PUT: kemas kini kod promo (kod yang sudah digunakan tidak boleh ditukar nama).
 adminPromoRouter.put("/:id", async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ success: false, message: "Invalid promo code" });
@@ -163,6 +169,7 @@ adminPromoRouter.put("/:id", async (req, res) => {
   }
 });
 
+// DELETE: padam kod promo (hanya jika belum digunakan dalam pesanan).
 adminPromoRouter.delete("/:id", async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ success: false, message: "Invalid promo code" });

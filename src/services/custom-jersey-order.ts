@@ -1,3 +1,5 @@
+// Servis JERSI CUSTOM semasa membuat pesanan: muat gambar pelanggan
+// dan sediakan data item pesanan (reka bentuk, pratonton, pemain).
 import { Prisma } from "../generated/prisma/client";
 import { summarizeSizes, type JerseyPiece } from "../utils/custom-jersey";
 
@@ -44,6 +46,7 @@ export type CustomJerseyDesignInput = {
 
 type Upload = Prisma.CustomJerseyUploadGetPayload<object>;
 
+// Muat semua gambar yang digunakan dalam reka bentuk dan pastikan ia milik pelanggan ini.
 /**
  * Load every image the designs refer to. All of them must belong to this
  * customer, otherwise throws INVALID_UPLOADS.
@@ -73,6 +76,8 @@ export async function loadCustomerUploads(
   return new Map(uploads.map((upload) => [upload.id, upload]));
 }
 
+// Sediakan medan item pesanan untuk jersi custom (salinan reka bentuk, gambar pratonton,
+// ringkasan saiz dan senarai pemain).
 /**
  * Order-item fields for a custom jersey: design snapshot, preview, size summary
  * and players. Price is set by the caller (it depends on the whole order).

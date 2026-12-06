@@ -1,3 +1,4 @@
+// ROUTE BAYARAN PESANAN melalui Stripe Checkout.
 import { Router } from "express";
 
 import prisma from "../config/prisma";
@@ -25,6 +26,7 @@ import {
 
 export const orderPaymentsRouter = Router();
 
+// GET: tetapan Stripe yang boleh dilihat oleh frontend (tiada rahsia).
 orderPaymentsRouter.get("/payments/stripe/config", (_req, res) => {
   res.json({ success: true, data: stripePublicStatus() });
 });
@@ -35,6 +37,7 @@ orderPaymentsRouter.get("/payments/stripe/config", (_req, res) => {
  * record retired after the customer edited the order (FAILED) carries an
  * outdated amount. Returns true when this call recorded the payment.
  */
+// Rekod bayaran pesanan selepas Stripe mengesahkan bayaran.
 export async function recordOrderPayment(paymentId: number, orderId: number, session: CheckoutSession) {
   const recorded = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`;
@@ -57,6 +60,7 @@ const orderId = (value: unknown) => {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 };
 
+// POST: cipta halaman bayaran Stripe untuk satu pesanan dan pulangkan URLnya.
 orderPaymentsRouter.post("/orders/:id/payments/stripe", authenticate, async (req: AuthRequest, res) => {
   const id = orderId(req.params.id);
   if (!id) return res.status(400).json({ success: false, message: "Invalid order ID" });
@@ -119,6 +123,7 @@ orderPaymentsRouter.post("/orders/:id/payments/stripe", authenticate, async (req
   }
 });
 
+// POST /verify: semak status bayaran dengan Stripe selepas pelanggan kembali ke laman web.
 orderPaymentsRouter.post("/orders/:id/payments/stripe/verify", authenticate, async (req: AuthRequest, res) => {
   const id = orderId(req.params.id);
   if (!id) return res.status(400).json({ success: false, message: "Invalid order ID" });

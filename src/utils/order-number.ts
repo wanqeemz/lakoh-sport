@@ -1,3 +1,5 @@
+// Jana NOMBOR PESANAN yang mudah dibaca, contoh: LS-20261206-000052.
+// Format: LS-<tahun><bulan><hari>-<id pesanan 6 digit>.
 export function generateOrderNumber(
   orderId: number,
   date = new Date()

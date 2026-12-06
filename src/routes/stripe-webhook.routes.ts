@@ -1,3 +1,5 @@
+// WEBHOOK STRIPE: Stripe memanggil URL ini selepas pelanggan membayar.
+// Tandatangan disemak dahulu, kemudian pesanan/tempahan ditanda sebagai dibayar.
 import express, { Router } from "express";
 
 import prisma from "../config/prisma";
@@ -15,6 +17,7 @@ import { recordVerifiedBookingPayment } from "./facility-payments.routes";
  */
 export const stripeWebhookRouter = Router();
 
+// Terima body mentah (raw) kerana tandatangan Stripe dikira dari body asal.
 stripeWebhookRouter.post("/", express.raw({ type: "application/json", limit: "1mb" }), async (req, res) => {
   let config: ReturnType<typeof stripeConfig>;
   try {

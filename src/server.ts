@@ -1,3 +1,6 @@
+// TITIK MULA BACKEND (Express API, port 5000).
+// Fail ini mencipta pelayan, memasang middleware, mendaftar semua route /api/...
+// dan memulakan tugas berjadual (scheduler).
 import dotenv from "dotenv";
 
 dotenv.config();
@@ -38,6 +41,7 @@ import { stockAlertsRouter, wishlistRouter } from "./routes/wishlist.routes";
 import { adminReportsRouter } from "./routes/admin-reports.routes";
 import { companyRouter } from "./routes/company.routes";
 
+// Cipta aplikasi Express.
 const app = express();
 
 // Stripe signs the raw body: this must come before the JSON parser.
@@ -48,6 +52,7 @@ app.use(express.json());
 // Invoice downloads read their file name from Content-Disposition.
 app.use(cors({ exposedHeaders: ["Content-Disposition"] }));
 
+// Hidangkan fail yang dimuat naik (gambar produk, logo, lampiran chat) dari folder uploads.
 app.use(
   "/uploads",
   express.static(path.join(process.cwd(), "uploads"), {
@@ -61,6 +66,7 @@ app.use(
   })
 );
 
+// Route semakan ringkas: untuk memastikan API sedang berjalan.
 app.get("/api/health", (req, res) => {
   res.json({
     success: true,
@@ -68,6 +74,8 @@ app.get("/api/health", (req, res) => {
   });
 });
 
+// === Pendaftaran semua route API ===
+// Setiap baris app.use menyambungkan satu URL kepada satu fail dalam folder routes/.
 // Before the products and orders routers: /api/products/:id/reviews, /api/orders/:id/received …
 app.use("/api", orderReviewsRouter);
 app.use("/api/products", productsRoutes);
@@ -108,6 +116,7 @@ app.use("/api/facility-bookings", facilityBookingsRouter);
 app.use("/api", facilityPaymentsRouter);
 app.use("/api", orderPaymentsRouter);
 
+// Mulakan pelayan pada port 5000.
 const PORT = 5000;
 
 app.listen(PORT, () => {
@@ -115,6 +124,7 @@ app.listen(PORT, () => {
   goLiveCheck();
 });
 
+// === Tugas berjadual ===
 // Release expired pitch holds (and their payment links) every minute.
 const sweepBookings = () =>
   expireUnpaidBookings().catch((error) => console.error("Expiring pitch holds failed:", error instanceof Error ? error.message : error));

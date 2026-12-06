@@ -1,5 +1,7 @@
+// Peralihan status pesanan yang dibenarkan (contoh: PENDING boleh jadi CONFIRMED atau CANCELLED).
 import { OrderStatus } from "../generated/prisma/client";
 
+// Untuk setiap status, senarai status seterusnya yang dibenarkan.
 const allowedTransitions: Record<OrderStatus, OrderStatus[]> = {
   PENDING: [
     OrderStatus.CONFIRMED,
@@ -20,6 +22,7 @@ const allowedTransitions: Record<OrderStatus, OrderStatus[]> = {
   CANCELLED: [],
 };
 
+// Pulangkan true jika status boleh ditukar dari currentStatus ke newStatus.
 export function canUpdateOrderStatus(
   currentStatus: OrderStatus,
   newStatus: OrderStatus

@@ -1,3 +1,4 @@
+// ROUTE CHAT: perbualan antara pelanggan (/api/chat) dan Office (/api/admin/chat).
 import { Router, type Response } from "express";
 import { z } from "zod";
 
@@ -65,6 +66,7 @@ type MessageRow = {
   admin: { name: string } | null;
 };
 
+// Tetapan chat (waktu operasi, mesej sambutan).
 async function getSettings() {
   return (
     (await prisma.chatSettings.findUnique({ where: { id: 1 } })) ??
@@ -78,6 +80,7 @@ function settingsJson(settings: Awaited<ReturnType<typeof getSettings>>) {
 
 // An admin counts as online while the office has made a request in the last 2 minutes.
 const ONLINE_MS = 2 * 60 * 1000;
+// Semak sama ada ada admin yang 'online' sekarang.
 async function officeOnline() {
   const admin = await prisma.admin.findFirst({ where: { lastSeenAt: { gte: new Date(Date.now() - ONLINE_MS) } }, select: { id: true } });
   return Boolean(admin);
@@ -106,6 +109,7 @@ function preview(body: string, attachment: { name: string; type: string } | null
 }
 
 /** Messages after `after` (or the latest page), oldest first. */
+// Dapatkan mesej dalam satu perbualan (hanya yang baru jika 'after' diberi).
 async function messagesOf(threadId: number, afterParam: unknown) {
   const after = Number(afterParam);
   if (Number.isSafeInteger(after) && after > 0) {
@@ -169,6 +173,7 @@ function fail(res: Response, error: unknown, message: string) {
 }
 
 /** Body text and optional attachment of a new message; sends the 400 itself when invalid. */
+// Baca mesej yang dihantar (teks dan/atau lampiran) dari request.
 async function readMessage(req: AuthRequest | AdminAuthRequest, res: Response) {
   const attachment = await readAttachment(req, res);
   if (attachment === undefined) return null;
@@ -190,6 +195,7 @@ const attachmentData = (attachment: StoredAttachment | null) =>
 
 /* ---------- Customer ---------- */
 
+// --- Route untuk PELANGGAN ---
 chatRouter.get("/settings", async (_req, res) => {
   try {
     const [settings, online] = await Promise.all([getSettings(), officeOnline()]);
@@ -218,6 +224,7 @@ chatRouter.get("/threads", authenticate, async (req: AuthRequest, res) => {
   }
 });
 
+// POST: pelanggan mulakan perbualan baru.
 chatRouter.post("/threads", authenticate, sendLimit, async (req: AuthRequest, res) => {
   const parsed = newThreadSchema.safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0]?.message });
@@ -280,6 +287,7 @@ async function alertOffice(customerId: number, threadId: number, text: string) {
   );
 }
 
+// POST: pelanggan hantar mesej dalam perbualan.
 chatRouter.post("/threads/:id/messages", authenticate, sendLimit, async (req: AuthRequest, res) => {
   const customerId = req.customerId!;
   const id = idParam(req.params.id);
@@ -321,6 +329,7 @@ chatRouter.post("/threads/:id/read", authenticate, async (req: AuthRequest, res)
   }
 });
 
+// POST: pelanggan tutup perbualan.
 chatRouter.post("/threads/:id/close", authenticate, async (req: AuthRequest, res) => {
   try {
     const thread = await ownThread(req, res);
@@ -350,6 +359,7 @@ const settingsSchema = z
   })
   .strict();
 
+// --- Route untuk OFFICE (admin) ---
 adminChatRouter.get("/settings", async (_req, res) => {
   try {
     return res.json({ success: true, data: settingsJson(await getSettings()) });
@@ -381,6 +391,7 @@ adminChatRouter.get("/unread", async (_req, res) => {
 
 const customerSelect = { id: true, name: true, email: true, phone: true, avatarUrl: true } as const;
 
+// GET: senarai semua perbualan pelanggan.
 adminChatRouter.get("/", async (req, res) => {
   const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
   const status = req.query.status === "OPEN" || req.query.status === "CLOSED" ? req.query.status : undefined;
@@ -428,6 +439,7 @@ adminChatRouter.get("/:id", async (req, res) => {
   }
 });
 
+// POST: admin balas mesej pelanggan.
 adminChatRouter.post("/:id", async (req: AdminAuthRequest, res) => {
   const id = idParam(req.params.id);
   if (!id) return res.status(400).json({ success: false, message: "Invalid conversation" });

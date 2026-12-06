@@ -1,3 +1,4 @@
+// Peraturan KATA LALUAN baru (panjang, huruf besar/kecil, nombor ...) untuk pelanggan dan admin.
 import { z } from "zod";
 
 /**
@@ -5,6 +6,7 @@ import { z } from "zod";
  * Login is not checked against these, so older passwords still sign in.
  * Keep in step with lib/password-policy.ts in the frontend.
  */
+// Senarai peraturan; setiap satu ada ujian dan mesej ralat.
 export const PASSWORD_RULES: { test: (value: string) => boolean; message: string }[] = [
   { test: (value) => value.length >= 8, message: "Password must be at least 8 characters" },
   { test: (value) => /[A-Z]/.test(value), message: "Password must include an uppercase letter (A-Z)" },
@@ -16,6 +18,7 @@ export const PASSWORD_RULES: { test: (value: string) => boolean; message: string
   { test: (value) => Buffer.byteLength(value, "utf8") <= 72, message: "Password must not exceed 72 characters" },
 ];
 
+// Schema Zod yang menyemak kata laluan mengikut semua peraturan di atas.
 export const newPasswordSchema = z.string().superRefine((value, ctx) => {
   const failed = PASSWORD_RULES.find((rule) => !rule.test(value));
   if (failed) ctx.addIssue({ code: "custom", message: failed.message });

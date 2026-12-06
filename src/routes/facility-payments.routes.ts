@@ -1,3 +1,4 @@
+// ROUTE BAYARAN TEMPAHAN PADANG melalui Stripe.
 import { Router } from "express";
 import prisma from "../config/prisma";
 import { authenticate, type AuthRequest } from "../middleware/auth";
@@ -18,6 +19,7 @@ const bookingTime = (date: Date) =>
   new Intl.DateTimeFormat("en-MY", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kuala_Lumpur" }).format(date);
 
 /** Bell (and email) once a booking is paid and confirmed. Never throws. */
+// Maklumkan pelanggan dan Office bahawa tempahan telah disahkan.
 async function notifyBookingConfirmed(bookingId: number) {
   try {
     const booking = await prisma.facilityBooking.findUnique({ where: { id: bookingId }, include: { customer: { select: { name: true } } } });
@@ -48,6 +50,7 @@ async function notifyBookingConfirmed(bookingId: number) {
 export const facilityPaymentsRouter = Router();
 
 /** Record a booking payment from a Stripe session already checked with sessionPaid(). */
+// Rekod bayaran tempahan selepas disahkan oleh Stripe.
 export async function recordVerifiedBookingPayment(booking: { id: number; facilityId: number }, session: CheckoutSession) {
       let recorded = false;
       await prisma.$transaction(async tx => {
@@ -83,6 +86,7 @@ export async function recordVerifiedBookingPayment(booking: { id: number; facili
  * Release unpaid holds that have run out (every minute): free their slots and
  * close their Stripe payment pages, so nobody pays for a time they no longer hold.
  */
+// Batalkan tempahan yang tidak dibayar dalam masa (dijalankan setiap minit dari server.ts).
 export async function expireUnpaidBookings() {
   const now = new Date();
   const expired = await prisma.facilityBooking.findMany({
@@ -104,6 +108,7 @@ export async function expireUnpaidBookings() {
 const AWAITING = "This booking is no longer awaiting payment. Please check My Bookings.";
 
 // Customer: open (or reuse) the Stripe payment page for a held booking.
+// POST: cipta halaman bayaran Stripe untuk satu tempahan.
 facilityPaymentsRouter.post("/facility-bookings/:id/payments/stripe", authenticate, async (req: AuthRequest, res) => {
   const id = idSchema.safeParse(req.params.id);
   if (!id.success) return res.status(400).json({ success: false, message: "Invalid booking ID" });
@@ -155,6 +160,7 @@ facilityPaymentsRouter.post("/facility-bookings/:id/payments/stripe", authentica
 });
 
 // Customer: check with Stripe after coming back. Never trusts paid flags from the browser.
+// POST /verify: semak dengan Stripe sama ada tempahan sudah dibayar.
 facilityPaymentsRouter.post("/facility-bookings/:id/payments/stripe/verify", authenticate, async (req: AuthRequest, res) => {
   const id = idSchema.safeParse(req.params.id);
   if (!id.success) return res.status(400).json({ success: false, message: "Invalid request" });

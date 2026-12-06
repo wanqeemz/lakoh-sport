@@ -1,6 +1,8 @@
+// Schema Zod untuk data admin (daftar dan log masuk).
 import { z } from "zod";
 import { newPasswordSchema } from "../utils/password-policy";
 
+// Data yang wajib semasa mendaftar admin baru.
 export const registerAdminSchema = z.object({
   name: z
     .string()
@@ -16,6 +18,7 @@ export const registerAdminSchema = z.object({
   password: newPasswordSchema,
 });
 
+// Data log masuk admin: email dan kata laluan.
 export const loginAdminSchema = z.object({
   email: z
     .string()

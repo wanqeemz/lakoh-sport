@@ -1,3 +1,4 @@
+// Fungsi bantuan untuk WARNA PRODUK (disimpan sebagai JSON dalam jadual products).
 /** A product colour as stored in `products.colors`. */
 export type ProductColor = { name: string; hex: string; images: string[] };
 

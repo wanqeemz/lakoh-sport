@@ -1,3 +1,5 @@
+// Tetapan muat naik gambar produk menggunakan multer.
+// Fail disimpan dalam folder uploads/products dengan nama unik.
 // import multer from "multer";
 // import path from "path";
 
@@ -24,6 +26,7 @@
 import multer from "multer";
 import path from "path";
 
+// Tentukan folder simpanan dan nama fail (masa + nombor rawak) supaya tiada nama bertindih.
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
     cb(null, "uploads/products");
@@ -40,6 +43,7 @@ const storage = multer.diskStorage({
   },
 });
 
+// Tapis jenis fail: hanya gambar (JPEG, PNG, WebP ...) dibenarkan.
 const fileFilter: multer.Options["fileFilter"] = (
   _req,
   file,
@@ -58,6 +62,7 @@ const fileFilter: multer.Options["fileFilter"] = (
   }
 };
 
+// Middleware muat naik yang digunakan oleh route produk (had saiz + penapis jenis fail).
 export const uploadProductImage = multer({
   storage,
   fileFilter,

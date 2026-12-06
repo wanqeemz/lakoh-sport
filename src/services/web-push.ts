@@ -1,3 +1,4 @@
+// WEB PUSH (notifikasi PWA ke skrin telefon) menggunakan kunci VAPID.
 import webpush, { WebPushError } from "web-push";
 
 import prisma from "../config/prisma";
@@ -31,6 +32,7 @@ export const MAX_DEVICES = 10;
 // server can't be made to send requests anywhere else.
 const PUSH_HOSTS = [".googleapis.com", ".push.apple.com", ".mozilla.com", ".mozaws.net", ".notify.windows.com"];
 
+// Keselamatan: hanya hantar ke pelayan push yang sah (Google, Mozilla, Apple, Microsoft).
 export function isPushServiceUrl(endpoint: string) {
   try {
     const url = new URL(endpoint);
@@ -65,6 +67,7 @@ function pushReady() {
 
 type Subscription = { id: number; endpoint: string; p256dh: string; auth: string };
 
+// Hantar satu mesej ke satu peranti; padam langganan yang sudah tidak sah.
 async function deliver(subscription: Subscription, payload: string) {
   try {
     await webpush.sendNotification(
@@ -84,6 +87,7 @@ async function deliver(subscription: Subscription, payload: string) {
 }
 
 /** Send a notification to every device of one customer or office user. */
+// Hantar notifikasi ke semua peranti seorang pelanggan atau admin.
 export async function sendPush(owner: PushOwner, message: PushMessage, only?: { endpoint: string }): Promise<void> {
   if (!pushReady()) return;
   try {

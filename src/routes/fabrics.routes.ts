@@ -1,3 +1,4 @@
+// ROUTE JENIS KAIN: senarai untuk pelanggan (/api/jersey-fabrics) dan pengurusan di Office.
 import { Router } from "express";
 import { z } from "zod";
 
@@ -18,6 +19,7 @@ import { activeFabrics, fabricJson } from "../utils/fabrics";
 
 export const fabricsRouter = Router();
 
+// GET: senarai kain yang ditawarkan kepada pelanggan.
 fabricsRouter.get("/", async (_req, res) => {
   try {
     res.json({ success: true, data: (await activeFabrics(prisma)).map(fabricJson) });
@@ -44,6 +46,7 @@ const fabricSchema = z
   })
   .strict();
 
+// --- Route Office: tambah, ubah dan padam kain ---
 export const adminFabricsRouter = Router();
 adminFabricsRouter.use(authenticateAdmin, authorizeAdmin("ADMIN"));
 
@@ -68,6 +71,7 @@ function saveError(res: import("express").Response, error: unknown, fallback: st
   return res.status(500).json({ success: false, message: fallback });
 }
 
+// POST: tambah kain baru.
 adminFabricsRouter.post("/", async (req, res) => {
   const body = fabricSchema.safeParse(req.body);
   if (!body.success) return res.status(400).json({ success: false, message: body.error.issues[0]?.message ?? "Invalid fabric" });
@@ -84,6 +88,7 @@ const idOf = (value: string | string[] | undefined) => {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 };
 
+// PUT: kemas kini kain.
 adminFabricsRouter.put("/:id", async (req, res) => {
   const id = idOf(req.params.id);
   if (!id) return res.status(400).json({ success: false, message: "Invalid fabric ID" });
@@ -100,6 +105,7 @@ adminFabricsRouter.put("/:id", async (req, res) => {
   }
 });
 
+// DELETE: padam kain.
 adminFabricsRouter.delete("/:id", async (req, res) => {
   const id = idOf(req.params.id);
   if (!id) return res.status(400).json({ success: false, message: "Invalid fabric ID" });

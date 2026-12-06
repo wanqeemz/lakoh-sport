@@ -1,3 +1,4 @@
+// ROUTE JERSI CUSTOM (/api/custom-jersey): jadual harga dan muat naik gambar logo untuk designer.
 import { Router } from "express";
 import multer from "multer";
 import sharp from "sharp";
@@ -32,10 +33,12 @@ const upload = multer({
   },
 }).single("file");
 
+// GET /pricing: jadual harga ikut kuantiti.
 customJerseyRouter.get("/pricing", (_req, res) => {
   res.json({ success: true, data: { tiers: CUSTOM_JERSEY_PRICE_TIERS } });
 });
 
+// POST /uploads: pelanggan muat naik gambar/logo untuk diletak pada jersi.
 customJerseyRouter.post("/uploads", authenticate, (req: AuthRequest, res) => {
   upload(req, res, async (uploadError: unknown) => {
     if (uploadError) {

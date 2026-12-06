@@ -1,3 +1,4 @@
+// Muat naik GAMBAR dan VIDEO untuk galeri produk dan ulasan pelanggan (dengan semakan keselamatan).
 import crypto from "crypto";
 import fs from "fs/promises";
 import multer from "multer";
@@ -26,11 +27,13 @@ export type StoredMedia = { url: string; kind: "image" | "video"; size: number }
 
 class MediaError extends Error {}
 
+// Multer: terima satu fail dalam memori, had saiz video 50 MB.
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MEDIA_VIDEO_MAX_BYTES, files: 1, fields: 2 },
 }).single("file");
 
+// Kenal pasti jenis video (MP4/MOV/WebM) dari bait awal fail.
 function videoKind(data: Buffer): { ext: string } | null {
   if (data.length > 12 && data.subarray(4, 8).toString("latin1") === "ftyp") {
     const brand = data.subarray(8, 12).toString("latin1");
@@ -40,6 +43,7 @@ function videoKind(data: Buffer): { ext: string } | null {
   return null;
 }
 
+// Simpan fail: gambar diproses semula (buang data GPS/EXIF), video disemak dahulu.
 async function save(file: Express.Multer.File, folder: string, prefix: string): Promise<StoredMedia> {
   const data = file.buffer;
   if (!data.length) throw new MediaError("The file is empty.");

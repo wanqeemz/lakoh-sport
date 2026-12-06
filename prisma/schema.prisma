@@ -1,18 +1,23 @@
+// SKEMA PANGKALAN DATA (Prisma). Setiap "model" = satu jadual dalam MySQL,
+// setiap "enum" = senarai nilai tetap. Ubah fail ini, kemudian jalankan prisma migrate.
 // This is your Prisma schema file,
 // learn more about it in the docs: https://pris.ly/d/prisma-schema
 
 // Get a free hosted Postgres database in seconds: `npx create-db`
 
+// Penjana kod Prisma Client (fail dalam src/generated/prisma).
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
 }
 
+// Jenis pangkalan data: MySQL (sambungan dari DATABASE_URL dalam .env).
 datasource db {
   provider = "mysql"
 }
 
 // What kind of item a shop product is (shop filters and admin).
+// Kategori produk: jersi, seluar, stokin, aksesori.
 enum ProductCategory {
   JERSEY
   PANTS
@@ -20,6 +25,7 @@ enum ProductCategory {
   ACCESSORY
 }
 
+// JADUAL PRODUK: maklumat produk yang dijual di kedai.
 model Product {
   id          Int             @id @default(autoincrement())
   // The store's own product code (e.g. "LSJ-001"), set by the office. Optional; shown on the product page when set.
@@ -55,6 +61,7 @@ model Product {
   @@map("products")
 }
 
+// JADUAL PELANGGAN: akaun pelanggan (log masuk, profil, alamat).
 model Customer {
   id               Int             @id @default(autoincrement())
   name             String
@@ -91,6 +98,7 @@ model Customer {
 
 // "Forgot password" links. Only a SHA-256 hash of the emailed token is stored;
 // each link works once and expires after 30 minutes.
+// Token untuk set semula kata laluan (pautan lupa kata laluan).
 model PasswordReset {
   id         Int       @id @default(autoincrement())
   customerId Int
@@ -105,6 +113,7 @@ model PasswordReset {
   @@map("password_resets")
 }
 
+// Jenis fail yang dimuat naik untuk jersi (logo / gambar).
 enum CustomJerseyUploadKind {
   ARTWORK
   PREVIEW
@@ -112,6 +121,7 @@ enum CustomJerseyUploadKind {
 
 // Images a customer uploads for their own custom jersey design
 // (logos, sponsors, full designs) and the 3D preview captured at add-to-cart.
+// Gambar/logo yang dimuat naik oleh pelanggan untuk jersi custom atau pesanan pasukan.
 model CustomJerseyUpload {
   id           Int                    @id @default(autoincrement())
   customerId   Int
@@ -131,6 +141,7 @@ model CustomJerseyUpload {
 }
 
 // One row per player on a custom jersey order item.
+// Senarai pemain (nama, nombor, saiz) bagi satu item jersi.
 model OrderItemPlayer {
   id          Int    @id @default(autoincrement())
   orderItemId Int
@@ -144,6 +155,7 @@ model OrderItemPlayer {
   @@map("order_item_players")
 }
 
+// JADUAL PESANAN: satu pesanan pelanggan (jumlah, status, alamat, promo, penghantaran).
 model Order {
   id          Int         @id @default(autoincrement())
   orderNumber String      @unique
@@ -205,6 +217,7 @@ model Order {
   @@map("orders")
 }
 
+// JADUAL ITEM PESANAN: setiap produk/jersi dalam satu pesanan (harga disalin semasa membeli).
 model OrderItem {
   id      Int @id @default(autoincrement())
   orderId Int
@@ -264,6 +277,7 @@ model OrderItem {
   @@map("order_items")
 }
 
+// Status pesanan.
 enum OrderStatus {
   PENDING
   CONFIRMED
@@ -274,6 +288,7 @@ enum OrderStatus {
 
 // Custom jersey flow after payment. Order Received, Payment Confirmed and
 // Completed come from createdAt, paymentStatus and status.
+// Peringkat pengeluaran jersi custom (reka bentuk -> pengeluaran -> siap).
 enum ProductionStage {
   DESIGN_SUBMITTED
   DESIGN_UNDER_REVIEW
@@ -285,6 +300,7 @@ enum ProductionStage {
   READY
 }
 
+// Status bayaran.
 enum PaymentStatus {
   UNPAID
   PAID
@@ -292,6 +308,7 @@ enum PaymentStatus {
   REFUNDED
 }
 
+// Status penghantaran.
 enum ShippingStatus {
   NOT_SHIPPED
   READY_TO_SHIP
@@ -299,18 +316,21 @@ enum ShippingStatus {
   DELIVERED
 }
 
+// Peranan admin (ADMIN penuh, SALES_ADMIN, dan lain-lain).
 enum AdminRole {
   ADMIN
   SALES_ADMIN
 }
 
 /// Light / dark / follow the device. Each account (customer or admin) has its own.
+// Pilihan tema paparan (terang / gelap / ikut sistem).
 enum ThemePreference {
   LIGHT
   DARK
   SYSTEM
 }
 
+// JADUAL ADMIN: pengguna Office.
 model Admin {
   id              Int             @id @default(autoincrement())
   name            String
@@ -332,6 +352,7 @@ model Admin {
   @@map("admins")
 }
 
+// STOK: bilangan stok bagi setiap gabungan produk + warna + saiz.
 model ProductVariant {
   id                 Int       @id @default(autoincrement())
   productId          Int
@@ -351,6 +372,7 @@ model ProductVariant {
   @@map("product_variants")
 }
 
+// Sejarah perubahan status pesanan (siapa dan bila).
 model OrderStatusHistory {
   id        Int         @id @default(autoincrement())
   orderId   Int
@@ -363,6 +385,7 @@ model OrderStatusHistory {
   @@map("order_status_history")
 }
 
+// Sejarah peringkat pengeluaran jersi custom.
 model OrderStageHistory {
   id        Int             @id @default(autoincrement())
   orderId   Int
@@ -378,6 +401,7 @@ model OrderStageHistory {
 
 // In-site notification for one customer or one office user. dedupeKey stops the
 // same event (e.g. a payment callback arriving twice) from notifying twice.
+// NOTIFIKASI loceng untuk pelanggan dan admin.
 model Notification {
   id         Int       @id @default(autoincrement())
   customerId Int?
@@ -400,6 +424,7 @@ model Notification {
 
 // Web push (PWA): one row per device/browser that turned notifications on,
 // for a customer or an office user. Removed when the push service says it is gone.
+// Peranti yang menerima notifikasi push (PWA).
 model PushSubscription {
   id         Int       @id @default(autoincrement())
   customerId Int?
@@ -419,6 +444,7 @@ model PushSubscription {
   @@map("push_subscriptions")
 }
 
+// BAYARAN: rekod bayaran bagi pesanan (Stripe atau manual).
 model Payment {
   id              Int           @id @default(autoincrement())
   orderId         Int
@@ -442,6 +468,7 @@ model Payment {
   @@map("payments")
 }
 
+// REKA BENTUK JERSI yang disimpan oleh pelanggan (boleh dikongsi / dalam galeri).
 model JerseyDesign {
   id              Int                 @id @default(autoincrement())
   customerId      Int
@@ -469,6 +496,7 @@ model JerseyDesign {
   @@map("jersey_designs")
 }
 
+// Templat jersi (model lama untuk jersi custom).
 model JerseyTemplate {
   id          Int     @id @default(autoincrement())
   name        String
@@ -501,6 +529,7 @@ model JerseyTemplate {
   @@map("jersey_templates")
 }
 
+// PADANG: padang bola yang boleh ditempah (waktu operasi, harga sejam).
 model Facility {
   id          Int                   @id @default(autoincrement())
   name        String                @db.VarChar(150)
@@ -519,6 +548,7 @@ model Facility {
   @@map("facilities")
 }
 
+// TEMPAHAN PADANG oleh pelanggan.
 model FacilityBooking {
   id              Int                   @id @default(autoincrement())
   reference       String                @unique @db.VarChar(50)
@@ -556,6 +586,7 @@ model FacilityBooking {
   @@map("facility_bookings")
 }
 
+// Slot jam bagi setiap tempahan (menghalang slot yang sama ditempah dua kali).
 model FacilityBookingSlot {
   id         Int             @id @default(autoincrement())
   facilityId Int
@@ -569,6 +600,7 @@ model FacilityBookingSlot {
   @@map("facility_booking_slots")
 }
 
+// Status tempahan padang.
 enum FacilityBookingStatus {
   PENDING
   EXPIRED
@@ -579,6 +611,7 @@ enum FacilityBookingStatus {
 
 // Fabrics a customer can choose for a custom jersey. Edited in Office > Settings.
 // The surcharge is added to the bulk price of every jersey in that fabric.
+// JENIS KAIN jersi custom dan caj tambahannya.
 model JerseyFabric {
   id          Int      @id @default(autoincrement())
   code        String   @unique @db.VarChar(40)
@@ -595,6 +628,7 @@ model JerseyFabric {
 }
 
 // Courier rates by zone and weight (one row, id 1). Edited in Office > Settings.
+// Tetapan kadar penghantaran (harga kg pertama dan kg tambahan setiap zon).
 model ShippingSettings {
   id                Int      @id @default(1)
   // Peninsular Malaysia
@@ -617,6 +651,7 @@ model ShippingSettings {
   @@map("shipping_settings")
 }
 
+// Status permohonan reka bentuk untuk galeri awam.
 enum DesignGalleryStatus {
   PRIVATE
   PENDING
@@ -624,6 +659,7 @@ enum DesignGalleryStatus {
   REJECTED
 }
 
+// Status ulasan (menunggu / dipaparkan / disembunyikan).
 enum ReviewStatus {
   PENDING
   APPROVED
@@ -634,6 +670,7 @@ enum ReviewStatus {
 /// sends it back for approval. Only APPROVED + featured reviews appear on the Home page.
 // A customer's rating of a product they bought, written once the order is received
 // (one per product per order). Shown on the product page; the office can hide it.
+// ULASAN PRODUK oleh pelanggan selepas pesanan diterima.
 model ProductReview {
   id         Int      @id @default(autoincrement())
   productId  Int
@@ -660,6 +697,7 @@ model ProductReview {
 }
 
 // Wishlist: products a customer keeps to buy later (Profile › Wishlist, heart on products).
+// WISHLIST: produk yang disimpan oleh pelanggan.
 model WishlistItem {
   id         Int      @id @default(autoincrement())
   customerId Int
@@ -676,6 +714,7 @@ model WishlistItem {
 
 // "Notify me when it's back": a customer waiting for a sold-out colour + size.
 // The scheduler tells them (bell, phone, email) once it is back in stock, then sets notifiedAt.
+// Permintaan Notify me apabila saiz/warna yang habis ada stok semula.
 model StockAlert {
   id         Int       @id @default(autoincrement())
   customerId Int
@@ -694,6 +733,7 @@ model StockAlert {
   @@map("stock_alerts")
 }
 
+// Ulasan kedai (model lama; ulasan kini dibuat per produk dalam ProductReview).
 model Review {
   id         Int          @id @default(autoincrement())
   customerId Int          @unique
@@ -712,6 +752,7 @@ model Review {
   @@map("reviews")
 }
 
+// Jenis promo: peratus atau nilai tetap (RM).
 enum PromoType {
   PERCENT
   FIXED
@@ -719,6 +760,7 @@ enum PromoType {
 
 /// Discount code typed at checkout. Takes money off the items (not delivery).
 /// Uses are counted from orders that are not cancelled.
+// KOD PROMO yang dimasukkan semasa checkout.
 model PromoCode {
   id               Int       @id @default(autoincrement())
   code             String    @unique @db.VarChar(40)
@@ -745,6 +787,7 @@ model PromoCode {
   @@map("promo_codes")
 }
 
+// Jenis penutupan: cuti / tutup / penyelenggaraan.
 enum ClosureKind {
   HOLIDAY
   CLOSED
@@ -754,6 +797,7 @@ enum ClosureKind {
 /// Days when a pitch (or, with no facility, all of Lakoh Sport) is not open:
 /// public holidays, company closures and pitch maintenance. Dates are Malaysian
 /// calendar days, endDate inclusive. No bookings can be made on these days.
+// Hari padang atau syarikat ditutup.
 model Closure {
   id         Int         @id @default(autoincrement())
   title      String      @db.VarChar(150)
@@ -775,16 +819,19 @@ model Closure {
 
 // "Chat with us": conversations between a customer and the office. A customer
 // can start a new conversation; closed ones stay readable as history.
+// Pengirim mesej chat: pelanggan atau admin.
 enum ChatSender {
   CUSTOMER
   ADMIN
 }
 
+// Status perbualan chat: terbuka / ditutup.
 enum ChatThreadStatus {
   OPEN
   CLOSED
 }
 
+// PERBUALAN CHAT antara pelanggan dan Office.
 model ChatThread {
   id            Int              @id @default(autoincrement())
   customerId    Int
@@ -802,6 +849,7 @@ model ChatThread {
   @@map("chat_threads")
 }
 
+// Mesej dalam perbualan chat (teks dan lampiran).
 model ChatMessage {
   id             Int        @id @default(autoincrement())
   threadId       Int
@@ -827,6 +875,7 @@ model ChatMessage {
 }
 
 // Chat box settings (one row): WhatsApp number for the hand-off, reply hours, greeting.
+// Tetapan chat (waktu operasi, mesej sambutan).
 model ChatSettings {
   id             Int      @id @default(1)
   whatsappNumber String?  @db.VarChar(20)
@@ -838,6 +887,7 @@ model ChatSettings {
 }
 
 // Shop size chart per product category (jersey, pants): values in cm per size.
+// Carta saiz (ukuran cm) setiap kategori.
 model SizeChart {
   category  ProductCategory @id
   rows      Json
@@ -849,11 +899,13 @@ model SizeChart {
 
 // Email codes: sign-up verification and two-step sign-in. Only an HMAC of the
 // 6-digit code is stored; a code expires after 10 minutes or 5 wrong tries.
+// Tujuan kod email: pendaftaran atau log masuk dua langkah.
 enum EmailCodePurpose {
   SIGNUP
   LOGIN
 }
 
+// Kod email 6 digit (OTP) yang disimpan dalam bentuk hash.
 model EmailCode {
   id         Int              @id @default(autoincrement())
   // Random id the browser holds for this verification (SHA-256 stored).
@@ -877,6 +929,7 @@ model EmailCode {
 /// Tax invoice for a paid order. Numbered INV-<year>-<00001> and issued once,
 /// with the company details copied in, so a later change in Office › Settings
 /// doesn't rewrite invoices already given to customers.
+// INVOIS bagi pesanan yang telah dibayar.
 model Invoice {
   id        Int      @id @default(autoincrement())
   number    String   @unique @db.VarChar(30)
@@ -892,6 +945,7 @@ model Invoice {
 }
 
 /// The store's own details printed on invoices (one row, id 1). Office › Settings.
+// Maklumat syarikat (nama, alamat, logo) untuk invois dan laman web.
 model CompanySettings {
   id                 Int      @id @default(1)
   name               String   @default("Lakoh Sport") @db.VarChar(120)
@@ -908,6 +962,7 @@ model CompanySettings {
 }
 
 /// Sizes the office added on top of the built-in ones (XS–XXL, 4Y–14Y), e.g. 3XL, 4XL, 16Y.
+// Saiz tambahan yang dicipta oleh Office (contoh 3XL).
 model ProductSize {
   code      String   @id @db.VarChar(5)
   createdAt DateTime @default(now())

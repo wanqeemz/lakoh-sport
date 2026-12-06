@@ -1,3 +1,4 @@
+// ROUTE ADMIN - LAPORAN JUALAN (/api/admin/reports): data laporan dan muat turun PDF.
 import { Router } from "express";
 import { z } from "zod";
 
@@ -19,6 +20,7 @@ const querySchema = z.discriminatedUnion("period", [
   z.object({ period: z.literal("year"), year: z.coerce.number().int().min(2020).max(2100) }),
 ]);
 
+// Baca tempoh (bulan/tahun) dari query URL.
 function periodOf(query: unknown): ReportPeriod | null {
   const parsed = querySchema.safeParse(query);
   if (!parsed.success) return null;
@@ -26,6 +28,7 @@ function periodOf(query: unknown): ReportPeriod | null {
   return value.period === "month" ? { kind: "month", year: value.year, month: value.month } : { kind: "year", year: value.year };
 }
 
+// GET: data laporan jualan untuk dipaparkan di Office.
 adminReportsRouter.get("/", async (req, res) => {
   const period = periodOf(req.query);
   if (!period) return res.status(400).json({ success: false, message: "Choose a month or a year" });
@@ -38,6 +41,7 @@ adminReportsRouter.get("/", async (req, res) => {
   }
 });
 
+// GET /pdf: muat turun laporan jualan dalam bentuk PDF.
 adminReportsRouter.get("/pdf", async (req, res) => {
   const period = periodOf(req.query);
   if (!period) return res.status(400).json({ success: false, message: "Choose a month or a year" });

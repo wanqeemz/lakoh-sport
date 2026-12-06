@@ -1,3 +1,4 @@
+// Tema terang/gelap yang disimpan untuk setiap akaun.
 import { z } from "zod";
 import type { ThemePreference } from "../generated/prisma/client";
 

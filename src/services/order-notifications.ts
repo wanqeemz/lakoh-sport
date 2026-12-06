@@ -1,3 +1,5 @@
+// NOTIFIKASI PESANAN: apa yang dimaklumkan kepada pelanggan dan Office
+// setiap kali pesanan bergerak ke peringkat seterusnya.
 import prisma from "../config/prisma";
 import type { OrderStatus, ProductionStage } from "../generated/prisma/client";
 import { notifyAdmins, notifyCustomer } from "./notifications";
@@ -11,6 +13,7 @@ import { productionItemsWhere } from "../utils/team-artwork";
  * after the database change has committed; they never throw.
  */
 
+// Peringkat pengeluaran jersi custom mengikut urutan.
 export const STAGE_ORDER: ProductionStage[] = [
   "DESIGN_SUBMITTED",
   "DESIGN_UNDER_REVIEW",
@@ -39,6 +42,7 @@ const STAGE_MESSAGE: Record<ProductionStage, { title: string; body: string }> = 
 const customerLink = (orderId: number) => `/orders/${orderId}`;
 const officeLink = (orderId: number) => `/office/orders/${orderId}`;
 
+// Dapatkan maklumat ringkas pesanan untuk mesej notifikasi.
 async function orderInfo(orderId: number) {
   return prisma.order.findUnique({
     where: { id: orderId },
@@ -55,6 +59,7 @@ async function orderInfo(orderId: number) {
   });
 }
 
+// Pesanan baru dibuat: maklumkan pelanggan dan Office.
 export async function notifyOrderPlaced(orderId: number): Promise<void> {
   const order = await orderInfo(orderId).catch(() => null);
   if (!order) return;
@@ -79,6 +84,8 @@ export async function notifyOrderPlaced(orderId: number): Promise<void> {
   });
 }
 
+// Pesanan sudah dibayar: sahkan pesanan, keluarkan invois, mulakan aliran jersi custom
+// dan maklumkan semua pihak.
 /**
  * The order is paid: confirm it (Pending → Confirmed), issue its invoice,
  * start the custom jersey flow (Design Submitted) and tell the customer and
@@ -235,6 +242,7 @@ export async function notifyDesignEdited(orderId: number, designVersion: number)
 }
 
 /** Courier tracking page for a parcel, when the courier is one we know. */
+// Pautan halaman penjejakan kurier (J&T, Pos Laju ...) untuk nombor tracking.
 export function trackingUrl(courierName: string | null | undefined, trackingNumber: string | null | undefined) {
   const courier = courierName?.toLowerCase() ?? "";
   const number = encodeURIComponent(trackingNumber ?? "");
@@ -246,6 +254,7 @@ export function trackingUrl(courierName: string | null | undefined, trackingNumb
 }
 
 /** Email the customer the courier and tracking number once the parcel has left. Never throws. */
+// Email nombor tracking kepada pelanggan selepas bungkusan dihantar.
 export async function sendShippedEmail(orderId: number): Promise<void> {
   try {
     const order = await prisma.order.findUnique({

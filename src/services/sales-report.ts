@@ -1,3 +1,5 @@
+// LAPORAN JUALAN bulanan/tahunan untuk dashboard Office dan muat turun PDF.
+// Mengira pesanan dan tempahan padang yang sudah dibayar, dibandingkan dengan tempoh sebelumnya.
 import fs from "fs";
 import path from "path";
 import PDFDocument from "pdfkit";
@@ -24,6 +26,7 @@ const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "Ju
 /** Start of a Malaysia-time calendar day/month/year as a UTC instant. */
 const mytStart = (year: number, month = 0, day = 1) => new Date(Date.UTC(year, month, day) - MYT_OFFSET);
 
+// Julat masa (mula dan tamat) bagi bulan/tahun yang dipilih.
 function range(period: ReportPeriod) {
   if (period.kind === "month") {
     return { start: mytStart(period.year, period.month - 1), end: mytStart(period.year, period.month) };
@@ -31,6 +34,7 @@ function range(period: ReportPeriod) {
   return { start: mytStart(period.year), end: mytStart(period.year + 1) };
 }
 
+// Tempoh sebelumnya untuk perbandingan (bulan lepas / tahun lepas).
 export function previousPeriod(period: ReportPeriod): ReportPeriod {
   if (period.kind === "year") return { kind: "year", year: period.year - 1 };
   return period.month === 1 ? { kind: "month", year: period.year - 1, month: 12 } : { kind: "month", year: period.year, month: period.month - 1 };
@@ -46,6 +50,7 @@ function myt(date: Date) {
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
+// Kira jumlah jualan, bilangan pesanan dan tempahan dalam tempoh itu.
 async function totals(period: ReportPeriod) {
   const { start, end } = range(period);
   const placed = { gte: start, lt: end };
@@ -87,6 +92,7 @@ async function totals(period: ReportPeriod) {
 
 export type SalesReport = Awaited<ReturnType<typeof buildSalesReport>>;
 
+// Bina laporan penuh: angka utama, trend jualan, produk terlaris, kaedah bayaran, status pesanan.
 export async function buildSalesReport(period: ReportPeriod) {
   const previous = previousPeriod(period);
   const { start, end } = range(period);
@@ -197,6 +203,7 @@ export async function firstReportYear() {
   return dates.length ? Math.min(...dates.map((date) => myt(date).year)) : myt(new Date()).year;
 }
 
+// Bahagian di bawah melukis laporan dalam format PDF (A4).
 // --- PDF ----------------------------------------------------------------------------
 // A4 portrait: company header, the headline figures (with change from the previous
 // period), the sales trend as stacked bars (shop orders + pitch bookings), then
@@ -233,6 +240,7 @@ function niceScale(max: number, ticks = 4) {
   return { top: step * ticks, step };
 }
 
+// Jana PDF laporan jualan.
 export async function salesReportPdf(report: SalesReport): Promise<Buffer> {
   const company = await getCompanySettings();
   const doc = new PDFDocument({
