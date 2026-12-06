@@ -1,4 +1,5 @@
 "use client";
+// Kandungan JOB SHEET bagi jersi custom (pratonton dan kedudukan setiap logo/tulisan).
 
 import { useEffect, useRef } from "react";
 import { AlertTriangle, Loader2 } from "lucide-react";
@@ -32,6 +33,7 @@ import {
 const cmOf = (cmPerUnit: number) => (units: number) => `${(Math.abs(units) * cmPerUnit).toFixed(1).replace(/\.0$/, "")} cm`;
 
 /** Where a layer sits on its part, measured as shown on the template. */
+// Teks kedudukan logo (contoh: '5 cm dari kolar').
 function positionText(template: JerseyTemplate, layer: DesignLayer) {
   const cm = cmOf(template.cmPerUnit);
   const piece = templatePiece(template, layer.piece);
@@ -42,6 +44,7 @@ function positionText(template: JerseyTemplate, layer: DesignLayer) {
   return parts.join(", ");
 }
 
+// Gambar ringkas reka bentuk.
 function TemplateSnapshot({ template, design, player }: { template: JerseyTemplate; design: JerseyDesign; player: Player }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const { images, version } = useDesignAssets(design);
@@ -68,6 +71,7 @@ function TemplateSnapshot({ template, design, player }: { template: JerseyTempla
   return <canvas ref={canvasRef} className="block h-auto w-full rounded-lg border" />;
 }
 
+// Badan job sheet.
 export function JobSheetV2Body({ design: saved, player }: { design: TemplateDesign; player: Player }) {
   const state = useJerseyTemplate(designStyle(saved));
   if (state.status !== "ready") {

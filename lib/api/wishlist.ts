@@ -1,3 +1,4 @@
+// API WISHLIST dan makluman stok kembali (Notify me).
 import { API_URL } from "@/lib/config";
 
 /**
@@ -47,6 +48,7 @@ async function call<T>(method: string, path: string, body?: unknown, signal?: Ab
 export const getWishlist = (signal?: AbortSignal) => call<{ data: WishlistProduct[] }>("GET", "/api/wishlist", undefined, signal).then((result) => result.data);
 export const getWishlistIds = (signal?: AbortSignal) => call<{ data: number[] }>("GET", "/api/wishlist/ids", undefined, signal).then((result) => result.data);
 
+// Tambah atau buang produk dari wishlist.
 export async function setWishlisted(productId: number, wanted: boolean) {
   const result = await call<{ message: string }>(wanted ? "PUT" : "DELETE", `/api/wishlist/${productId}`);
   window.dispatchEvent(new CustomEvent(WISHLIST_EVENT, { detail: { productId, wanted } }));

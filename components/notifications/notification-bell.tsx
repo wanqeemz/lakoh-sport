@@ -1,4 +1,5 @@
 "use client";
+// LOCENG NOTIFIKASI: bilangan belum dibaca, senarai notifikasi dan tanda dibaca.
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -36,6 +37,7 @@ function iconKey(type: string): keyof typeof ICONS {
 }
 
 /** Latest notifications + unread count, refreshed on a timer, on focus and on demand. */
+// Hook: muat notifikasi dan kemas kini secara berkala.
 export function useNotifications(audience: NotificationAudience, limit = 15) {
   const [items, setItems] = useState<AppNotification[]>([]);
   const [unread, setUnread] = useState(0);
@@ -91,6 +93,7 @@ export function useNotifications(audience: NotificationAudience, limit = 15) {
 }
 
 /** One row in the bell menu or the notifications page. */
+// Satu baris notifikasi.
 export function NotificationRow({ item, onOpen, compact }: { item: AppNotification; onOpen: (item: AppNotification) => void; compact?: boolean }) {
   const Icon = ICONS[iconKey(item.type)];
   const unread = !item.readAt;
@@ -125,6 +128,7 @@ export function NotificationRow({ item, onOpen, compact }: { item: AppNotificati
  * Bell with an unread badge. Customers see it in the store header, office users
  * in the office header. `className` styles the trigger for each header.
  */
+// Komponen loceng (pelanggan atau admin).
 export function NotificationBell({ audience, className, allHref }: { audience: NotificationAudience; className?: string; allHref?: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);

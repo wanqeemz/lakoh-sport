@@ -1,4 +1,5 @@
 "use client";
+// Paparan bintang dan pemilih bintang (1-5).
 
 import { useState } from "react";
 import { Star } from "lucide-react";

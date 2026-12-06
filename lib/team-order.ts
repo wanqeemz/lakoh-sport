@@ -1,3 +1,4 @@
+// PESANAN PASUKAN (jersi kedai): had pemain, ringkasan saiz dan fail logo/penaja.
 import { compareSizes, sizeName } from "@/lib/api/products";
 
 /** Team (bulk) orders of shop jerseys: one jersey per player. */

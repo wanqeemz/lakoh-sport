@@ -1,4 +1,5 @@
 "use client";
+// Senarai ulasan yang ditulis oleh pelanggan.
 
 import { useEffect, useState } from "react";
 import Link from "next/link";

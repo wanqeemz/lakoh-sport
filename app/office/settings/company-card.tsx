@@ -1,4 +1,5 @@
 "use client";
+// KAD MAKLUMAT SYARIKAT (untuk invois dan laman web).
 
 import { useEffect, useState } from "react";
 import { Building2, Loader2, Save } from "lucide-react";
@@ -32,6 +33,7 @@ export function CompanyCard() {
     onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm((current) => (current ? { ...current, [key]: event.target.value } : current)),
   });
 
+  // Simpan maklumat syarikat.
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (!form || saving) return;

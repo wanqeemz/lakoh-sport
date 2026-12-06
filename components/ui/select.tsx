@@ -1,4 +1,5 @@
 "use client"
+// Komponen UI asas: senarai pilihan (dropdown). Dijana oleh shadcn/ui.
 
 import * as React from "react"
 import { Select as SelectPrimitive } from "@base-ui/react/select"

@@ -1,4 +1,5 @@
 "use client";
+// OFFICE - PADANG: urus maklumat padang (nama, harga sejam, waktu operasi) dan hari tutup.
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Loader2, MapPin, Plus, RefreshCw, Trophy } from "lucide-react";

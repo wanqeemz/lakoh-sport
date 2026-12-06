@@ -1,3 +1,4 @@
+// TEMA terang/gelap: simpan pilihan setiap akaun dan elak 'kelipan' semasa halaman dimuat.
 /**
  * Light / dark theme, kept per account.
  *

@@ -1,3 +1,4 @@
+// OFFICE - BAYARAN: senarai bayaran dan sahkan bayaran manual.
 
 "use client";
 
@@ -81,6 +82,7 @@ function StatusBadge({ status }: { status: PaymentStatus }) {
   );
 }
 
+// Komponen utama halaman bayaran.
 export default function PaymentsPage() {
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -91,6 +93,7 @@ export default function PaymentsPage() {
   );
   const [refreshKey, setRefreshKey] = useState(0);
 
+  // Muat senarai bayaran.
   const loadPayments = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -129,6 +132,7 @@ export default function PaymentsPage() {
     void loadPayments();
   }, [loadPayments, refreshKey]);
 
+  // Sahkan satu bayaran.
   async function handleConfirm(paymentId: number) {
     setConfirmingId(paymentId);
     setError("");

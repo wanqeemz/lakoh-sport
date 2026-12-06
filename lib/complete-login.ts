@@ -1,4 +1,5 @@
 "use client";
+// Langkah akhir selepas log masuk pelanggan berjaya: simpan token dan pindahkan troli.
 
 import type { SignedIn } from "@/lib/api/auth";
 import { claimShopperData } from "@/lib/customer-session";

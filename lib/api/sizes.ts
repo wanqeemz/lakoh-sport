@@ -1,4 +1,5 @@
 "use client";
+// API SENARAI SAIZ: dapatkan saiz yang dijual; Office boleh tambah/padam saiz.
 
 import { useEffect, useState } from "react";
 
@@ -13,6 +14,7 @@ const BUILT_IN: SizeOption[] = [...ADULT_SIZES, ...KIDS_SIZES].map((code) => ({ 
 let cache: Promise<SizeOption[]> | null = null;
 
 /** Every size, in shop order (cached for the visit; refresh after a change). */
+// Dapatkan senarai saiz (disimpan sementara supaya tidak dipanggil berulang kali).
 export function getSizeList(refresh = false): Promise<SizeOption[]> {
   if (refresh || !cache) {
     cache = fetch(`${API_URL}/api/sizes`, { cache: "no-store" })
@@ -27,6 +29,7 @@ export function getSizeList(refresh = false): Promise<SizeOption[]> {
 }
 
 /** The size list for a component (null while loading). */
+// Hook React untuk menggunakan senarai saiz dalam komponen.
 export function useSizeList() {
   const [sizes, setSizes] = useState<SizeOption[] | null>(null);
   useEffect(() => {

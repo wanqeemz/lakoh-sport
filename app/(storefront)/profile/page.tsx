@@ -1,4 +1,5 @@
 "use client";
+// HALAMAN PROFIL: nama, email dan gambar profil pelanggan.
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -29,6 +30,7 @@ const STAGES: { stage: OrderStage; label: string; icon: typeof CreditCard }[] = 
   { stage: "completed", label: "Completed", icon: CircleCheckBig },
 ];
 
+// Komponen utama halaman profil.
 export default function ProfilePage() {
   const router = useRouter();
   const [profile, setProfile] = useState<CustomerProfile | null>(null);
@@ -54,6 +56,7 @@ export default function ProfilePage() {
     return false;
   }
 
+  // Muat profil dari backend.
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
@@ -85,6 +88,7 @@ export default function ProfilePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only when asked
   }, [refresh]);
 
+  // Simpan nama baru.
   async function saveName(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
@@ -105,6 +109,7 @@ export default function ProfilePage() {
     }
   }
 
+  // Tukar gambar profil.
   async function changeAvatar(file: File | undefined) {
     if (!file || avatarBusy) return;
     setAvatarError("");
@@ -129,6 +134,7 @@ export default function ProfilePage() {
     }
   }
 
+  // Buang gambar profil.
   async function deleteAvatar() {
     if (avatarBusy) return;
     setAvatarError("");

@@ -1,4 +1,5 @@
 "use client";
+// KAD PENGELUARAN JERSI: Office gerakkan jersi custom melalui peringkat pengeluaran.
 
 import { useState } from "react";
 import { CheckCircle2, Factory, Loader2, MessageSquareWarning, Search } from "lucide-react";
@@ -40,6 +41,7 @@ export function ProductionCard({ order, onChanged }: { order: AdminOrder; onChan
   const next = nextStage(stage);
   const designLocked = stage !== null && PRODUCTION_LOCKED.includes(stage);
 
+  // Pindah ke peringkat pengeluaran yang dipilih.
   async function move(target: ProductionStage, message?: string) {
     if (saving) return;
     setSaving(target);

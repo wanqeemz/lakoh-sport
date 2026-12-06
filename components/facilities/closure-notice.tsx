@@ -1,3 +1,4 @@
+// Notis hari padang ditutup.
 import { CalendarX2, Wrench } from "lucide-react";
 
 import { CLOSURE_KIND_LABEL, closureDates, type Closure } from "@/lib/api/facilities";

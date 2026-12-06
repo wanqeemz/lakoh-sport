@@ -1,3 +1,4 @@
+// robots.txt: beritahu enjin carian halaman mana yang boleh diindeks.
 import type { MetadataRoute } from "next";
 
 import { SITE_URL } from "@/lib/site";

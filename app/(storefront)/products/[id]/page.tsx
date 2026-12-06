@@ -1,3 +1,4 @@
+// HALAMAN BUTIRAN PRODUK: galeri gambar, warna, saiz, harga, butang beli dan ulasan.
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -48,6 +49,7 @@ const PERKS = [
   { icon: MessageCircle, title: "Need help?", text: "Contact Lakoh Sport about your order" },
 ];
 
+// Paparan apabila produk tidak dijumpai atau disembunyikan.
 function NotFound({ hidden = false }: { hidden?: boolean }) {
   return (
     <main className="flex flex-1 items-center justify-center px-4 py-24">
@@ -64,6 +66,7 @@ function NotFound({ hidden = false }: { hidden?: boolean }) {
 }
 
 /** Title, description and share preview (WhatsApp, Facebook, Google) for each product. */
+// Tajuk dan gambar untuk SEO / perkongsian media sosial.
 export async function generateMetadata({ params }: ProductPageProps): Promise<Metadata> {
   const productId = Number((await params).id);
   if (!Number.isSafeInteger(productId) || productId <= 0) return { title: "Product not found | Lakoh Sport" };
@@ -87,6 +90,7 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
   };
 }
 
+// Komponen utama halaman produk (dijana di server).
 export default async function ProductPage({ params }: ProductPageProps) {
   const { id } = await params;
   const productId = Number(id);

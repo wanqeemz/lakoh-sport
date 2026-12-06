@@ -1,4 +1,5 @@
 "use client";
+// JOB SHEET (untuk dicetak): butiran jersi setiap pesanan untuk kilang pengeluaran.
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
@@ -30,6 +31,7 @@ export default function JobSheetPage() {
 const dateTime = (value: string | null | undefined) =>
   value ? new Date(value).toLocaleString("en-MY", { dateStyle: "medium", timeStyle: "short" }) : "—";
 
+// Muat pesanan dan susun halaman job sheet.
 function JobSheet() {
   const params = useParams<{ id: string }>();
   const orderId = Number(params.id);
@@ -145,6 +147,7 @@ function JobSheet() {
 }
 
 /** One A4 page for a team order: shirt, colour and sizes, artwork with its place, players. */
+// Halaman job sheet untuk pesanan pasukan.
 function TeamOrderPage({ order, lines, index, count, printedAt, first }: { order: AdminOrder; lines: AdminOrderItem[]; index: number; count: number; printedAt: string; first: boolean }) {
   const item = lines[0]!;
   const players = lines.flatMap((line) => line.players ?? []);
@@ -235,6 +238,7 @@ function TeamOrderPage({ order, lines, index, count, printedAt, first }: { order
   );
 }
 
+// Halaman job sheet untuk satu jersi custom.
 function JerseyPage({
   order,
   item,

@@ -1,8 +1,10 @@
+// TETAPAN NEXT.JS: redirect halaman lama, proksi API, header keselamatan dan sumber gambar.
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   // My Orders and My Bookings live in the account area now. The query string is kept,
   // so payment returns (/bookings?returned=1&bookingId=…) still verify the payment.
+  // Halaman lama yang dialihkan ke halaman baru.
   async redirects() {
     return [
       { source: "/orders", destination: "/profile/orders", permanent: false },
@@ -16,6 +18,7 @@ const nextConfig: NextConfig = {
   // Testing through one tunnel (e.g. on a phone): with API_PROXY_TARGET set
   // (http://localhost:5000), /api and /uploads are passed to the backend, so the
   // store and the API share one address. Off when it isn't set.
+  // Hantar permintaan /api dan /uploads ke backend (port 5000).
   async rewrites() {
     const target = process.env.API_PROXY_TARGET?.replace(/\/$/, "");
     if (!target) return [];
@@ -25,6 +28,7 @@ const nextConfig: NextConfig = {
     ];
   },
   // PWA: the service worker is never cached, so updates reach phones at once.
+  // Header keselamatan untuk semua halaman.
   async headers() {
     return [
       {

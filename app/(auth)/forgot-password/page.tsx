@@ -1,4 +1,5 @@
 "use client";
+// HALAMAN LUPA KATA LALUAN: pelanggan masukkan email untuk menerima pautan set semula.
 
 import Link from "next/link";
 import { useState } from "react";
@@ -17,6 +18,7 @@ export default function ForgotPasswordPage() {
   const [error, setError] = useState("");
   const [sent, setSent] = useState("");
 
+  // Hantar email ke backend; mesej yang sama dipaparkan sama ada akaun wujud atau tidak.
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (sending) return;

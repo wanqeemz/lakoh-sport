@@ -1,3 +1,4 @@
+// Komponen UI asas: butang dengan pelbagai gaya. Dijana oleh shadcn/ui.
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"

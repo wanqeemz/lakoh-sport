@@ -1,3 +1,4 @@
+// REKA BENTUK LALAI: nama, nombor dan susunan awal apabila designer dibuka.
 import {
   DESIGN_VERSION,
   JERSEY_PIECES,
@@ -26,6 +27,7 @@ export function defaultNumberLayer(template: JerseyTemplate, piece: "FRONT" | "B
       { id: newLayerId(), kind: "number", piece, x: center.x + w * 0.18, y: bbox.y0 + h * 0.31, size: 4.5, rotation: 0 };
 }
 
+// Cipta reka bentuk lalai bagi satu gaya jersi.
 export function createDefaultDesign(template: JerseyTemplate, style: JerseyStyle = template.style): JerseyDesign {
   return {
     version: DESIGN_VERSION,
@@ -40,6 +42,7 @@ export function createDefaultDesign(template: JerseyTemplate, style: JerseyStyle
 }
 
 /** Size for a newly added image: a logo, or a design that fills the whole piece. */
+// Letak gambar baru di tengah bahagian jersi.
 export function placeNewImage(
   template: JerseyTemplate,
   piece: JerseyPiece,

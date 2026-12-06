@@ -1,4 +1,5 @@
 "use client";
+// MEDAN FAIL LOGO/PENAJA untuk pesanan pasukan (setiap tempat pada jersi).
 
 import { useRef, useState } from "react";
 import { ImagePlus, Loader2, Plus, X } from "lucide-react";
@@ -40,6 +41,7 @@ export function TeamArtworkField({ value, onChange, loginReturn }: { value: Team
     fileRef.current?.click();
   }
 
+  // Muat naik fail logo.
   async function upload(file: File) {
     const token = localStorage.getItem("customerToken");
     if (!token || !target) return;

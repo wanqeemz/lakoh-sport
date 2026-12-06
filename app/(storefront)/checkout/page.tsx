@@ -1,4 +1,6 @@
 "use client";
+// HALAMAN CHECKOUT: alamat penghantaran, kos penghantaran, kod promo dan buat pesanan.
+// Selepas pesanan dibuat, pelanggan dibawa ke halaman bayaran.
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
@@ -64,6 +66,7 @@ function readStored(): string {
   }
 }
 
+// Satu bahagian borang checkout (bertajuk dan bernombor).
 function Section({ step, icon: Icon, title, description, action, children }: { step: number; icon: typeof UserRound; title: string; description: string; action?: ReactNode; children: ReactNode }) {
   return (
     <section className="rounded-2xl border bg-card shadow-sm">
@@ -89,6 +92,7 @@ function FieldError({ message }: { message?: string }) {
   return message ? <p className="text-sm text-destructive">{message}</p> : null;
 }
 
+// Komponen utama halaman checkout.
 export default function CheckoutPage() {
   const router = useRouter();
   const isClient = useIsClient();
@@ -154,6 +158,7 @@ export default function CheckoutPage() {
       .catch(() => {});
   }, [isClient, customer?.name, customer?.phone, getValues, setValue]);
 
+  // Kosongkan alamat yang diisi.
   function clearAddress() {
     for (const field of ["address", "postcode", "city", "state"] as const) setValue(field, "");
     setPrefilledFrom(null);
@@ -198,6 +203,8 @@ export default function CheckoutPage() {
   }, []);
   const freeGap = rates?.freeShippingMin != null && subtotal < rates.freeShippingMin ? rates.freeShippingMin - subtotal : null;
 
+  // Bila 'Place order' ditekan: hantar pesanan ke backend, kosongkan troli,
+  // kemudian pergi ke halaman bayaran.
   const onSubmit = async (data: CheckoutFormData) => {
     const token = localStorage.getItem("customerToken");
     if (!token) {

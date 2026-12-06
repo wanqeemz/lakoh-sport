@@ -1,3 +1,4 @@
+// PANGGILAN API PRODUK untuk Office (senarai, tambah, kemas kini, padam, muat naik gambar).
 import { ApiError } from "./api-error";
 import { API_URL } from "@/lib/config";
 
@@ -9,6 +10,7 @@ import type {
   ProductInput
 } from "@/lib/types/product";
 
+// Baca respons dari backend; jika gagal, lempar ApiError dengan mesej dari server.
 async function handleResponse<T>(response: Response): Promise<T> {
 
   // const data = await response.json();
@@ -35,6 +37,7 @@ export async function getHealth(): Promise<HealthResponse> {
   return handleResponse<HealthResponse>(response);
 }
 
+// Dapatkan senarai produk (dengan carian dan halaman).
 export async function getProducts({
   search = "",
   page = 1,
@@ -65,6 +68,7 @@ export async function getProducts({
 }
 
 
+// Tambah produk baru (perlu token admin).
 export async function createProduct(
   data: ProductInput
 ): Promise<ProductResponse> {
@@ -87,6 +91,7 @@ export async function createProduct(
 }
 
 
+// Kemas kini produk.
 export async function updateProduct(
   id: number,
   data: ProductInput
@@ -110,6 +115,7 @@ export async function updateProduct(
 }
 
 // export async function deleteProduct(id: number) {
+// Padam produk (atau disembunyikan jika sudah ada pesanan).
 export async function deleteProduct(id: number): Promise<DeleteProductResponse> {
 
   const token = localStorage.getItem("adminToken");
@@ -130,6 +136,7 @@ if (!token) {
 }
 
 // export async function uploadProductImage(file: File) {
+// Muat naik gambar produk.
 export async function uploadProductImage(file: File): Promise<UploadProductImageResponse> {
 
   const formData = new FormData();
@@ -157,6 +164,7 @@ if (!token) {
   return handleResponse<UploadProductImageResponse>(response);
 }
 /** Office: upload one gallery photo or video (MP4 / MOV / WebM up to 50 MB). */
+// Muat naik gambar/video galeri produk.
 export async function uploadProductMedia(file: File): Promise<{ success: true; data: { url: string; kind: "image" | "video" } }> {
   const token = localStorage.getItem("adminToken");
   if (!token) throw new Error("Admin session not found. Please log in again.");

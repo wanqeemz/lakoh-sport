@@ -1,3 +1,4 @@
+// API JERSI CUSTOM: muat naik gambar/logo yang akan diletak pada jersi.
 import { API_URL } from "@/lib/config";
 
 export type CustomJerseyUpload = {

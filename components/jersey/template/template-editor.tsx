@@ -1,4 +1,5 @@
 "use client";
+// EDITOR TEMPLAT 2D: pelanggan seret, ubah saiz dan putar logo/tulisan pada corak jersi.
 
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 
@@ -73,6 +74,7 @@ function outlinePoints(box: Box) {
 }
 
 /** False when part of the item is outside the print safe zone of its part. */
+// Semak sama ada lapisan dalam zon selamat.
 export function layerInSafeZone(template: JerseyTemplate, layer: DesignLayer, design: JerseyDesign, player: Player) {
   return insideSafeZone(template, layer.piece, outlinePoints(layerBox(layer, design, player)));
 }
@@ -84,6 +86,7 @@ function updateLayer(design: JerseyDesign, id: string, changes: Partial<DesignLa
   };
 }
 
+// Komponen editor.
 export function TemplateEditor({
   template,
   design,
@@ -152,6 +155,7 @@ export function TemplateEditor({
     return { x: (event.clientX - rect.left) / cssScale, y: (event.clientY - rect.top) / cssScale };
   };
 
+  // Mula seret / ubah saiz / putar apabila tetikus ditekan.
   function onPointerDown(event: PointerEvent<SVGSVGElement>) {
     if (event.button !== 0) return;
     const p = toTemplate(event);
@@ -205,6 +209,7 @@ export function TemplateEditor({
     onSelect(piece ? { type: "piece", piece } : null);
   }
 
+  // Gerakkan lapisan semasa tetikus bergerak.
   function onPointerMove(event: PointerEvent<SVGSVGElement>) {
     const current = gesture.current;
     if (!current) return;
@@ -250,6 +255,7 @@ export function TemplateEditor({
     }
   }
 
+  // Tamat seret.
   function onPointerUp(event: PointerEvent<SVGSVGElement>) {
     const current = gesture.current;
     gesture.current = null;
@@ -273,6 +279,7 @@ export function TemplateEditor({
     onChange(next, true);
   }
 
+  // Kawalan papan kekunci (anak panah, Delete).
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (!selectedLayer) return;
     const step = event.shiftKey ? 1 : 0.2;

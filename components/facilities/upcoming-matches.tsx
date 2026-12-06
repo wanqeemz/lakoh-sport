@@ -1,4 +1,5 @@
 "use client";
+// PERLAWANAN AKAN DATANG di laman utama (dari tempahan padang yang dibayar).
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -17,6 +18,7 @@ import { Reveal } from "@/components/motion/reveal";
 const MYT = "Asia/Kuala_Lumpur";
 
 /** Home page: upcoming (and live) paid games as matchday scoreboards. Hidden when there are none. */
+// Komponen senarai perlawanan.
 export function UpcomingMatches() {
   const [matches, setMatches] = useState<UpcomingMatch[]>([]);
 
@@ -103,6 +105,7 @@ function crestHue(name: string) {
   return hash % 360;
 }
 
+// Lambang pasukan (dijana dari nama).
 function Crest({
   name,
   side,
@@ -173,6 +176,7 @@ function dayLabel(start: Date, now: number | null) {
   return "Upcoming";
 }
 
+// Kad satu perlawanan.
 function MatchCard({ match }: { match: UpcomingMatch }) {
   const now = useNow();
   const start = new Date(match.startsAt);

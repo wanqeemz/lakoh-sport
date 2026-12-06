@@ -1,4 +1,5 @@
 "use client";
+// OFFICE - KOD PROMO: senarai, tambah, edit dan padam kod promo.
 
 import { useEffect, useState } from "react";
 import { Loader2, Pencil, Plus, RefreshCw, TicketPercent, Trash2 } from "lucide-react";
@@ -92,6 +93,7 @@ function stateOf(promo: PromoCode): { label: string; variant: "default" | "secon
   return { label: "Active", variant: "default" };
 }
 
+// Komponen utama halaman kod promo.
 export default function OfficePromoCodesPage() {
   const [promos, setPromos] = useState<PromoCode[]>([]);
   const [loading, setLoading] = useState(true);
@@ -103,6 +105,7 @@ export default function OfficePromoCodesPage() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
 
+  // Muat senarai kod promo.
   useEffect(() => {
     const controller = new AbortController();
     getAdminPromoCodes(controller.signal)
@@ -128,6 +131,7 @@ export default function OfficePromoCodesPage() {
     setNotice("");
   }
 
+  // Simpan kod promo (baru atau dikemas kini).
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving || !editing) return;
@@ -146,6 +150,7 @@ export default function OfficePromoCodesPage() {
     }
   }
 
+  // Padam kod promo.
   async function remove(promo: PromoCode) {
     if (!window.confirm(`Delete promo code ${promo.code}?`)) return;
     setError("");

@@ -1,3 +1,4 @@
+// SUSUN ATUR OFFICE: menu sisi admin dan semakan log masuk admin untuk semua halaman /office.
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { Header } from "@/components/layout/header";
 import { AdminGuard } from "@/components/auth/admin-guard";

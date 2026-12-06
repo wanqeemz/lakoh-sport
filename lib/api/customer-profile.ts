@@ -1,3 +1,4 @@
+// API PROFIL PELANGGAN: nama, gambar profil, kata laluan dan log masuk dua langkah.
 import { API_URL } from "@/lib/config";
 export type CustomerProfile = { id: number; name: string; email: string; phone: string | null; avatarUrl: string | null; createdAt: string };
 export class CustomerProfileError extends Error {

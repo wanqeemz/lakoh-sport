@@ -1,3 +1,5 @@
+// PERATURAN JERSI CUSTOM di frontend: harga ikut kuantiti, saiz, carta ukuran,
+// warna asas dan pengiraan troli. (Harga sebenar tetap dikira oleh backend.)
 import type { CartItem } from "@/lib/types/cart";
 
 /**
@@ -7,6 +9,7 @@ import type { CartItem } from "@/lib/types/cart";
  */
 
 // Price per jersey, based on the TOTAL number of custom jerseys in the cart/order.
+// Jadual harga: lebih banyak jersi = harga seunit lebih murah.
 export const CUSTOM_JERSEY_PRICE_TIERS = [
   { minQuantity: 50, unitPrice: 15 },
   { minQuantity: 20, unitPrice: 16 },
@@ -16,6 +19,7 @@ export const CUSTOM_JERSEY_PRICE_TIERS = [
 
 export const CUSTOM_JERSEY_MAX_PLAYERS = 500;
 
+// Kira harga seunit berdasarkan jumlah jersi.
 export function customJerseyUnitPrice(totalQuantity: number): number {
   const tier =
     CUSTOM_JERSEY_PRICE_TIERS.find((t) => totalQuantity >= t.minQuantity) ??
@@ -24,6 +28,7 @@ export function customJerseyUnitPrice(totalQuantity: number): number {
 }
 
 /** The next cheaper tier, to encourage bigger orders ("Add 3 more for RM18.00 each"). */
+// Tingkat harga seterusnya (untuk memberitahu pelanggan berapa lagi perlu ditambah).
 export function nextPriceTier(totalQuantity: number) {
   return [...CUSTOM_JERSEY_PRICE_TIERS]
     .reverse()
@@ -70,6 +75,7 @@ export const JERSEY_SIZE_CHART: Record<JerseySizeOption, JerseySizeMeasurements>
 export const JERSEY_CHEST_EASE_CM = 8;
 
 /** Smallest size whose chest fits a body chest of `chestCm` (all round), or null when even the biggest is too small. */
+// Cadangkan saiz berdasarkan ukuran dada.
 export function recommendJerseySize(chestCm: number, group: "kids" | "adult"): JerseySizeOption | null {
   const sizes = group === "kids" ? KIDS_JERSEY_SIZES : ADULT_JERSEY_SIZES;
   return sizes.find((size) => JERSEY_SIZE_CHART[size].width * 2 >= chestCm + JERSEY_CHEST_EASE_CM) ?? null;
@@ -129,6 +135,7 @@ export const NAME_TEXT_COLORS = [
 ] as const;
 
 /** Dark text on light shirts, white text on dark shirts. */
+// Pilih warna tulisan (hitam/putih) yang jelas di atas warna jersi.
 export function autoTextColor(baseColor: string) {
   const hex = baseColor.replace("#", "");
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -157,6 +164,7 @@ export type JerseyPlayer = {
 };
 
 /** Count every custom jersey in the cart, since the bulk price uses the total. */
+// Jumlah jersi custom dalam troli.
 export function customJerseyQuantity(items: CartItem[]): number {
   return items.reduce(
     (sum, item) => sum + (item.type === "CUSTOM_JERSEY" ? item.players.length : 0),
@@ -176,6 +184,7 @@ export function cartLine(item: CartItem, items: CartItem[]) {
   return { unitPrice: item.price, quantity: item.quantity, total: item.price * item.quantity };
 }
 
+// Subtotal troli.
 export function cartSubtotal(items: CartItem[]): number {
   return items.reduce((sum, item) => sum + cartLine(item, items).total, 0);
 }

@@ -1,4 +1,5 @@
 "use client";
+// KAD TETAPAN CHAT: nombor WhatsApp, waktu balas dan mesej sambutan.
 
 import { useEffect, useState } from "react";
 import { Loader2, MessageCircle, Save } from "lucide-react";
@@ -23,6 +24,7 @@ export function ChatSettingsCard() {
       .finally(() => setLoading(false));
   }, []);
 
+  // Simpan tetapan chat.
   async function save(event: React.FormEvent) {
     event.preventDefault();
     setSaving(true);

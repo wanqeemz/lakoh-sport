@@ -1,4 +1,5 @@
 "use client";
+// KAD KADAR PENGHANTARAN: harga kg pertama/tambahan setiap zon dan berat produk.
 
 import { useEffect, useState } from "react";
 import { Loader2, Truck } from "lucide-react";
@@ -61,6 +62,7 @@ export function ShippingRatesCard() {
   const set = (key: keyof Draft, value: string) => draft && setDraft({ ...draft, [key]: value });
   const dirty = !!draft && !!saved && JSON.stringify(draft) !== JSON.stringify(toDraft(saved));
 
+  // Simpan kadar penghantaran.
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (!draft) return;

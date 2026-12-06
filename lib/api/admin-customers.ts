@@ -1,3 +1,4 @@
+// API OFFICE - PELANGGAN: senarai, butiran dan kemas kini pelanggan.
 import { API_URL } from "@/lib/config";
 import type { OrderStatus, PaymentStatus } from "@/lib/api/admin-orders";
 
@@ -7,6 +8,7 @@ export type CustomerOrder = { id: number; orderNumber: string; total: string | n
 export type CustomerDetail = CustomerProfile & { orders: CustomerOrder[]; orderCount: number; paidTotal: string | number };
 export type Pagination = { page: number; pageSize: number; total: number; totalPages: number };
 
+// Fungsi asas untuk memanggil API admin dengan token.
 async function request<T>(token: string, path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(`${API_URL}/api/admin/customers${path}`, {
     ...options, cache: "no-store",

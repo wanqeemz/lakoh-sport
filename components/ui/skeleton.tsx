@@ -1,3 +1,4 @@
+// Komponen UI asas: kotak kelabu semasa kandungan dimuat. Dijana oleh shadcn/ui.
 import { cn } from "cn"
 
 function Skeleton({ className, ...props }: React.ComponentProps<"div">) {

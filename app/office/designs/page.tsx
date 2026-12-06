@@ -1,4 +1,5 @@
 "use client";
+// OFFICE - GALERI REKA BENTUK: lulus atau tolak reka bentuk yang dikongsi pelanggan.
 
 import { useEffect, useState } from "react";
 import { Check, Home, Loader2, Palette, RefreshCw, Shirt, X } from "lucide-react";
@@ -44,6 +45,7 @@ export default function OfficeDesignsPage() {
   const [busy, setBusy] = useState<number | null>(null);
   const [refresh, setRefresh] = useState(0);
 
+  // Muat senarai reka bentuk yang menunggu semakan.
   useEffect(() => {
     const controller = new AbortController();
     getAdminSharedDesigns(tab, page, controller.signal)
@@ -65,6 +67,7 @@ export default function OfficeDesignsPage() {
     setRefresh((value) => value + 1);
   }
 
+  // Lulus atau tolak satu reka bentuk.
   async function review(design: AdminSharedDesign, status: "APPROVED" | "REJECTED") {
     setBusy(design.id);
     setError("");

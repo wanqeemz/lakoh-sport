@@ -1,3 +1,4 @@
+// ALIRAN STATUS PESANAN di frontend (sama seperti backend) dan pautan tracking kurier.
 /**
  * One order flow for customers and the office, keeping the order status and
  * the shipping status in step (same rules as the backend's utils/order-progress):
@@ -28,6 +29,7 @@ type ProgressOrder = {
 };
 
 /** Where the order is (null = cancelled). */
+// Tentukan langkah semasa pesanan.
 export function orderStep(order: Pick<ProgressOrder, "status" | "shippingStatus">): OrderStep | null {
   if (order.status === "CANCELLED") return null;
   if (order.status === "COMPLETED" || order.shippingStatus === "DELIVERED") return "DELIVERED";
@@ -44,6 +46,7 @@ export const stepIndex = (step: OrderStep) => ORDER_STEPS.indexOf(step);
 export const shippingOpen = (step: OrderStep | null) => step !== null && stepIndex(step) >= stepIndex("PROCESSING");
 
 /** When each step was reached (latest history entry wins). */
+// Masa bagi setiap langkah (dari sejarah status).
 export function stepTimes(order: ProgressOrder): Partial<Record<OrderStep, string>> {
   const times: Partial<Record<OrderStep, string>> = { PENDING: order.createdAt };
   for (const entry of order.statusHistory ?? []) {
@@ -61,6 +64,7 @@ export function formatStepTime(value: string) {
 }
 
 /** Courier tracking page for a parcel, when the courier is one we know. */
+// Pautan halaman tracking kurier.
 export function trackingUrl(courierName: string | null | undefined, trackingNumber: string | null | undefined): string | null {
   if (!courierName || !trackingNumber) return null;
   const courier = courierName.toLowerCase();

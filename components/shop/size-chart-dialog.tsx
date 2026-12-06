@@ -1,4 +1,5 @@
 "use client";
+// DIALOG CARTA SAIZ dengan rajah cara mengukur jersi/seluar.
 
 import { useEffect, useState } from "react";
 import { Loader2, Ruler } from "lucide-react";
@@ -15,6 +16,7 @@ const TITLES: Record<SizeChartCategory, string> = { JERSEY: "Jersey size chart",
  * "Size chart" link on shop products (jerseys and pants), Shopee style: a
  * dialog with the measurements per size, how to measure and a cm / inch switch.
  */
+// Butang yang membuka carta saiz.
 export function SizeChartButton({
   category,
   productChart,
@@ -129,6 +131,7 @@ const Marker = () => (
   </defs>
 );
 
+// Rajah ukuran jersi.
 function JerseyDiagram() {
   return (
     <svg viewBox="0 0 140 150" role="img" aria-label="Jersey measurements A to D" className="mx-auto w-28 text-foreground sm:w-full">
@@ -146,6 +149,7 @@ function JerseyDiagram() {
   );
 }
 
+// Rajah ukuran seluar.
 function PantsDiagram() {
   return (
     <svg viewBox="0 0 140 150" role="img" aria-label="Pants measurements A to D" className="mx-auto w-28 text-foreground sm:w-full">

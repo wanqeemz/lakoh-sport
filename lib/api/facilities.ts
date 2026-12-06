@@ -1,3 +1,4 @@
+// API TEMPAHAN PADANG serta fungsi bantuan format masa, wang dan hari tutup.
 import { API_URL } from "@/lib/config";
 
 // How far ahead a pitch can be booked (the server allows the same: BOOKING_DAYS_AHEAD).
@@ -17,6 +18,7 @@ export const matchDetailsOf = (booking?: Pick<FacilityBooking, "homeTeam" | "awa
 /** A match shown on the home page (no customer details). */
 export type UpcomingMatch = { id: number; facilityName: string; location: string; startsAt: string; endsAt: string; homeTeam: string | null; awayTeam: string | null };
 export type BookingList = { data: FacilityBooking[]; pagination: { page: number; total: number; totalPages: number } };
+// Fungsi asas untuk memanggil API padang (awam, pelanggan atau admin).
 export async function facilityRequest<T>(path: string, options: RequestInit = {}, auth?: "customer" | "admin"): Promise<T> {
   const token = auth ? localStorage.getItem(auth === "admin" ? "adminToken" : "customerToken") : null;
   if (auth && !token) throw new Error("Please sign in to continue.");
@@ -58,6 +60,7 @@ export const closureCovers = (closure: Closure, date: string, facilityId: number
   (closure.facilityId === null || closure.facilityId === facilityId) && closure.startDate <= date && date <= closure.endDate;
 
 /** "27 Nov" or "27 – 29 Nov 2026" style range. */
+// Senarai tarikh yang diliputi oleh satu penutupan.
 export function closureDates(closure: Pick<Closure, "startDate" | "endDate">) {
   const format = (key: string, withYear: boolean) =>
     new Date(`${key}T00:00:00Z`).toLocaleDateString("en-MY", { timeZone: "UTC", day: "numeric", month: "short", ...(withYear ? { year: "numeric" } : {}) });

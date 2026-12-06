@@ -1,4 +1,5 @@
 "use client";
+// PANEL LAPORAN JUALAN: pilih bulan/tahun, papar angka, graf trend dan muat turun PDF.
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -25,6 +26,7 @@ function nowInMalaysia() {
 }
 
 /** Tidy axis top and step (1, 2, 2.5, 5 × 10^n). */
+// Kira skala paksi graf yang kemas.
 function niceScale(max: number, ticks = 4) {
   if (max <= 0) return { top: ticks * 100, step: 100 };
   const raw = max / ticks;
@@ -33,6 +35,7 @@ function niceScale(max: number, ticks = 4) {
   return { top: step * ticks, step };
 }
 
+// Papar perubahan (%) berbanding tempoh sebelumnya.
 function Change({ now, before }: { now: number; before: number }) {
   if (!before && !now) return <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Minus className="size-3" />No sales either period</span>;
   if (!before) return <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400"><ArrowUpRight className="size-3.5" />New this period</span>;
@@ -53,6 +56,7 @@ function Change({ now, before }: { now: number; before: number }) {
  * before, with the daily / monthly trend, best sellers and payment methods.
  * "Download PDF" gives the same report as a file.
  */
+// Komponen utama panel laporan.
 export function SalesReportPanel() {
   const today = nowInMalaysia();
   const [kind, setKind] = useState<"month" | "year">("month");
@@ -67,6 +71,7 @@ export function SalesReportPanel() {
   const period: ReportPeriod = useMemo(() => (kind === "month" ? { kind, year, month } : { kind, year }), [kind, year, month]);
   const key = JSON.stringify(period);
 
+  // Muat laporan setiap kali tempoh ditukar.
   useEffect(() => {
     const controller = new AbortController();
     getSalesReport(period, controller.signal)
@@ -87,6 +92,7 @@ export function SalesReportPanel() {
   const years = Array.from({ length: today.year - firstYear + 1 }, (_, index) => today.year - index);
   const lastMonth = year === today.year ? today.month : 12;
 
+  // Muat turun laporan sebagai PDF.
   async function download() {
     setDownloading(true);
     try {

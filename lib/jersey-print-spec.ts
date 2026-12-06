@@ -1,3 +1,4 @@
+// SPESIFIKASI CETAKAN: tukar kedudukan logo kepada ukuran sebenar (cm) untuk kilang cetakan.
 import {
   PANEL_ZONES,
   PIECE,
@@ -95,6 +96,7 @@ function spotPosition(zone: CustomJerseyZone, spec: ZoneSpec, offsetX: number, o
 }
 
 /** Print instructions for every uploaded image on a design. */
+// Senarai kedudukan cetakan setiap logo dalam cm.
 export function printPlacements(placements: SavedPlacement[]): PrintPlacement[] {
   return placements.map((placement) => {
     const zone = placement.zone as CustomJerseyZone;
@@ -142,6 +144,7 @@ export function printPlacements(placements: SavedPlacement[]): PrintPlacement[] 
 }
 
 /** Player name and number on the back (fixed positions). */
+// Spesifikasi nama dan nombor pemain.
 export function nameNumberSpec() {
   const name = ZONE_SPECS.NAME;
   const number = ZONE_SPECS.NUMBER;

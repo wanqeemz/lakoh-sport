@@ -1,4 +1,5 @@
 "use client";
+// Butang cuba semula apabila internet kembali.
 
 import { useEffect } from "react";
 import { RefreshCw } from "lucide-react";

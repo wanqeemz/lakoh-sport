@@ -1,4 +1,5 @@
 "use client";
+// Hook: semak produk dalam troli yang sudah tidak dijual atau stoknya habis.
 
 import { useEffect, useState } from "react";
 

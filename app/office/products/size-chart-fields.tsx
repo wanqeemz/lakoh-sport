@@ -1,4 +1,5 @@
 "use client";
+// MEDAN CARTA SAIZ produk (ukuran cm setiap saiz).
 
 import { useEffect, useRef, useState } from "react";
 import { compareSizes } from "@/lib/api/products";
@@ -24,6 +25,7 @@ const fromProduct = (chart: ProductSizeChart): SizeChartDraft => ({
 });
 
 /** The draft as the API takes it (only the sizes this product comes in). */
+// Sediakan data carta saiz untuk dihantar ke backend.
 export function sizeChartPayload(draft: SizeChartDraft | null, sizes: readonly string[]) {
   if (!draft) return null;
   return {
@@ -39,6 +41,7 @@ export function sizeChartPayload(draft: SizeChartDraft | null, sizes: readonly s
  * Office › Add / Edit product: this product's own size chart (jersey and pants).
  * It starts from the standard chart in Settings; change it to match the cut.
  */
+// Komponen medan carta saiz.
 export function SizeChartFields({
   category,
   sizes,

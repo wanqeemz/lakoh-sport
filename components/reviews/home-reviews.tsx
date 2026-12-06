@@ -1,4 +1,5 @@
 "use client";
+// ULASAN TERBAIK di laman utama.
 
 import { useEffect, useState } from "react";
 import Link from "next/link";

@@ -1,3 +1,4 @@
+// Sesi pelanggan: log keluar dan kosongkan data troli/wishlist pada peranti.
 import { clearDraft } from "@/components/jersey/designer-draft";
 import { useCartStore } from "@/lib/store/cart-store";
 import { CUSTOMER_TOKEN_EVENT } from "@/lib/login-gate";
@@ -33,6 +34,7 @@ export function claimShopperData(customerId: number) {
 }
 
 /** Sign the customer out and remove their design draft and cart from this browser. */
+// Log keluar: buang token dan data pelanggan dari pelayar.
 export function signOutCustomer() {
   // This device stops getting their phone notifications (before the token goes).
   forgetPushDevice("customer");

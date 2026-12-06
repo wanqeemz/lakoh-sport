@@ -1,4 +1,5 @@
 "use client";
+// Ingat WARNA PRODUK yang dipilih supaya galeri dan butang beli memaparkan warna yang sama.
 
 import { useEffect } from "react";
 import { create } from "zustand";

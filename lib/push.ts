@@ -1,3 +1,4 @@
+// NOTIFIKASI PUSH (PWA): hidupkan/matikan notifikasi di telefon atau komputer.
 import { API_URL } from "@/lib/config";
 
 /**
@@ -53,6 +54,7 @@ async function currentRegistration() {
   return (await navigator.serviceWorker.getRegistration("/")) ?? null;
 }
 
+// Status push semasa (disokong, dibenarkan, aktif).
 export async function getPushStatus(): Promise<PushStatus> {
   const capable = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
   if (!capable) return isIos() && !isStandalone() ? "needs-install" : "unsupported";
@@ -76,6 +78,7 @@ async function send(audience: PushAudience, path: string, body: unknown, auth = 
 }
 
 /** Turn notifications on for this device (asks the person for permission). Call from a click. */
+// Hidupkan push: minta kebenaran, daftar dengan pelayar dan hantar ke backend.
 export async function enablePush(audience: PushAudience): Promise<void> {
   const permission = await Notification.requestPermission();
   if (permission !== "granted") throw new Error(permission === "denied" ? "Notifications are blocked for this site." : "Notifications were not allowed.");
@@ -102,6 +105,7 @@ function sameBytes(a: Uint8Array, b: Uint8Array) {
 }
 
 /** Turn notifications off for this device. */
+// Matikan push pada peranti ini.
 export async function disablePush(audience: PushAudience, auth = token(audience)): Promise<void> {
   const registration = await currentRegistration();
   const subscription = await registration?.pushManager.getSubscription();

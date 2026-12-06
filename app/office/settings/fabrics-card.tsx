@@ -1,4 +1,5 @@
 "use client";
+// KAD JENIS KAIN jersi custom: tambah, edit dan padam kain.
 
 import { useEffect, useState } from "react";
 import { EyeOff, Loader2, Pencil, Plus, Shirt, Trash2 } from "lucide-react";
@@ -52,6 +53,7 @@ export function FabricsCard() {
     }
   }
 
+  // Simpan kain.
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (saving || editing === null) return;
@@ -81,6 +83,7 @@ export function FabricsCard() {
     }
   }
 
+  // Padam kain.
   async function remove(fabric: JerseyFabric) {
     if (!window.confirm(`Delete ${fabric.name}? Orders that already use it keep their fabric. To only stop offering it, untick "Offered" instead.`)) return;
     setError("");

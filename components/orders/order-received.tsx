@@ -1,4 +1,5 @@
 "use client";
+// KAD 'ORDER RECEIVED': pelanggan sahkan bungkusan telah diterima.
 
 import { useState } from "react";
 import { Loader2, PackageCheck } from "lucide-react";
@@ -16,6 +17,7 @@ export function OrderReceivedCard({ orderId, orderNumber, onReceived }: { orderI
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  // Hantar pengesahan ke backend.
   async function confirm() {
     setBusy(true);
     try {

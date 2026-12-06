@@ -1,4 +1,5 @@
 "use client";
+// SENARAI TEMPAHAN PADANG (dikongsi pelanggan dan Office): bayar, semak bayaran, batal.
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CalendarDays, Loader2, RefreshCw } from "lucide-react";
@@ -12,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 
+// Komponen senarai tempahan.
 export function BookingListView({ admin = false }: { admin?: boolean }) {
   const [data, setData] = useState<BookingList | null>(null);
   const [loading, setLoading] = useState(true);
@@ -38,6 +40,7 @@ export function BookingListView({ admin = false }: { admin?: boolean }) {
     finally { setBusy(false); }
   }
   const [actionError, setActionError] = useState("");
+  // Muat senarai tempahan.
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
@@ -68,6 +71,7 @@ export function BookingListView({ admin = false }: { admin?: boolean }) {
     }
     void load(); return () => { controller.abort(); clearTimeout(timer); };
   }, [admin, page, status, refresh]);
+  // Bayar tempahan melalui Stripe.
   async function pay(booking: FacilityBooking) {
     setBusy(true); setError("");
     try {
@@ -77,6 +81,7 @@ export function BookingListView({ admin = false }: { admin?: boolean }) {
       window.location.assign(url);
     } catch(err) { setError(err instanceof Error ? err.message : "Unable to start payment"); setBusy(false); }
   }
+  // Semak semula status bayaran.
   async function checkPayment(booking: FacilityBooking) {
     if (busy) return;
     setBusy(true); setError(""); setNotice("");

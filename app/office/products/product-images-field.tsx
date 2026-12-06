@@ -1,4 +1,5 @@
 "use client";
+// MEDAN GAMBAR PRODUK: muat naik, susun semula dan buang gambar/video galeri.
 
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ImagePlus, Play, Star, X } from "lucide-react";
@@ -23,6 +24,7 @@ export function savedImages(product?: { image: string | null; images?: string[] 
 }
 
 /** The first item is the main picture, so it must be a photo. Returns an error or null. */
+// Semak kesilapan galeri (contoh: terlalu banyak video).
 export function galleryProblem(items: ProductImageItem[]) {
   if (items.length && itemIsVideo(items[0]!)) return "The first item is the main picture: move a photo to the front.";
   return null;
@@ -34,6 +36,7 @@ export function galleryProblem(items: ProductImageItem[]) {
  * order, the star makes a photo the main one. New files upload when the
  * product is saved.
  */
+// Komponen medan gambar.
 export function ProductImagesField({
   items,
   onChange,
@@ -64,6 +67,7 @@ export function ProductImagesField({
 
   const videos = items.filter(itemIsVideo).length;
 
+  // Tambah fail yang dipilih.
   function add(files: FileList | null) {
     if (!files?.length) return;
     const problems: string[] = [];
@@ -94,6 +98,7 @@ export function ProductImagesField({
     onChange(next);
   }
 
+  // Tukar susunan gambar.
   function move(from: number, to: number) {
     if (to < 0 || to >= items.length) return;
     const next = [...items];

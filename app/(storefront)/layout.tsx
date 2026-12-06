@@ -1,3 +1,4 @@
+// SUSUN ATUR KEDAI: header, kandungan halaman dan footer untuk semua halaman pelanggan.
 import { SiteFooter } from "@/components/layout/site-footer";
 import { StorefrontHeader } from "@/components/layout/storefront-header";
 import { Suspense } from "react";

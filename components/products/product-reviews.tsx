@@ -1,4 +1,5 @@
 "use client";
+// ULASAN PRODUK di halaman produk (purata bintang dan senarai ulasan).
 
 import { useEffect, useState } from "react";
 import { BadgeCheck, Loader2, MessageSquareQuote } from "lucide-react";
@@ -32,6 +33,7 @@ export function ProductReviews({ productId }: { productId: number }) {
     return () => controller.abort();
   }, [productId]);
 
+  // Muat lebih banyak ulasan.
   async function more() {
     setLoadingMore(true);
     try {

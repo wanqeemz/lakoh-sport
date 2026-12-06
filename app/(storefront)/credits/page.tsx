@@ -1,3 +1,4 @@
+// HALAMAN KREDIT: pembangun sistem dan sumber model 3D yang digunakan.
 import type { Metadata } from "next";
 import Link from "next/link";
 

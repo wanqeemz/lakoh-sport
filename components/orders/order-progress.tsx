@@ -1,4 +1,5 @@
 "use client";
+// LANGKAH STATUS PESANAN dan panel tracking penghantaran.
 
 import { useState } from "react";
 import { Check, CircleDashed, ClipboardCheck, Copy, ExternalLink, PackageCheck, PackageOpen, Truck, XCircle, type LucideIcon } from "lucide-react";
@@ -33,6 +34,7 @@ export type ProgressOrder = {
  * A row of steps on wide screens, a list on phones; each reached step shows
  * when it happened.
  */
+// Paparan langkah status (Pending -> Delivered).
 export function OrderStepper({ order, audience = "customer" }: { order: ProgressOrder; audience?: "customer" | "office" }) {
   const step = orderStep(order);
   if (!step) {
@@ -113,6 +115,7 @@ export function StepSummary({ order, audience = "customer" }: { order: ProgressO
 }
 
 /** Courier, tracking number (copy), track link; or why tracking isn't there yet. */
+// Panel kurier dan nombor tracking.
 export function TrackingPanel({ order }: { order: ProgressOrder }) {
   const [copied, setCopied] = useState(false);
   const step = orderStep(order);

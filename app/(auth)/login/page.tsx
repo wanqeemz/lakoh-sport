@@ -1,4 +1,5 @@
 "use client";
+// HALAMAN LOG MASUK PELANGGAN: email + kata laluan, Google/Facebook, dan kod email (dua langkah).
 
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
@@ -39,6 +40,7 @@ const loginSchema = z.object({
 type LoginForm = z.infer<typeof loginSchema>;
 
 /** Green "account created" / "password changed" message after register or reset. */
+// Banner mesej (contoh: 'akaun berjaya dicipta, sila log masuk').
 function LoginNoticeBanner() {
   const notice = useSearchParams().get("notice");
   if (!isLoginNotice(notice)) return null;
@@ -54,6 +56,7 @@ function LoginNoticeBanner() {
   );
 }
 
+// Komponen utama halaman log masuk.
 export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState("");
@@ -84,6 +87,7 @@ export default function LoginPage() {
     setFocus("password");
   }, [setValue, setFocus]);
 
+  // Bila borang dihantar: log masuk, atau minta kod email jika dua langkah dihidupkan.
   const onSubmit = async (data: LoginForm) => {
     setServerError("");
 

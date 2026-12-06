@@ -1,4 +1,5 @@
 "use client";
+// MEDAN KOD PROMO di checkout.
 
 import { useState } from "react";
 import { Loader2, TicketPercent, X } from "lucide-react";
@@ -27,6 +28,7 @@ export function PromoCodeField({
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
 
+  // Semak kod dengan backend dan papar diskaun.
   async function apply(value = code) {
     const wanted = value.trim().toUpperCase();
     if (!wanted || checking) return;

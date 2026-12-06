@@ -1,3 +1,4 @@
+// API BAYARAN untuk Office: senarai dan sahkan bayaran manual.
 import { API_URL } from "@/lib/config";
 
 export type PaymentStatus =
@@ -56,6 +57,7 @@ async function handlePaymentResponse<T>(
  * Retrieve all payment records.
  * Requires an authenticated admin token.
  */
+// Senarai bayaran.
 export async function getPayments(
   token: string
 ): Promise<PaymentListResponse> {
@@ -79,6 +81,7 @@ export async function getPayments(
  * Confirm a payment after verifying the bank transfer.
  * Requires an authenticated admin token.
  */
+// Sahkan bayaran telah diterima.
 export async function confirmPayment(
   token: string,
   paymentId: number

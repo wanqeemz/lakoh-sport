@@ -1,4 +1,6 @@
 "use client";
+// HALAMAN BUTIRAN PESANAN (pelanggan): status, item, bayaran, penghantaran,
+// invois, batal pesanan dan ulasan.
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
@@ -40,6 +42,7 @@ const STEP_CLASS: Record<string, string> = {
 
 
 
+// Komponen utama halaman butiran pesanan.
 export default function OrderDetailsPage() {
   const params = useParams();
 
@@ -51,6 +54,7 @@ export default function OrderDetailsPage() {
   const [downloading, setDownloading] = useState(false);
 
   /** Load the order again (after "Order received"). */
+  // Muat semula pesanan selepas ada perubahan.
   async function reloadOrder() {
     const token = localStorage.getItem("customerToken");
     if (!token || !orderId) return;
@@ -61,6 +65,7 @@ export default function OrderDetailsPage() {
     }
   }
 
+  // Muat turun invois PDF.
   async function saveInvoice() {
     if (!order || downloading) return;
     setDownloading(true);
@@ -73,6 +78,7 @@ export default function OrderDetailsPage() {
     }
   }
 
+  // Muat pesanan dari backend semasa halaman dibuka.
   useEffect(() => {
 
     window.scrollTo({

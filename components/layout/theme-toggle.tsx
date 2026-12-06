@@ -1,4 +1,5 @@
 "use client";
+// Butang tukar tema (terang / gelap / ikut sistem).
 
 import { useSyncExternalStore } from "react";
 import { Menu } from "@base-ui/react/menu";

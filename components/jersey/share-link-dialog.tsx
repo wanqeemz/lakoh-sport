@@ -1,4 +1,5 @@
 "use client";
+// DIALOG PAUTAN KONGSI: salin pautan untuk rakan sepasukan, atau hentikan perkongsian.
 
 import { useEffect, useState } from "react";
 import { Check, Copy, Link2, Link2Off, Loader2, MessageCircle } from "lucide-react";
@@ -47,6 +48,7 @@ export function ShareLinkDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [design?.id]);
 
+  // Salin pautan ke papan klip.
   async function copy() {
     try {
       await navigator.clipboard.writeText(url);
@@ -57,6 +59,7 @@ export function ShareLinkDialog({
     }
   }
 
+  // Hentikan perkongsian pautan.
   async function stop() {
     if (!design || !token) return;
     setBusy(true);

@@ -1,3 +1,4 @@
+// SKRIP ALAT (dijalankan manual): sediakan fail model 3D jersi yang bersih untuk designer.
 // Turn the uploaded jersey models into clean "jersey assets" for the designer:
 //   - world transforms baked in, normalised to 38 units tall (≈ 2 cm per unit), facing +z
 //   - shirt split into named pattern pieces (FRONT, BACK, SLEEVE_LEFT, …), outer layer only

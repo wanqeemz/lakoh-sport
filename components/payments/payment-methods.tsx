@@ -1,4 +1,5 @@
 "use client";
+// Kaedah bayaran yang diterima (kad, GrabPay ...) dipaparkan sebagai cip.
 
 import { useEffect, useState } from "react";
 import { CreditCard, QrCode, Wallet } from "lucide-react";
@@ -9,6 +10,7 @@ import { cn } from "@/lib/utils";
 const iconFor = (id: string) => (id === "card" ? CreditCard : /\(QR\)/.test(id) || ["grabpay", "alipay", "wechat_pay", "paynow", "promptpay"].includes(id) ? QrCode : Wallet);
 
 /** The payment methods that are on at Stripe (Card, GrabPay QR, …), as small chips. */
+// Hook: dapatkan senarai kaedah bayaran dari backend.
 export function usePaymentMethods() {
   const [status, setStatus] = useState<StripeStatus | null>(null);
   useEffect(() => {

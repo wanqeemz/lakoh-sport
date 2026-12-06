@@ -1,3 +1,4 @@
+// Jalur teks bergerak (ticker) dengan nama tempat Lakoh.
 import Link from "next/link";
 
 /** The four Lakoh places, each linking to its section on the About Us page. */

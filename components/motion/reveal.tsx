@@ -1,4 +1,5 @@
 "use client";
+// Komponen animasi muncul untuk satu blok kandungan.
 
 import { useLayoutEffect, useRef, type ElementType, type ReactNode } from "react";
 import type React from "react";

@@ -1,4 +1,5 @@
 "use client";
+// Muat komponen PWA hanya di pelayar (bukan di server).
 
 import dynamic from "next/dynamic";
 

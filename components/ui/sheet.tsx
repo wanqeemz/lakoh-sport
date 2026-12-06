@@ -1,4 +1,5 @@
 "use client"
+// Komponen UI asas: panel yang keluar dari tepi skrin. Dijana oleh shadcn/ui.
 
 import * as React from "react"
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"

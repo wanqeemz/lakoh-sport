@@ -1,3 +1,4 @@
+// MANIFEST PWA: nama aplikasi, ikon dan warna supaya laman web boleh dipasang seperti app.
 import type { MetadataRoute } from "next";
 
 /** Brand navy, as in the app icon. */

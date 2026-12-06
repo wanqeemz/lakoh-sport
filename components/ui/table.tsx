@@ -1,4 +1,5 @@
 "use client"
+// Komponen UI asas: jadual. Dijana oleh shadcn/ui.
 
 import * as React from "react"
 import { cn } from "cn"

@@ -1,3 +1,4 @@
+// API BAYARAN STRIPE: mula bayaran dan semak status selepas pelanggan kembali.
 import { API_URL } from "@/lib/config";
 
 /** Customers pay on Stripe's own checkout page (card or a QR wallet). */
@@ -7,6 +8,7 @@ export type PaymentMethodInfo = { id: string; label: string };
 export type StripeStatus = { ready: boolean; testMode: boolean; methods: PaymentMethodInfo[] };
 
 /** Only ever send the customer to Stripe's checkout page. */
+// Keselamatan: pastikan URL bayaran benar-benar halaman Stripe.
 export function checkedCheckoutUrl(raw: unknown) {
   if (typeof raw !== "string") throw new Error("Invalid payment page.");
   const url = new URL(raw);
@@ -28,6 +30,7 @@ export function getStripeStatus(): Promise<StripeStatus> {
   return statusCache;
 }
 
+// Minta backend cipta halaman bayaran Stripe dan pulangkan URLnya.
 export async function startStripePayment(token: string, orderId: number) {
   const response = await fetch(`${API_URL}/api/orders/${orderId}/payments/stripe`, {
     method: "POST",
@@ -41,6 +44,7 @@ export async function startStripePayment(token: string, orderId: number) {
 
 export type PaymentCheck = { orderId: number; paymentStatus: "PAID" | "UNPAID" | "REFUNDED" | "FAILED"; state: "paid" | "processing" | "open" | "expired" | "none" };
 
+// Semak dengan backend sama ada pesanan sudah dibayar.
 export async function verifyStripePayment(token: string, orderId: number, sessionId?: string | null): Promise<PaymentCheck> {
   const response = await fetch(`${API_URL}/api/orders/${orderId}/payments/stripe/verify`, {
     method: "POST",

@@ -1,3 +1,4 @@
+// PENGAWAL OFFICE: pastikan admin sudah log masuk dan ada kebenaran untuk halaman itu.
 
 "use client";
 
@@ -25,6 +26,7 @@ const salesAdminRoutes = [
   "/office/products",
 ];
 
+// Semak sama ada peranan admin boleh membuka halaman ini.
 function canAccessRoute(
   role: AdminRole,
   pathname: string
@@ -40,6 +42,7 @@ function canAccessRoute(
   );
 }
 
+// Jika token tiada / tidak sah, hantar ke halaman log masuk admin.
 export function AdminGuard({ children }: AdminGuardProps) {
   const router = useRouter();
   const pathname = usePathname();

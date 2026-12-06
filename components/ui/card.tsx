@@ -1,3 +1,4 @@
+// Komponen UI asas: kad (kotak kandungan). Dijana oleh shadcn/ui.
 import * as React from "react"
 import { cn } from "cn"
 

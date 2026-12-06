@@ -1,4 +1,5 @@
 "use client";
+// OFFICE - SENARAI PELANGGAN dengan carian dan halaman.
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -19,6 +20,7 @@ export default function CustomersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
+  // Muat senarai pelanggan.
   useEffect(() => {
     const controller = new AbortController();
     async function load() {

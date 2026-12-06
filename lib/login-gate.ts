@@ -1,4 +1,6 @@
 "use client";
+// SEMAKAN LOG MASUK: tahu sama ada pelanggan sudah log masuk,
+// dan papar tetingkap 'sila log masuk' apabila perlu.
 
 import { useSyncExternalStore } from "react";
 
@@ -30,6 +32,7 @@ function subscribeSignedIn(onChange: () => void) {
 }
 
 /** Whether a customer is signed in on this browser (false while rendering on the server). */
+// Hook React: true jika pelanggan sudah log masuk (dikemas kini secara automatik).
 export function useCustomerSignedIn() {
   return useSyncExternalStore(subscribeSignedIn, readSignedIn, () => false);
 }
@@ -46,6 +49,7 @@ let prompt: LoginPromptState = null;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((listener) => listener());
 
+// Hook React untuk tetingkap minta log masuk.
 export function useLoginPrompt() {
   return useSyncExternalStore(
     (listener) => {
@@ -67,6 +71,7 @@ export function closeLoginPrompt() {
  * prompt ("Log in or create an account to {reason}.") and returns false.
  * After signing in the customer comes back to `redirect` (default: this page).
  */
+// Minta pelanggan log masuk sebelum meneruskan (contoh: sebelum checkout).
 export function requireLogin(reason: string, redirect?: string) {
   if (readSignedIn()) return true;
   prompt = { reason, redirect: redirect ?? window.location.pathname + window.location.search + window.location.hash };

@@ -1,4 +1,5 @@
 "use client";
+// PANDUAN SAIZ jersi: jadual ukuran, cari saiz sendiri dan rajah cara mengukur.
 
 import { useState } from "react";
 import { Ruler, Sparkles } from "lucide-react";
@@ -46,6 +47,7 @@ const MEASURES = [
  * (the same one production prints from), how to measure and a "find my size"
  * helper. Sizes already picked for the team are marked with their count.
  */
+// Komponen panduan saiz.
 export function SizeGuide({ picked = [], className }: { picked?: readonly string[]; className?: string }) {
   const [open, setOpen] = useState(false);
   const [unit, setUnit] = useState<SizeChartUnit>("cm");
@@ -105,6 +107,7 @@ export function SizeGuide({ picked = [], className }: { picked?: readonly string
 }
 
 /** Body chest (all round) → the recommended size, kids or adult. */
+// Cadangkan saiz berdasarkan ukuran dada.
 function FindMySize() {
   const [group, setGroup] = useState<"adult" | "kids">("adult");
   const [chest, setChest] = useState("");

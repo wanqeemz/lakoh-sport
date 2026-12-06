@@ -1,4 +1,5 @@
 "use client";
+// SUIS NOTIFIKASI PUSH (hidupkan notifikasi di telefon).
 
 import { useEffect, useState } from "react";
 import { BellOff, BellRing, Loader2, Share, Smartphone } from "lucide-react";
@@ -46,6 +47,7 @@ export function PushToggle({ audience, variant = "panel", className }: { audienc
     };
   }, [audience]);
 
+  // Hidupkan push.
   async function turnOn() {
     setBusy(true);
     try {
@@ -60,6 +62,7 @@ export function PushToggle({ audience, variant = "panel", className }: { audienc
     }
   }
 
+  // Matikan push.
   async function turnOff() {
     setBusy(true);
     try {

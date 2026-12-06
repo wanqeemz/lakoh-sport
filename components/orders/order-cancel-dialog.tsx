@@ -1,3 +1,4 @@
+// DIALOG BATAL PESANAN oleh pelanggan.
 
 "use client";
 
@@ -35,6 +36,7 @@ export function OrderCancelDialog({
     order.paymentStatus !== "REFUNDED" &&
     order.shippingStatus === "NOT_SHIPPED";
 
+  // Panggil API batal pesanan.
   async function handleCancel() {
     const token = localStorage.getItem("customerToken");
 

@@ -1,4 +1,5 @@
 "use client";
+// BUTANG LOG MASUK GOOGLE dan FACEBOOK.
 
 import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
@@ -33,6 +34,7 @@ declare global {
 }
 
 const scripts = new Map<string, Promise<void>>();
+// Muat skrip SDK Google/Facebook.
 function loadScript(src: string) {
   let loading = scripts.get(src);
   if (!loading) {
@@ -53,6 +55,7 @@ function loadScript(src: string) {
   return loading;
 }
 
+// Komponen butang-butang log masuk sosial.
 export function SocialButtons({ onSignedIn, label = "Continue" }: { onSignedIn: (result: SignedIn) => void; label?: "Continue" | "Sign up" }) {
   const [config, setConfig] = useState<AuthConfig | null>(null);
   const [busy, setBusy] = useState<"google" | "facebook" | null>(null);
@@ -68,6 +71,7 @@ export function SocialButtons({ onSignedIn, label = "Continue" }: { onSignedIn: 
 
   if (!config || (!config.google && !config.facebook)) return null;
 
+  // Hantar token Google/Facebook ke backend untuk disemak dan log masuk.
   async function finish(provider: "google" | "facebook", token: string) {
     setBusy(provider);
     setError("");
@@ -130,6 +134,7 @@ export function SocialButtons({ onSignedIn, label = "Continue" }: { onSignedIn: 
 }
 
 /** Google's own button (Google requires its rendered button for this sign-in). */
+// Butang rasmi Google.
 function GoogleButton({ clientId, disabled, onCredential, onError }: { clientId: string; disabled: boolean; onCredential: (credential: string) => void; onError: (message: string) => void }) {
   const holder = useRef<HTMLDivElement>(null);
   const callback = useRef(onCredential);

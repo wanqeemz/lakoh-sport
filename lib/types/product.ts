@@ -1,3 +1,4 @@
+// Jenis data (TypeScript) untuk PRODUK, varian stok dan respons API produk.
 export type ProductVariant = {
   id: number;
   productId: number;

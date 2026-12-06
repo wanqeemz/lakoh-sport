@@ -1,3 +1,4 @@
+// API NOTIFIKASI (loceng) untuk pelanggan dan admin.
 import { API_URL } from "@/lib/config";
 
 export type NotificationAudience = "customer" | "admin";
@@ -17,6 +18,7 @@ export type NotificationList = { data: AppNotification[]; unread: number };
 /** Fired after something that may have created a notification, so the bell refreshes now. */
 export const NOTIFICATIONS_REFRESH_EVENT = "lakoh:notifications-refresh";
 
+// Minta komponen loceng memuat semula senarai notifikasi.
 export function refreshNotifications() {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(NOTIFICATIONS_REFRESH_EVENT));
 }
@@ -55,16 +57,19 @@ export function hasNotificationToken(audience: NotificationAudience) {
   return Boolean(tokenFor(audience));
 }
 
+// Dapatkan senarai notifikasi terkini.
 export function getNotifications(audience: NotificationAudience, limit = 20, signal?: AbortSignal) {
   return send<NotificationList>(audience, `?limit=${limit}`, { signal, cache: "no-store" });
 }
 
 /** Mark these notifications (or all of them) as read. Returns the new unread count. */
+// Tandakan notifikasi sebagai dibaca.
 export async function markNotificationsRead(audience: NotificationAudience, ids?: number[]) {
   const result = await send<{ unread: number }>(audience, "/read", { method: "POST", body: JSON.stringify(ids ? { ids } : {}) });
   return result.unread;
 }
 
+// Tukar masa kepada teks ringkas, contoh '5 min ago'.
 export function timeAgo(timestamp: string) {
   const seconds = Math.max(0, Math.round((Date.now() - new Date(timestamp).getTime()) / 1000));
   if (seconds < 60) return "just now";

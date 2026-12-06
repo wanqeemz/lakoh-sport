@@ -1,4 +1,5 @@
 "use client";
+// Banner pengumuman hari tutup di bahagian atas laman web.
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -23,6 +24,7 @@ function readDismissed(): number[] {
  * Thin bar above the store header when all of Lakoh Sport is closed now or
  * soon (public holiday or company closure). Each notice can be dismissed.
  */
+// Komponen banner (boleh ditutup oleh pengguna).
 export function ClosureBanner() {
   const [notice, setNotice] = useState<Closure | null>(null);
 

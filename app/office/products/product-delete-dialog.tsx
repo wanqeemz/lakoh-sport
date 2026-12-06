@@ -1,4 +1,5 @@
 "use client";
+// DIALOG PADAM PRODUK (produk yang sudah ada pesanan akan disembunyikan sahaja).
 
 import { useState } from "react";
 
@@ -33,6 +34,7 @@ export function ProductDeleteDialog({
   const router = useRouter();
   const [isDeleting, setIsDeleting] = useState(false);
 
+  // Panggil API padam dan papar mesej hasilnya.
   async function handleDelete() {
     try {
         setIsDeleting(true);

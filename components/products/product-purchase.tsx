@@ -1,4 +1,5 @@
 "use client";
+// PANEL BELI PRODUK: pilih warna, saiz dan kuantiti, kemudian Add to cart / Buy now.
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -41,6 +42,7 @@ type ProductPurchaseProps = {
 const LOW_STOCK = 5;
 const money = (value: number) => new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(value);
 
+// Komponen panel beli.
 export function ProductPurchase({ productId, name, image, price, variants, category, sizeChart, colors = [] }: ProductPurchaseProps) {
   const router = useRouter();
   const addItem = useCartStore((state) => state.addItem);
@@ -65,6 +67,7 @@ export function ProductPurchase({ productId, name, image, price, variants, categ
   const soldOut = available.length === 0;
   const allSoldOut = !variants.some((variant) => variant.stock > 0);
 
+  // Masukkan ke troli (dan terus ke checkout jika Buy now).
   function addToCart(goToCheckout: boolean) {
     if (!requireLogin(goToCheckout ? "buy this item" : "add items to your cart")) return;
     if (!selected) {

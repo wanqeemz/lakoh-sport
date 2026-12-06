@@ -1,3 +1,4 @@
+// Butang halaman (pagination) senarai produk.
 /*
 "use client";
 

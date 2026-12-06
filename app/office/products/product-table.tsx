@@ -1,4 +1,5 @@
 "use client";
+// JADUAL PRODUK: gambar, nama, harga, stok, status papar dan butang tindakan.
 
 import { ProductEditDialog } from "./product-edit-dialog";
 import { ProductDeleteDialog } from "./product-delete-dialog";

@@ -1,3 +1,4 @@
+// API OFFICE - DASHBOARD: angka ringkasan untuk halaman utama Office.
 import { API_URL } from "@/lib/config";
 import type { OrderStatus, PaymentStatus } from "@/lib/api/admin-orders";
 type Inventory = { products: number; customJerseysOrdered: number; lowStockCount: number; lowStock: { id: number; productId: number; color?: string; size: string; stock: number; product: { name: string } }[] };

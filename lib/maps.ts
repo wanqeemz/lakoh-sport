@@ -1,3 +1,4 @@
+// Pautan GOOGLE MAPS (peta, carian dan arah) untuk lokasi Lakoh.
 /**
  * Google Maps links for a written address (no API key needed). Used for the
  * facility map on /facilities and the location preview in Office > Facilities.

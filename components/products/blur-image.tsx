@@ -1,3 +1,4 @@
+// Gambar dengan latar kabur semasa dimuat.
 /* eslint-disable @next/next/no-img-element -- product pictures come from the API server */
 import { cn } from "@/lib/utils";
 

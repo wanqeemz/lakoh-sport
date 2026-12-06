@@ -1,4 +1,5 @@
 "use client";
+// PENYEDIA TEMA: urus tema terang/gelap untuk seluruh aplikasi dan simpan pilihan setiap akaun.
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
@@ -67,6 +68,7 @@ function writeStored(key: string, theme: Theme) {
   window.dispatchEvent(new Event(THEME_EVENT));
 }
 
+// Tukar kelas tema pada <html>.
 function applyTheme(resolved: ResolvedTheme, animate: boolean) {
   const root = document.documentElement;
   if (root.classList.contains("dark") === (resolved === "dark") && root.style.colorScheme === resolved) return;
@@ -85,6 +87,7 @@ function applyTheme(resolved: ResolvedTheme, animate: boolean) {
   }
 }
 
+// Komponen penyedia tema.
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const scope = themeScope(pathname);

@@ -1,3 +1,4 @@
+// Schema Zod untuk borang CHECKOUT (nama, telefon, alamat penghantaran).
 import { z } from "zod";
 
 export const checkoutSchema = z.object({

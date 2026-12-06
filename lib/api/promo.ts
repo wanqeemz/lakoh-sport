@@ -1,3 +1,4 @@
+// API KOD PROMO: semak kod di checkout dan pengurusan kod di Office.
 import { API_URL } from "@/lib/config";
 
 export type PromoType = "PERCENT" | "FIXED";
@@ -38,6 +39,7 @@ async function read<T>(response: Response): Promise<T> {
   return result.data as T;
 }
 
+// Semak kod promo dan dapatkan nilai diskaun.
 export async function checkPromoCode(code: string, subtotal: number): Promise<PromoCheck> {
   const token = localStorage.getItem("customerToken");
   if (!token) throw new PromoApiError("Please sign in to use a promo code.", 401);
@@ -61,6 +63,7 @@ function adminHeaders() {
   return { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
 }
 
+// --- Fungsi Office: senarai, simpan dan padam kod promo ---
 export async function getAdminPromoCodes(signal?: AbortSignal): Promise<PromoCode[]> {
   return read(await fetch(`${API_URL}/api/admin/promo-codes`, { headers: adminHeaders(), cache: "no-store", signal }));
 }

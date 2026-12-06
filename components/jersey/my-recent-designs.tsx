@@ -1,4 +1,5 @@
 "use client";
+// Reka bentuk terkini pelanggan (dipaparkan di halaman designer).
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
@@ -41,6 +42,7 @@ const updated = (value: string) => {
  * My Designs), to pick up where they left off. Private: nobody else sees them.
  * Hidden when signed out or nothing is saved.
  */
+// Komponen senarai reka bentuk terkini.
 export function MyRecentDesigns() {
   const token = useSyncExternalStore(subscribeToken, readToken, () => null);
   const [result, setResult] = useState<{ token: string; designs: SavedDesignSummary[]; total: number } | null>(null);

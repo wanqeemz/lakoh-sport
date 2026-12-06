@@ -1,3 +1,4 @@
+// SKRIP ALAT: fungsi kongsi untuk memecahkan model 3D kepada bahagian (islands).
 // Shared: world-space triangles of every primitive, split into connected islands,
 // in a normalised frame (height 38 units, y from 0, x/z centred).
 export const TARGET_HEIGHT = 38;

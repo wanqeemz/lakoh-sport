@@ -1,4 +1,5 @@
 "use client";
+// KAD CARTA SAIZ standard bagi jersi dan seluar.
 
 import { useEffect, useState } from "react";
 import { Loader2, Ruler, Save } from "lucide-react";
@@ -51,6 +52,7 @@ export function SizeChartsCard() {
     setMessage(null);
   }
 
+  // Simpan carta saiz.
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (!draft || invalid) return;

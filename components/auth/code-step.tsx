@@ -1,4 +1,5 @@
 "use client";
+// LANGKAH KOD EMAIL: kotak 6 digit untuk memasukkan kod OTP, dengan butang hantar semula.
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Loader2, MailCheck } from "lucide-react";
@@ -14,6 +15,7 @@ const LENGTH = 6;
  * phone's one-time-code suggestion all work), a resend button with a countdown,
  * and a way back. `verify` turns the code into a signed-in customer.
  */
+// Komponen kotak kod.
 export function CodeStep({
   verification: initial,
   title,
@@ -47,6 +49,7 @@ export function CodeStep({
 
   const wait = Math.max(0, Math.ceil((new Date(verification.resendAt).getTime() - now) / 1000));
 
+  // Hantar kod untuk disemak.
   async function submit(code: string) {
     if (busy || code.length !== LENGTH) return;
     setBusy(true);
@@ -74,6 +77,7 @@ export function CodeStep({
     else boxes.current[Math.min(LENGTH - 1, start + clean.length)]?.focus();
   }
 
+  // Minta kod baru.
   async function resend() {
     if (wait > 0 || busy) return;
     setError("");

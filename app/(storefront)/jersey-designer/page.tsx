@@ -1,4 +1,6 @@
 "use client";
+// HALAMAN DESIGNER JERSI 3D: reka jersi baru, buka reka bentuk tersimpan,
+// atau ubah jersi dalam troli/pesanan.
 
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -38,6 +40,7 @@ function Loading() {
   );
 }
 
+// Komponen utama: pilih mod designer berdasarkan parameter URL.
 export default function JerseyDesignerPage() {
   // The query string only exists in the browser; render a loader on the server.
   const search = useSyncExternalStore(noopSubscribe, () => window.location.search, () => null);
@@ -60,6 +63,7 @@ type SavedState =
   | { status: "error"; message: string }
   | { status: "ready"; design: SavedDesign };
 
+// Buka reka bentuk yang disimpan dalam profil.
 function OpenSavedDesign({ id }: { id: number }) {
   const [state, setState] = useState<SavedState>({ status: "loading" });
 
@@ -115,6 +119,7 @@ function OpenSavedDesign({ id }: { id: number }) {
   );
 }
 
+// Ubah jersi yang sudah ada dalam troli.
 function EditCartJersey({ cartItemId }: { cartItemId: string }) {
   const item = useCartStore((state) =>
     state.items.find((cartItem) => cartItem.type === "CUSTOM_JERSEY" && cartItem.cartItemId === cartItemId)
@@ -140,6 +145,7 @@ type OrderEditState =
   | { status: "locked"; orderId: number; reason: string }
   | { status: "ready"; mode: DesignerMode; initial: DesignerInitial };
 
+// Ubah reka bentuk jersi dalam pesanan yang sudah dibuat.
 function EditOrderJersey({ orderId, itemId }: { orderId: number; itemId: number }) {
   const [state, setState] = useState<OrderEditState>({ status: "loading" });
 

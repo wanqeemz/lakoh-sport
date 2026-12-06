@@ -1,4 +1,5 @@
 "use client";
+// MEDAN WARNA PRODUK dalam borang: tambah warna, kod warna dan gambar setiap warna.
 
 import { ChevronDown, ChevronUp, Palette, Plus, Trash2 } from "lucide-react";
 
@@ -16,6 +17,7 @@ export type ColorDraft = { key: string; name: string; hex: string; pictures: Pro
 const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`);
 
 /** Colours saved on a product, with each one's stock per size. */
+// Tukar warna yang disimpan kepada format borang.
 export function savedColors(product?: { colors?: ProductColor[] | null; variants?: { color?: string; size: string; stock: number }[] }): ColorDraft[] {
   return (product?.colors ?? []).map((color) => ({
     key: newKey(),
@@ -29,6 +31,7 @@ export function savedColors(product?: { colors?: ProductColor[] | null; variants
 export const blankColor = (hex = "#173B72"): ColorDraft => ({ key: newKey(), name: "", hex, pictures: [], stock: {} });
 
 /** First problem with the colours (names, photos), or null. */
+// Semak kesilapan dalam senarai warna.
 export function colorsProblem(colors: ColorDraft[]) {
   const names = new Set<string>();
   for (const [index, color] of colors.entries()) {
@@ -52,6 +55,7 @@ const START_HEX = ["#173B72", "#C8102E", "#111111", "#FFFFFF", "#0B7A3B", "#F2C2
  * colour's own photos (shown when a customer picks it). Stock per colour and
  * size is entered under Sizes & Stock.
  */
+// Komponen medan warna.
 export function ProductColorsField({ colors, onChange }: { colors: ColorDraft[]; onChange: (colors: ColorDraft[]) => void }) {
   const update = (key: string, patch: Partial<ColorDraft>) => onChange(colors.map((color) => (color.key === key ? { ...color, ...patch } : color)));
   const move = (from: number, to: number) => {

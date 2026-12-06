@@ -1,3 +1,4 @@
+// API JENIS KAIN jersi custom (untuk pelanggan dan Office).
 import { API_URL } from "@/lib/config";
 
 /** A fabric for custom jerseys. The surcharge (RM) is added to the price of every jersey made in it. */
@@ -20,6 +21,7 @@ async function read<T>(response: Response): Promise<T> {
 }
 
 /** Fabrics on offer, in display order. */
+// Senarai kain untuk pelanggan.
 export async function getJerseyFabrics(signal?: AbortSignal): Promise<JerseyFabric[]> {
   return read(await fetch(`${API_URL}/api/jersey-fabrics`, { cache: "no-store", signal }));
 }
@@ -31,6 +33,7 @@ function adminHeaders() {
   return { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
 }
 
+// --- Fungsi Office: senarai, simpan dan padam kain ---
 export async function getAdminFabrics(): Promise<JerseyFabric[]> {
   return read(await fetch(`${API_URL}/api/admin/jersey-fabrics`, { headers: adminHeaders(), cache: "no-store" }));
 }

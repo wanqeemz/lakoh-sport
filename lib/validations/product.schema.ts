@@ -1,3 +1,4 @@
+// Schema Zod untuk borang PRODUK di Office.
 import { z } from "zod";
 
 import { PRODUCT_CATEGORIES } from "@/lib/api/products";

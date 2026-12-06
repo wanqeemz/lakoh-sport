@@ -1,4 +1,5 @@
 "use client"
+// Komponen UI asas: garis pemisah. Dijana oleh shadcn/ui.
 
 import { Separator as SeparatorPrimitive } from "@base-ui/react/separator"
 import { cn } from "cn"

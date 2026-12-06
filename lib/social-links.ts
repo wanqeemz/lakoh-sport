@@ -1,3 +1,4 @@
+// Pautan media sosial Lakoh Sport.
 /**
  * Lakoh Sport's social media pages, shown as icons in the site footer.
  * Put the full page address here (e.g. "https://www.tiktok.com/@yourname").

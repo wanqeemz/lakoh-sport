@@ -1,4 +1,5 @@
 "use client";
+// KAD HARI TUTUP: Office tambah/padam cuti umum, penutupan dan penyelenggaraan padang.
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -52,6 +53,7 @@ export function ClosuresCard({ facilities }: { facilities: Facility[] }) {
 
   const set = <K extends keyof ReturnType<typeof EMPTY>>(key: K, value: ReturnType<typeof EMPTY>[K]) => setForm((current) => ({ ...current, [key]: value }));
 
+  // Simpan penutupan baru.
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
@@ -81,6 +83,7 @@ export function ClosuresCard({ facilities }: { facilities: Facility[] }) {
     }
   }
 
+  // Padam penutupan.
   async function remove(closure: Closure) {
     if (!window.confirm(`Remove "${closure.title}"? Customers will be able to book those days again.`)) return;
     setError("");

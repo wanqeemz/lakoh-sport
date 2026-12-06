@@ -1,3 +1,4 @@
+// LAPISAN BERPAUT: logo yang sama pada lengan kiri dan kanan bergerak bersama.
 import { MATCHING_PIECE, newLayerId, type ImageLayer, type JerseyDesign, type JerseyPiece } from "@/lib/jersey-design";
 import type { JerseyTemplate } from "./jersey-template";
 
@@ -56,6 +57,7 @@ const changed = (a: ImageLayer, b: ImageLayer) =>
   a.x !== b.x || a.y !== b.y || a.w !== b.w || a.h !== b.h || a.rotation !== b.rotation || a.uploadId !== b.uploadId;
 
 /** Bring linked copies in line with whatever changed between `prev` and `next` (same template). */
+// Selaraskan semua lapisan berpaut selepas satu lapisan diubah.
 export function syncLinks(prev: JerseyDesign, next: JerseyDesign, template: JerseyTemplate): JerseyDesign {
   if (!next.layers.some((layer) => layer.kind === "image" && layer.linkId)) return next;
   const before = new Map(prev.layers.map((layer) => [layer.id, layer]));

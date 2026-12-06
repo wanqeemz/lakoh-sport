@@ -1,4 +1,5 @@
 "use client";
+// HALAMAN LOG MASUK ADMIN (Office).
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -47,6 +48,7 @@ export default function AdminLoginPage() {
     resolver: zodResolver(loginSchema),
   });
 
+  // Bila borang dihantar: log masuk admin, simpan token dan pergi ke dashboard Office.
   const onSubmit = async (data: LoginForm) => {
     setServerError("");
 

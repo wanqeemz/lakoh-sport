@@ -1,3 +1,5 @@
+// FORMAT REKA BENTUK JERSI (designer 3D): bahagian jersi, fon tulisan, gaya kolar/lengan,
+// lapisan gambar dan tulisan, serta fungsi bantuan reka bentuk.
 /**
  * Custom jersey design format (v3).
  *
@@ -15,6 +17,7 @@
 
 export const DESIGN_VERSION = 3;
 
+// Bahagian corak jersi yang boleh diwarnakan dan dihias.
 export const JERSEY_PIECES = [
   "FRONT",
   "BACK",
@@ -59,6 +62,7 @@ export const PIECE_SIDE: Record<JerseyPiece, "front" | "back"> = {
   WAIST: "front",
 };
 
+// Fon untuk nama dan nombor pemain.
 export const LETTERING_FONTS = [
   "VARSITY",
   "BEBAS",
@@ -84,6 +88,7 @@ export const LETTERING_FONT_LABELS: Record<LetteringFont, string> = {
 // Styles
 // ---------------------------------------------------------------------------
 
+// Gaya kolar dan lengan.
 export const COLLAR_STYLES = ["ROUND", "RETRO", "BUTTON"] as const;
 export type CollarStyle = (typeof COLLAR_STYLES)[number];
 export const SLEEVE_STYLES = ["SHORT", "SLEEVELESS"] as const;
@@ -108,6 +113,7 @@ export function sleevelessAllowed(collar: CollarStyle) {
 }
 
 /** The design's style; older designs without one are round neck, short sleeve. */
+// Baca gaya jersi dari reka bentuk (dengan nilai lalai).
 export function designStyle(design: { style?: Partial<JerseyStyle> | null }): JerseyStyle {
   const collar = design.style?.collar ?? "ROUND";
   const sleeves = design.style?.sleeves === "SLEEVELESS" && sleevelessAllowed(collar) ? "SLEEVELESS" : "SHORT";
@@ -145,6 +151,7 @@ export const CM_PER_UNIT = 2;
 // Design
 // ---------------------------------------------------------------------------
 
+// Satu lapisan gambar/logo pada jersi.
 export type ImageLayer = {
   id: string;
   kind: "image";
@@ -168,6 +175,7 @@ export type ImageLayer = {
   linkId?: string;
 };
 
+// Satu lapisan tulisan (nama atau nombor pemain).
 export type LetteringLayer = {
   id: string;
   kind: "name" | "number";
@@ -230,6 +238,7 @@ export function letteringStyle(design: { lettering: LetteringStyle | Lettering }
 }
 
 /** Layers in print order: images (in their order), then names and numbers on top. */
+// Susun lapisan mengikut urutan cetakan.
 export function printOrder(layers: DesignLayer[]): DesignLayer[] {
   return [...layers.filter((layer) => layer.kind === "image"), ...layers.filter((layer) => layer.kind !== "image")];
 }
@@ -277,6 +286,7 @@ export function newLayerId() {
 }
 
 /** Request body for a design (the server adds the file details itself). */
+// Sediakan reka bentuk dalam format yang dihantar ke backend.
 export function designForRequest(design: JerseyDesign) {
   const pieces = stylePieces(design.style);
   const { notes, printNames, ...rest } = design;

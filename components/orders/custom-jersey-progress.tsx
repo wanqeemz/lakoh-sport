@@ -1,3 +1,4 @@
+// KEMAJUAN JERSI CUSTOM untuk pelanggan: reka bentuk -> pengeluaran -> siap -> dihantar.
 import Link from "next/link";
 import { AlertTriangle, Check } from "lucide-react";
 
@@ -32,6 +33,7 @@ function stepTimes(order: ProgressOrder): Partial<Record<FlowStepKey, string>> {
  * The 10-step custom jersey flow (Order Received … Completed). Shows the
  * office's revision request, with a link to edit the design, when there is one.
  */
+// Komponen langkah kemajuan.
 export function CustomJerseyProgress({ order, editHref }: { order: ProgressOrder; editHref?: string | null }) {
   const reached = flowStep(order);
   const times = stepTimes(order);

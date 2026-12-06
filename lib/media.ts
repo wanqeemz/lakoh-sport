@@ -1,3 +1,4 @@
+// Fungsi bantuan GAMBAR/VIDEO: kenal pasti video dan semak saiz fail sebelum muat naik.
 /** Photos and videos stored on the server (product galleries, reviews). */
 
 export const VIDEO_PATTERN = /\.(mp4|mov|webm)$/i;
@@ -13,6 +14,7 @@ export const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
 export const VIDEO_MAX_BYTES = 50 * 1024 * 1024;
 
 /** Why a chosen file can't be added, or null when it's fine. */
+// Pulangkan sebab fail tidak boleh dimuat naik (jenis atau saiz), atau kosong jika OK.
 export function mediaFileProblem(file: File) {
   if (isVideoFile(file)) return file.size > VIDEO_MAX_BYTES ? `${file.name}: videos can be up to 50 MB.` : null;
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return `${file.name}: use JPG, PNG, WebP, MP4, MOV or WebM.`;

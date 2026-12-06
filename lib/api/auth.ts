@@ -1,3 +1,5 @@
+// API LOG MASUK PELANGGAN: daftar, log masuk, kod email (OTP), Google/Facebook,
+// lupa dan set semula kata laluan.
 import { API_URL } from "@/lib/config";
 
 /** A signed-in customer as the sign-in endpoints return it. */
@@ -26,19 +28,23 @@ async function post<T>(path: string, body: unknown, fallback: string): Promise<{
 }
 
 /** Check the details and email a code; the account is created by verifyRegistration. */
+// Daftar akaun: server hantar kod ke email.
 export async function registerCustomer(data: { name: string; email: string; password: string; phone?: string }) {
   return (await post<{ verification: Verification }>("register", data, "Registration failed")).data.verification;
 }
 
+// Sahkan kod pendaftaran dan cipta akaun.
 export async function verifyRegistration(ticket: string, code: string) {
   return (await post<SignedIn>("register/verify", { ticket, code }, "Unable to check the code")).data;
 }
 
 /** Signed in, or a code is needed first (two-step sign-in). */
+// Log masuk dengan email dan kata laluan.
 export async function loginCustomer(data: { email: string; password: string }) {
   return (await post<SignedIn | { otpRequired: true; verification: Verification }>("login", data, "Login failed")).data;
 }
 
+// Sahkan kod log masuk dua langkah.
 export async function verifyLogin(ticket: string, code: string) {
   return (await post<SignedIn>("login/verify", { ticket, code }, "Unable to check the code")).data;
 }
@@ -49,6 +55,7 @@ export async function resendEmailCode(ticket: string) {
 
 export async function socialLogin(provider: "google", credential: string): Promise<SignedIn>;
 export async function socialLogin(provider: "facebook", accessToken: string): Promise<SignedIn>;
+// Log masuk dengan Google atau Facebook.
 export async function socialLogin(provider: "google" | "facebook", token: string) {
   const body = provider === "google" ? { credential: token } : { accessToken: token };
   return (await post<SignedIn>(`auth/${provider}`, body, "Sign-in failed")).data;
@@ -67,6 +74,7 @@ export function getAuthConfig() {
   return config;
 }
 
+// Dapatkan profil pelanggan yang sedang log masuk.
 export async function getCustomerProfile(token: string) {
   const response = await fetch(`${API_URL}/api/customers/me`, {
     headers: {

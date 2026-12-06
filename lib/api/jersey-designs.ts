@@ -1,3 +1,4 @@
+// API REKA BENTUK JERSI TERSIMPAN: simpan, buka, namakan semula, kongsi dan galeri.
 import { API_URL } from "@/lib/config";
 import type { JerseyPlayer } from "@/lib/custom-jersey";
 import type { JerseyStyle, TemplateDesign, designForRequest } from "@/lib/jersey-design";
@@ -59,6 +60,7 @@ function headers(token: string) {
   return { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
 }
 
+// Senarai reka bentuk milik pelanggan.
 export async function getSavedDesigns(token: string, signal?: AbortSignal) {
   return read<{ data: SavedDesignSummary[]; limit: number }>(
     await fetch(`${API_URL}/api/jersey-designs`, { headers: headers(token), cache: "no-store", signal })
@@ -73,6 +75,7 @@ export async function getSavedDesign(token: string, id: number, signal?: AbortSi
 }
 
 /** Save a new design, or overwrite design `id`. */
+// Simpan reka bentuk baru atau kemas kini yang sedia ada.
 export async function saveDesign(token: string, input: SavedDesignInput, id?: number): Promise<SavedDesignSummary> {
   const result = await read<{ data: SavedDesignSummary }>(
     await fetch(`${API_URL}/api/jersey-designs${id ? `/${id}` : ""}`, {
@@ -108,6 +111,7 @@ export async function shareDesign(token: string, id: number, share: boolean): Pr
 /** The page teammates open: /designs/shared/<token>. */
 export const shareLinkUrl = (shareToken: string) => `${window.location.origin}/designs/shared/${shareToken}`;
 
+// Cipta pautan kongsi untuk rakan sepasukan.
 export async function createShareLink(token: string, id: number): Promise<SavedDesignSummary> {
   const result = await read<{ data: SavedDesignSummary }>(
     await fetch(`${API_URL}/api/jersey-designs/${id}/share-link`, { method: "POST", headers: headers(token) })
@@ -154,6 +158,7 @@ export type GalleryDesign = {
   designer: string;
 };
 
+// Galeri awam reka bentuk yang diluluskan.
 export async function getDesignGallery(signal?: AbortSignal): Promise<GalleryDesign[]> {
   const result = await read<{ data: GalleryDesign[] }>(await fetch(`${API_URL}/api/jersey-designs/gallery`, { cache: "no-store", signal }));
   return result.data;
@@ -181,6 +186,7 @@ function adminHeaders() {
   return { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
 }
 
+// --- Fungsi Office: semak dan lulus reka bentuk galeri ---
 export async function getAdminSharedDesigns(status: ReviewedGalleryStatus | "ALL", page: number, signal?: AbortSignal) {
   const params = new URLSearchParams({ page: String(page) });
   if (status !== "ALL") params.set("status", status);

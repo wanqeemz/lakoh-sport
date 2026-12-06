@@ -1,4 +1,6 @@
 "use client";
+// HALAMAN PROFIL - KATA LALUAN & KESELAMATAN: tukar kata laluan,
+// log masuk dua langkah dan akaun Google/Facebook yang dipautkan.
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -14,6 +16,7 @@ import { PasswordChecklist } from "@/components/account/password-checklist";
 import { cn } from "@/lib/utils";
 
 /** Profile › Password & Security: change (or first set) the password, two-step sign-in, linked accounts. */
+// Komponen utama halaman keselamatan.
 export default function PasswordSecurityPage() {
   const router = useRouter();
   const [security, setSecurity] = useState<CustomerSecurity | null>(null);
@@ -58,6 +61,7 @@ export default function PasswordSecurityPage() {
   );
 }
 
+// Borang tukar kata laluan.
 function PasswordForm({ security, onChanged, onExpired }: { security: CustomerSecurity; onChanged: () => void; onExpired: (err: unknown) => void }) {
   const setting = !security.hasPassword;
   const fields = [
@@ -147,6 +151,7 @@ function PasswordForm({ security, onChanged, onExpired }: { security: CustomerSe
 }
 
 /** Email code after the password at every sign-in. Changing it asks for the password. */
+// Hidupkan/matikan log masuk dua langkah (kod email).
 function TwoFactor({ security, onChanged, onExpired }: { security: CustomerSecurity; onChanged: (enabled: boolean) => void; onExpired: (err: unknown) => void }) {
   const [confirming, setConfirming] = useState(false);
   const [current, setCurrent] = useState("");
@@ -228,6 +233,7 @@ function TwoFactor({ security, onChanged, onExpired }: { security: CustomerSecur
   );
 }
 
+// Senarai akaun Google/Facebook yang dipautkan.
 function LinkedAccounts({ security }: { security: CustomerSecurity }) {
   const rows = [
     { name: "Email & password", linked: security.hasPassword, note: security.hasPassword ? security.email : "Not set" },

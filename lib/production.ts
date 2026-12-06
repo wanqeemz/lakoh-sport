@@ -1,3 +1,4 @@
+// PERINGKAT PENGELUARAN jersi custom (reka bentuk -> pengeluaran -> siap) dan label paparan.
 /**
  * Custom jersey order flow, shared by the customer order page and the office:
  * Order Received → Payment Confirmed → Design Submitted → Design Under Review →
@@ -78,6 +79,7 @@ type FlowOrder = {
 };
 
 /** Index in FLOW_STEPS of the latest step the order has reached. */
+// Kedudukan pesanan dalam aliran pengeluaran.
 export function flowStep(order: FlowOrder): number {
   if (order.status === "COMPLETED") return 9;
   let step = 0;
@@ -88,6 +90,7 @@ export function flowStep(order: FlowOrder): number {
 }
 
 /** The office's next usual move from a stage (null = nothing obvious). */
+// Peringkat seterusnya selepas peringkat semasa.
 export function nextStage(stage: ProductionStage | null | undefined): ProductionStage | null {
   switch (stage) {
     case "DESIGN_SUBMITTED":

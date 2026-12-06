@@ -1,3 +1,4 @@
+// Simpan kanvas sebagai fail cetakan PNG, TIFF atau PDF dengan resolusi (DPI) yang betul.
 import { crc32 } from "@/lib/zip";
 
 /**
@@ -16,6 +17,7 @@ export const PRINT_FORMAT_LABELS: Record<PrintFormat, string> = {
   pdf: "PDF",
 };
 
+// Pilih format dan hasilkan fail.
 export async function encodePrintFile(canvas: HTMLCanvasElement, format: PrintFormat, dpi: number): Promise<Uint8Array> {
   if (format === "png") return pngWithDpi(canvas, dpi);
   const pixels = await deflateRgb(canvas);

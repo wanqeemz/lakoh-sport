@@ -1,3 +1,5 @@
+// PINDAH REKA BENTUK: tukar reka bentuk lama ke format baru, atau ke gaya jersi lain
+// (kedudukan logo disesuaikan).
 import {
   DESIGN_VERSION,
   JERSEY_PIECES,
@@ -68,6 +70,7 @@ function allColors(design: Pick<JerseyDesign, "colors">) {
 }
 
 /** A saved design ready for the editor on `template` (which must be its style's template). */
+// Kemas kini reka bentuk lama ke format semasa.
 export function migrateDesign(design: TemplateDesign, template: JerseyTemplate): { design: JerseyDesign; dropped: number } {
   if (design.version === DESIGN_VERSION) {
     return { design: { ...design, colors: allColors(design), lettering: splitLettering(design.lettering) }, dropped: 0 };
@@ -87,6 +90,7 @@ export function migrateDesign(design: TemplateDesign, template: JerseyTemplate):
 }
 
 /** The same design on another jersey style. */
+// Tukar gaya jersi (kolar/lengan) dan sesuaikan kedudukan lapisan.
 export function switchTemplate(design: JerseyDesign, from: JerseyTemplate, to: JerseyTemplate): { design: JerseyDesign; dropped: number } {
   const { layers, dropped } = remapLayers(design.layers, (piece) => from.pieces[piece]?.bbox, to);
   return { design: { ...design, style: to.style, colors: allColors(design), layers }, dropped };

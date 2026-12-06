@@ -1,3 +1,4 @@
+// API ULASAN PRODUK: sahkan pesanan diterima, tulis/padam ulasan, paparan dan pengurusan Office.
 import { API_URL } from "@/lib/config";
 
 /**
@@ -76,6 +77,7 @@ function headers(kind: "customerToken" | "adminToken") {
 // --- Customer ---------------------------------------------------------------------
 
 /** "Order received": the customer confirms the parcel arrived (Shipped → Delivered). */
+// Pelanggan sahkan pesanan telah diterima.
 export async function confirmOrderReceived(orderId: number) {
   return read<{ message: string }>(await fetch(`${API_URL}/api/orders/${orderId}/received`, { method: "POST", headers: headers("customerToken") }));
 }
@@ -84,6 +86,7 @@ export async function getOrderReviews(orderId: number, signal?: AbortSignal) {
   return (await read<{ data: OrderReviewItem[] }>(await fetch(`${API_URL}/api/orders/${orderId}/reviews`, { headers: headers("customerToken"), cache: "no-store", signal }))).data;
 }
 
+// Simpan ulasan untuk satu produk dalam pesanan.
 export async function saveProductReview(orderId: number, productId: number, input: { rating: number; comment: string; media: string[] }) {
   return read<{ message: string; data: NonNullable<OrderReviewItem["review"]> }>(
     await fetch(`${API_URL}/api/orders/${orderId}/reviews/${productId}`, { method: "PUT", headers: headers("customerToken"), body: JSON.stringify(input) })
@@ -123,12 +126,14 @@ export async function getReviewHighlights(signal?: AbortSignal) {
 
 // --- Product page -----------------------------------------------------------------
 
+// Ulasan yang dipaparkan di halaman produk.
 export async function getProductReviews(productId: number, page = 1, signal?: AbortSignal) {
   return (await read<{ data: ProductReviewPage }>(await fetch(`${API_URL}/api/products/${productId}/reviews?page=${page}`, { cache: "no-store", signal }))).data;
 }
 
 // --- Office ---------------------------------------------------------------------------
 
+// --- Fungsi Office ---
 export async function getAdminProductReviews(filter: "all" | "visible" | "hidden", page: number, signal?: AbortSignal) {
   return read<AdminProductReviewList>(
     await fetch(`${API_URL}/api/admin/product-reviews?filter=${filter}&page=${page}`, { headers: headers("adminToken"), cache: "no-store", signal })

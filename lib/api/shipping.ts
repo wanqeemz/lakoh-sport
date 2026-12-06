@@ -1,3 +1,4 @@
+// API PENGHANTARAN: kadar, sebut harga kos penghantaran dan tetapan Office.
 import { API_URL } from "@/lib/config";
 import type { CartItem } from "@/lib/types/cart";
 
@@ -36,6 +37,7 @@ export async function getShippingRates(): Promise<ShippingRates> {
 }
 
 /** The delivery charge for this cart to this state, worked out by the server (the amount charged). */
+// Kira kos penghantaran untuk troli berdasarkan negeri.
 export async function quoteShipping(state: string, items: CartItem[], signal?: AbortSignal): Promise<ShippingQuote> {
   // A team order is priced and weighed like the same number of that jersey.
   const products = items.flatMap((item) =>
@@ -67,6 +69,7 @@ function adminHeaders() {
   return { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
 }
 
+// --- Fungsi Office ---
 export async function getAdminShippingRates(): Promise<ShippingRates> {
   return read(await fetch(`${API_URL}/api/admin/shipping-settings`, { headers: adminHeaders(), cache: "no-store" }));
 }

@@ -1,4 +1,5 @@
 "use client";
+// Bahagian CHAT yang dikongsi (pelanggan dan Office): lampiran, kotak tulis mesej, pemisah hari.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, FileText, Loader2, Paperclip, SendHorizontal, X } from "lucide-react";
@@ -10,6 +11,7 @@ import { cn } from "@/lib/utils";
 const isImage = (type: string) => type.startsWith("image/");
 
 /** An image (opens full size) or a file card (downloads) inside a chat bubble. */
+// Papar lampiran (gambar atau fail).
 export function MessageAttachment({ attachment, mine, onLoad }: { attachment: ChatAttachment; mine: boolean; onLoad?: () => void }) {
   const url = assetUrl(attachment.url) ?? attachment.url;
   if (isImage(attachment.type)) {
@@ -47,6 +49,7 @@ export function MessageAttachment({ attachment, mine, onLoad }: { attachment: Ch
  * Message box with an attach button: Enter sends, Shift+Enter adds a line.
  * A chosen file shows above the box (image thumbnail or file name) until sent.
  */
+// Kotak tulis mesej dengan butang lampir fail.
 export function ChatComposer({
   value,
   onChange,
@@ -178,6 +181,7 @@ export function ChatComposer({
  * Keeps a message list scrolled to the newest message while the reader is at
  * the bottom, including when photos finish loading and make it taller.
  */
+// Hook: kekal di bawah senarai mesej apabila mesej baru masuk.
 export function useStickToBottom(listRef: React.RefObject<HTMLDivElement | null>) {
   const pinned = useRef(true);
   useEffect(() => {

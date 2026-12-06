@@ -1,4 +1,5 @@
 "use client";
+// HEADER OFFICE: tajuk, loceng notifikasi dan log keluar admin.
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -17,6 +18,7 @@ interface AdminUser {
   email: string;
 }
 
+// Komponen header.
 export function Header() {
   const router = useRouter();
   const [admin, setAdmin] = useState<AdminUser | null>(null);

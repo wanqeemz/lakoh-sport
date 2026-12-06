@@ -1,4 +1,5 @@
 "use client";
+// Panel sisi senarai reka bentuk tersimpan dalam designer.
 
 import { useEffect, useState } from "react";
 import Link from "next/link";

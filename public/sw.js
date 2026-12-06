@@ -1,3 +1,5 @@
+// SERVICE WORKER (PWA): simpan halaman untuk luar talian, cache gambar/model,
+// terima notifikasi push dan buka pautan apabila notifikasi diklik.
 /*
  * Lakoh Sport service worker (PWA).
  *
@@ -30,6 +32,7 @@ const MAX_PAGES = 40;
  * styles, scripts and fonts they need, so both work with no internet, even
  * on the very first time the app is opened offline.
  */
+// Simpan fail penting semasa service worker dipasang.
 async function precache() {
   const pages = await caches.open(PAGES);
   await pages.addAll(PRECACHE);
@@ -66,6 +69,7 @@ async function trim(name, max) {
   for (let index = 0; index < keys.length - max; index++) await cache.delete(keys[index]);
 }
 
+// Halaman: cuba rangkaian dahulu; jika tiada internet, guna salinan tersimpan atau /offline.
 async function pageRequest(request, url) {
   const cache = await caches.open(PAGES);
   try {
@@ -106,6 +110,7 @@ async function staleWhileRevalidate(request) {
   return cached || fresh;
 }
 
+// Pilih strategi cache bagi setiap permintaan.
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
@@ -130,6 +135,7 @@ self.addEventListener("fetch", (event) => {
 // The backend (src/services/web-push.ts) sends { title, body, url, tag }: the same
 // message as the bell. Tapping it opens that page in the app.
 
+// Terima notifikasi push dan paparkannya.
 self.addEventListener("push", (event) => {
   let data = {};
   try {
@@ -151,6 +157,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(self.registration.showNotification(data.title || "Lakoh Sport", options));
 });
 
+// Buka halaman berkaitan apabila notifikasi diklik.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   let target = new URL(event.notification.data?.url || "/", self.location.origin);

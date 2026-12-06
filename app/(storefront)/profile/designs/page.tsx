@@ -1,4 +1,5 @@
 "use client";
+// HALAMAN PROFIL - REKA BENTUK JERSI saya: buka, namakan semula, kongsi dan padam.
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -35,6 +36,7 @@ function readToken() {
   }
 }
 
+// Komponen utama halaman reka bentuk.
 export default function MyDesignsPage() {
   const router = useRouter();
   const [designs, setDesigns] = useState<SavedDesignSummary[] | null>(null);
@@ -52,6 +54,7 @@ export default function MyDesignsPage() {
     toast.add({ title: fallback, description: err instanceof Error ? err.message : "Please try again.", type: "error" });
   }
 
+  // Muat senarai reka bentuk.
   useEffect(() => {
     const token = readToken();
     if (!token) return;
@@ -72,6 +75,7 @@ export default function MyDesignsPage() {
     return () => controller.abort();
   }, [router]);
 
+  // Namakan semula reka bentuk.
   async function rename(name: string) {
     const token = readToken();
     if (!renaming || !token) return;
@@ -88,6 +92,7 @@ export default function MyDesignsPage() {
     }
   }
 
+  // Minta reka bentuk dipaparkan dalam galeri awam (atau tarik balik).
   async function share(design: SavedDesignSummary, next: boolean) {
     const token = readToken();
     if (!token || busyId !== null) return;
@@ -107,6 +112,7 @@ export default function MyDesignsPage() {
     }
   }
 
+  // Padam reka bentuk.
   async function remove(design: SavedDesignSummary) {
     const token = readToken();
     if (!token || busyId !== null || !window.confirm(`Delete “${design.name}”? This can't be undone.`)) return;
@@ -198,6 +204,7 @@ export default function MyDesignsPage() {
   );
 }
 
+// Kad bagi satu reka bentuk.
 function DesignCard({
   design,
   busy,

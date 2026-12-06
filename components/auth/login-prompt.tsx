@@ -1,4 +1,5 @@
 "use client";
+// TETINGKAP 'SILA LOG MASUK' yang muncul apabila tindakan memerlukan akaun.
 
 import Link from "next/link";
 import { LogIn, UserPlus, UserRound } from "lucide-react";

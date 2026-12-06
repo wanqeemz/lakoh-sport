@@ -1,4 +1,5 @@
 "use client"
+// Komponen UI asas: dialog pengesahan (contoh: 'Anda pasti?'). Dijana oleh shadcn/ui.
 
 import * as React from "react"
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog"

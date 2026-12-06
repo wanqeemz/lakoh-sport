@@ -1,3 +1,4 @@
+// DRAF DESIGNER: simpan kerja yang belum siap dalam pelayar supaya tidak hilang.
 import { JERSEY_SIZES, type JerseyPlayer } from "@/lib/custom-jersey";
 import { isCurrentDesign, type JerseyDesign } from "@/lib/jersey-design";
 
@@ -23,6 +24,7 @@ const isPlayer = (value: unknown): value is JerseyPlayer => {
   );
 };
 
+// Baca draf yang disimpan.
 export function readDraft(): DesignerDraft | null {
   if (typeof window === "undefined") return null;
   try {
@@ -46,6 +48,7 @@ export function readDraft(): DesignerDraft | null {
   }
 }
 
+// Simpan draf.
 export function writeDraft(design: JerseyDesign, players: JerseyPlayer[]) {
   try {
     const draft: DesignerDraft = { design, players, savedAt: Date.now() };
@@ -53,6 +56,7 @@ export function writeDraft(design: JerseyDesign, players: JerseyPlayer[]) {
   } catch {}
 }
 
+// Padam draf.
 export function clearDraft() {
   try {
     localStorage.removeItem(DRAFT_KEY);

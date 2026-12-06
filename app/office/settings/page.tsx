@@ -1,4 +1,5 @@
 "use client";
+// OFFICE - TETAPAN: profil admin, kata laluan, status sambungan dan kad-kad tetapan lain.
 
 import { useEffect, useState } from "react";
 import { AlertCircle, BellRing, CreditCard, Loader2, LockKeyhole, Mail, RefreshCw, Settings, User } from "lucide-react";
@@ -26,6 +27,7 @@ function Status({ label, ready }: { label: string; ready: boolean }) {
   return <div className="flex items-center justify-between gap-3"><span className="text-sm">{label}</span><Badge variant={ready ? "default" : "secondary"}>{ready ? "Configured" : "Needs setup"}</Badge></div>;
 }
 
+// Komponen utama halaman tetapan.
 export default function SettingsPage() {
   const [settings, setSettings] = useState<OfficeSettings | null>(null);
   const [loading, setLoading] = useState(true);
@@ -53,6 +55,7 @@ export default function SettingsPage() {
     }
     void load(); return () => controller.abort();
   }, [refresh]);
+  // Simpan profil admin.
   async function saveProfile(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (savingProfile) return;
     setSavingProfile(true); setProfileError(""); setProfileSuccess("");
@@ -66,6 +69,7 @@ export default function SettingsPage() {
     } catch (err) { setProfileError(err instanceof Error ? err.message : "Unable to update profile"); }
     finally { setSavingProfile(false); }
   }
+  // Tukar kata laluan admin.
   async function savePassword(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (savingPassword) return;
     setPasswordError(""); setPasswordSuccess("");

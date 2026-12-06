@@ -1,4 +1,5 @@
 "use client";
+// Suis PAPAR / SEMBUNYI produk dari kedai.
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -15,6 +16,7 @@ export function VisibilityToggle({ product }: { product: Product }) {
   const [busy, setBusy] = useState(false);
   const shown = product.isActive !== false;
 
+  // Tukar status papar produk.
   async function toggle() {
     if (busy) return;
     setBusy(true);

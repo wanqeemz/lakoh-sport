@@ -1,4 +1,5 @@
 "use client";
+// OFFICE - SENARAI PESANAN dengan tapisan status, carian dan halaman.
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -77,6 +78,7 @@ function PaymentStatusBadge({
   return <Badge variant={variants[status]}>{status}</Badge>;
 }
 
+// Komponen utama halaman senarai pesanan.
 export default function OrdersPage() {
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -87,6 +89,7 @@ export default function OrdersPage() {
   const [totalOrders, setTotalOrders] = useState(0);
   const [refreshKey, setRefreshKey] = useState(0);
 
+  // Muat senarai pesanan.
   const loadOrders = useCallback(async () => {
     setLoading(true);
     setError("");

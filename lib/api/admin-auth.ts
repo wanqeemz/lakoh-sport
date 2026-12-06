@@ -1,3 +1,4 @@
+// API LOG MASUK ADMIN (Office).
 import { API_URL } from "@/lib/config";
 
 export interface AdminLoginInput {
@@ -22,6 +23,7 @@ interface AdminLoginResponse {
   };
 }
 
+// Hantar email dan kata laluan admin; terima token dan maklumat admin.
 export async function loginAdmin(
   input: AdminLoginInput
 ): Promise<AdminLoginResponse> {

@@ -1,4 +1,5 @@
 "use client"
+// Komponen UI asas: tetingkap dialog. Dijana oleh shadcn/ui.
 
 import * as React from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"

@@ -1,3 +1,4 @@
+// Paparan 'sedang memuat' untuk halaman produk Office.
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function Loading() {

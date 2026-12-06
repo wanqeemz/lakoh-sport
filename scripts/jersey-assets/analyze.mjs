@@ -1,3 +1,4 @@
+// SKRIP ALAT (dijalankan manual): analisis bahagian model 3D jersi.
 // Print every connected island of a model in normalised world space
 // (height 38, y from 0, centred in x/z). Usage: node analyze.mjs <file.glb>
 import { NodeIO } from "@gltf-transform/core";

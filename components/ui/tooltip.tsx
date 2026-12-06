@@ -1,4 +1,5 @@
 "use client"
+// Komponen UI asas: petua yang muncul apabila tetikus di atas elemen. Dijana oleh shadcn/ui.
 
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
 import { cn } from "cn"

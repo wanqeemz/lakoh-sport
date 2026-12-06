@@ -1,4 +1,5 @@
 "use client";
+// PWA: daftar service worker, butang 'Install app' dan notis luar talian.
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Download, Share, SquarePlus, WifiOff } from "lucide-react";
@@ -46,6 +47,7 @@ function isIos() {
  * from <head> (SW_REGISTER_SCRIPT in lib/pwa.ts); in `next dev` files change all
  * the time, so any old one is removed here.
  */
+// Daftar service worker semasa laman dibuka.
 export function PwaProvider() {
   useEffect(() => {
     if (!("serviceWorker" in navigator) || process.env.NODE_ENV === "production") return;
@@ -89,6 +91,7 @@ function subscribeOnline(listener: () => void) {
 }
 
 /** A small notice while the connection is down. */
+// Notis apabila internet terputus.
 function OfflineNotice() {
   const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true);
   if (online) return null;
@@ -117,6 +120,7 @@ function readInstallState(): InstallState {
  * on iPhone/iPad, shows how to add it from the Share menu. Hidden in the installed
  * app and in browsers that can't install it.
  */
+// Butang pasang aplikasi.
 export function InstallAppButton({ className }: { className?: string }) {
   const state = useSyncExternalStore(subscribeInstall, readInstallState, () => "unknown" as InstallState);
   const [iosHelp, setIosHelp] = useState(false);

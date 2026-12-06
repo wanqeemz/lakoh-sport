@@ -1,3 +1,4 @@
+// Fon tulisan nama/nombor: format fon untuk kanvas dan pastikan fon dimuat.
 import { Anton, Bebas_Neue, Black_Ops_One, Graduate, Russo_One, Teko } from "next/font/google";
 
 import type { LetteringFont } from "@/lib/jersey-design";

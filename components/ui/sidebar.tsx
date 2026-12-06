@@ -1,4 +1,5 @@
 "use client"
+// Komponen UI asas: menu sisi (digunakan oleh Office). Dijana oleh shadcn/ui.
 
 import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"

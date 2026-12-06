@@ -1,4 +1,5 @@
 "use client";
+// KIRAAN MASA ke perlawanan (contoh: 'Starts in 2h 15m' / 'Live').
 
 import { useEffect, useState } from "react";
 import { CalendarDays, Clock } from "lucide-react";
@@ -16,6 +17,7 @@ export function matchWhen(startsAt: string, endsAt: string) {
 }
 
 /** The current time, updated every second (null until the page has loaded, so server and browser agree). */
+// Hook: masa semasa yang dikemas kini setiap saat.
 export function useNow() {
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
@@ -47,6 +49,7 @@ export function shortLeft(ms: number) {
  * kick-off, "Live now" while it is on, then "Full time". Shows the date and time too.
  * `compact` is a one-line version for lists.
  */
+// Komponen kiraan masa.
 export function MatchCountdown({ startsAt, endsAt, compact = false, className }: { startsAt: string; endsAt: string; compact?: boolean; className?: string }) {
   const now = useNow();
   const start = new Date(startsAt).getTime();

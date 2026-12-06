@@ -1,4 +1,7 @@
 "use client";
+// DESIGNER JERSI (komponen utama): pelanggan reka jersi sendiri langkah demi langkah -
+// gaya, warna, logo, nama & nombor, senarai pemain, kain - dengan pratonton 3D,
+// undo/redo, simpan reka bentuk dan tambah ke troli.
 
 import Image from "next/image";
 import Link from "next/link";
@@ -136,6 +139,7 @@ type PlayerRow = JerseyPlayer & { id: string };
 
 const STUDIO_KEY = "lakoh-3d-studio";
 
+// Langkah-langkah dalam designer.
 const DESIGN_STEPS = [
   { id: "style", label: "Style" },
   { id: "fabric", label: "Fabric" },
@@ -241,6 +245,7 @@ type HistoryAction =
   | { type: "undo" }
   | { type: "redo" };
 
+// Sejarah perubahan untuk butang Undo / Redo.
 function historyReducer(state: History, action: HistoryAction): History {
   switch (action.type) {
     case "change": {
@@ -267,6 +272,7 @@ function historyReducer(state: History, action: HistoryAction): History {
 
 // ---------------------------------------------------------------------------
 
+// Komponen luar: muat templat jersi dahulu.
 export function JerseyDesigner({
   mode,
   initial: saved,
@@ -304,6 +310,7 @@ export function JerseyDesigner({
   );
 }
 
+// Ruang kerja designer (semua panel dan pratonton).
 function DesignerWorkspace({
   template: initialTemplate,
   mode,
@@ -431,6 +438,7 @@ function DesignerWorkspace({
   const [fabrics, setFabrics] = useState<JerseyFabric[] | null>(null);
   const [fabricsError, setFabricsError] = useState("");
   const [fabricsReload, setFabricsReload] = useState(0);
+  // Simpan draf secara automatik setiap kali reka bentuk berubah.
   useEffect(() => {
     const controller = new AbortController();
     getJerseyFabrics(controller.signal)
@@ -472,6 +480,7 @@ function DesignerWorkspace({
     return () => window.clearTimeout(timer);
   }, [mode.kind, fromSavedDesign, design, players]);
 
+  // Mula semula dari reka bentuk lalai.
   function startOver() {
     clearDraft();
     dispatch({ type: "change", design: createDefaultDesign(template), commit: true });
@@ -498,6 +507,7 @@ function DesignerWorkspace({
   }, []);
 
   /** Move the selected item by a distance in cm (the on-screen arrows). */
+  // --- Fungsi mengubah lapisan (logo / tulisan) ---
   function nudge(layer: DesignLayer, dxCm: number, dyCm: number) {
     changeLayer(layer.id, { x: layer.x + dxCm / template.cmPerUnit, y: layer.y + dyCm / template.cmPerUnit });
   }
@@ -621,6 +631,7 @@ function DesignerWorkspace({
     setDesign({ ...rest, layers: [...design.layers, ...restore] });
   }
 
+  // --- Fungsi warna dan gaya jersi ---
   function setPieceColors(pieces: readonly JerseyPiece[], color: string) {
     setDesign({ ...design, colors: { ...design.colors, ...Object.fromEntries(pieces.map((piece) => [piece, color])) } });
   }
@@ -663,6 +674,7 @@ function DesignerWorkspace({
   }
 
   // --- Uploads --------------------------------------------------------------
+  // --- Muat naik gambar/logo ---
   function startUpload(piece: JerseyPiece, fill: boolean, replaceId?: string) {
     if (!token) return goToLogin();
     if (!replaceId && design.layers.length >= MAX_DESIGN_LAYERS) {
@@ -674,6 +686,7 @@ function DesignerWorkspace({
   }
 
   /** Upload one or more images (several logos or designs at once). */
+  // Semak fail (jenis, saiz), muat naik ke backend dan letak pada jersi.
   async function handleFiles(fileList: FileList | null) {
     const target = pendingUpload.current;
     pendingUpload.current = null;
@@ -746,6 +759,7 @@ function DesignerWorkspace({
   }
 
   // --- Players --------------------------------------------------------------
+  // --- Senarai pemain (nama, nombor, saiz) ---
   function updatePlayer(id: string, changes: Partial<JerseyPlayer>) {
     setPlayers((current) => current.map((player) => (player.id === id ? { ...player, ...changes } : player)));
   }
@@ -797,6 +811,7 @@ function DesignerWorkspace({
   }
 
   /** Step 2: add the reviewed rows (rows with problems are only ever left out on purpose). */
+  // Import senarai pemain yang ditampal atau dari fail.
   function importPlayers(rows: ImportRow[], replace: boolean) {
     const skippedCount = (importRows?.length ?? 0) - rows.length;
     if (!rows.length) return;
@@ -859,6 +874,7 @@ function DesignerWorkspace({
 
   // --- Save -------------------------------------------------------------------
   /** Names and numbers the server accepts (checked before any save). */
+  // Semak senarai pemain sebelum ke troli.
   function playersValid() {
     const invalid =
       withNames && players.find((player) => !NAME_PATTERN.test(player.name) || !/^\d{0,2}$/.test(player.number));
@@ -885,6 +901,7 @@ function DesignerWorkspace({
   }
 
   /** Save the design to the customer's profile: update the open saved design, or keep a new one. */
+  // Simpan reka bentuk ke profil pelanggan.
   async function handleSaveDesign(name: string, asNew: boolean) {
     if (!token) return goToLogin();
     if (!captureRef.current) {
@@ -922,6 +939,8 @@ function DesignerWorkspace({
     }
   }
 
+  // Tambah ke troli (atau simpan perubahan pada troli/pesanan):
+  // tangkap gambar pratonton 3D, kemudian simpan item.
   async function handleSave() {
     if (!token) return goToLogin();
 
@@ -2162,6 +2181,7 @@ function DesignerWorkspace({
   );
 }
 
+// --- Komponen kecil yang digunakan dalam designer ---
 function StyleOption({
   selected,
   disabled,
@@ -2294,6 +2314,7 @@ function RotationField({ value, onChange }: { value: number; onChange: (rotation
   );
 }
 
+// Panel tetapan satu lapisan gambar (saiz, putaran, kedudukan).
 function ImageLayerPanel({
   layer,
   uploading,
@@ -2451,6 +2472,7 @@ function ImageLayerPanel({
  * problem (unknown size, number over 2 digits, bad name...) are marked with the
  * reason and can be fixed here. Nothing is left out unless the customer chooses to.
  */
+// Semakan senarai pemain sebelum import.
 function ImportReview({
   rows,
   withNames,

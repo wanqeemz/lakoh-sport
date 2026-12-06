@@ -1,3 +1,4 @@
+// Kelas ralat API: menyimpan mesej, kod status HTTP dan butiran ralat dari backend.
 export type ApiErrorResponse = {
   success: false;
   message: string;

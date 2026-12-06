@@ -1,4 +1,5 @@
 "use client";
+// HALAMAN PROFIL - WISHLIST saya.
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -18,6 +19,7 @@ export default function WishlistPage() {
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState<number | null>(null);
 
+  // Muat senarai wishlist.
   useEffect(() => {
     const controller = new AbortController();
     const load = () =>
@@ -35,6 +37,7 @@ export default function WishlistPage() {
     };
   }, []);
 
+  // Buang produk dari wishlist.
   async function remove(item: WishlistProduct) {
     setBusyId(item.id);
     try {

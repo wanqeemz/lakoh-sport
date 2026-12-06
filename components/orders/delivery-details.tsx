@@ -1,3 +1,4 @@
+// Butiran penghantaran (nama, telefon, alamat).
 import { MapPin, MessageSquareText, Phone, UserRound } from "lucide-react";
 
 import { cn } from "@/lib/utils";

@@ -1,4 +1,5 @@
 "use client";
+// PANEL ULASAN: Office papar, sembunyi atau padam ulasan pelanggan.
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -43,6 +44,7 @@ export function ProductReviewsPanel() {
   const [busy, setBusy] = useState<number | null>(null);
   const [refresh, setRefresh] = useState(0);
 
+  // Muat senarai ulasan.
   useEffect(() => {
     const controller = new AbortController();
     getAdminProductReviews(filter, page, controller.signal)
@@ -60,6 +62,7 @@ export function ProductReviewsPanel() {
     setRefresh((value) => value + 1);
   }
 
+  // Sembunyi, papar atau padam satu ulasan.
   async function act(review: AdminProductReview, action: "hide" | "show" | "delete") {
     if (action === "delete" && !window.confirm(`Delete the review from ${review.customer.name}? This cannot be undone.`)) return;
     setBusy(review.id);

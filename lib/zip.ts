@@ -1,3 +1,4 @@
+// Pembina fail ZIP ringkas (tanpa pustaka luar) dan fungsi muat turun fail.
 /**
  * Minimal ZIP writer ("stored", no compression) for downloads made in the
  * browser. Print files are PNGs, which are already compressed.

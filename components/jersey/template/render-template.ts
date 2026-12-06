@@ -1,3 +1,5 @@
+// LUKIS TEMPLAT: lukis warna, logo, nama dan nombor pada kanvas
+// (digunakan untuk tekstur 3D, pratonton dan fail cetakan).
 import { letteringStyle, pieceColor, pieceLabel, printOrder, type DesignLayer, type JerseyDesign, type JerseyPiece, type LetteringLayer } from "@/lib/jersey-design";
 import { canvasFont } from "./lettering-fonts";
 import type { JerseyTemplate, Point, TemplatePiece } from "./jersey-template";
@@ -107,6 +109,7 @@ function transformScale([a, b]: Transform) {
 }
 
 /** Text shown for a lettering layer, or "" when there is nothing to print. */
+// Teks sebenar bagi lapisan tulisan (nama/nombor pemain).
 export function letteringText(layer: LetteringLayer, player: Player, placeholders = false) {
   const value = layer.kind === "name" ? player.name.trim().toUpperCase() : player.number.trim();
   if (value) return value;
@@ -126,6 +129,7 @@ export function letteringBox(layer: LetteringLayer, design: JerseyDesign, player
   return { w: width * layer.size, h: layer.size * 0.8 };
 }
 
+// Lukis satu lapisan (gambar atau tulisan).
 function drawLayer(
   ctx: CanvasRenderingContext2D,
   layer: DesignLayer,
@@ -172,6 +176,7 @@ function drawLayer(
 let scratch: HTMLCanvasElement | null = null;
 let maskCanvas: HTMLCanvasElement | null = null;
 
+// Lukis keseluruhan templat jersi.
 export function renderTemplate(ctx: CanvasRenderingContext2D, options: RenderOptions) {
   const { template, design, transform, mode } = options;
   const pixelsPerUnit = transformScale(transform);
@@ -392,6 +397,7 @@ function distanceToEdge(island: Point[], x: number, y: number) {
  * True when every point is on the piece and at least the safe margin from its
  * edge (pass an item's corners and edge middles to check the whole item).
  */
+// Semak sama ada lapisan berada dalam zon selamat cetakan.
 export function insideSafeZone(template: JerseyTemplate, key: JerseyPiece, points: { x: number; y: number }[]) {
   const piece = template.pieces[key];
   if (!piece?.islands.length) return true;
@@ -469,6 +475,7 @@ function drawGrid(ctx: CanvasRenderingContext2D, template: JerseyTemplate, pixel
 }
 
 /** Transform that maps template units onto a UV texture of the given size (v flipped). */
+// Penukaran koordinat templat kepada tekstur.
 export function textureTransform(template: JerseyTemplate, size: number): Transform {
   return [size / template.unitsPerU, 0, 0, -size / template.unitsPerV, 0, size];
 }

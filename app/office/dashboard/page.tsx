@@ -1,4 +1,5 @@
 "use client";
+// OFFICE - DASHBOARD: angka ringkasan, laporan jualan dan inventori.
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -20,6 +21,7 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
+  // Muat data dashboard dari backend.
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
@@ -61,6 +63,7 @@ export default function DashboardPage() {
   </div>;
 }
 
+// Kad inventori (stok rendah / habis).
 function InventoryCard({ data }: { data: DashboardData }) {
   return <Card id="inventory" className="scroll-mt-24"><CardHeader><CardTitle className="flex items-center gap-2"><Package className="size-5" />Inventory watch</CardTitle><p className="text-sm text-muted-foreground">{data.inventory.lowStockCount} variant{data.inventory.lowStockCount === 1 ? "" : "s"} with 5 or fewer units</p></CardHeader><CardContent className="space-y-4">{data.inventory.lowStock.length === 0 ? <p className="py-6 text-sm text-muted-foreground">No low-stock variants to show.</p> : data.inventory.lowStock.map(item => <Link key={item.id} href={`/office/products/${item.productId}`} className="flex items-center justify-between gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/40"><div className="min-w-0"><p className="truncate text-sm font-medium">{item.product.name}</p><p className="mt-1 text-xs text-muted-foreground">{item.color ? `${item.color} · ` : ""}Size {item.size}</p></div><Badge variant={item.stock <= 0 ? "destructive" : "secondary"}>{item.stock <= 0 ? "Out of stock" : `${item.stock} left`}</Badge></Link>)}<Button className="w-full" variant="outline" nativeButton={false} render={<Link href="/office/products" />}>Manage products<ArrowUpRight className="ml-2 size-4" /></Button></CardContent></Card>;
 }

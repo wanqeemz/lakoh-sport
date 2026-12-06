@@ -1,4 +1,5 @@
 "use client";
+// Senarai semak peraturan kata laluan (tanda betul apabila dipenuhi).
 
 import { Check, X } from "lucide-react";
 

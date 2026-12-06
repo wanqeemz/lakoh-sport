@@ -1,4 +1,5 @@
 "use client";
+// Jadual carta saiz (cm / inci).
 
 import { cn } from "@/lib/utils";
 

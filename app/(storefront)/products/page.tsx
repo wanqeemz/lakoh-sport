@@ -1,3 +1,4 @@
+// HALAMAN KEDAI: senarai semua produk dengan tapisan dan carian.
 import { Suspense } from "react";
 import type { Metadata } from "next";
 

@@ -1,3 +1,4 @@
+// OFFICE - SENARAI PRODUK: carian, jadual produk, halaman, tambah/edit/padam.
 
 import { getProducts } from "@/lib/api";
 import { ProductTable } from "./product-table";

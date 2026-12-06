@@ -1,4 +1,5 @@
 "use client";
+// HALAMAN PROFIL - NOTIFIKASI saya.
 
 import { useRouter } from "next/navigation";
 import { Bell, CheckCheck, Loader2 } from "lucide-react";
@@ -14,6 +15,7 @@ export default function NotificationsPage() {
   const router = useRouter();
   const { items, unread, loaded, markRead } = useNotifications("customer", 50);
 
+  // Buka pautan notifikasi.
   function open(item: AppNotification) {
     if (!item.readAt) markRead([item.id]);
     if (item.link) router.push(item.link);

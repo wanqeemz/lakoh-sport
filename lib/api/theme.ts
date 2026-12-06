@@ -1,3 +1,4 @@
+// API TEMA: baca dan simpan pilihan tema terang/gelap akaun.
 import { API_URL } from "@/lib/config";
 import { isTheme, type Theme, type ThemeScope } from "@/lib/theme";
 

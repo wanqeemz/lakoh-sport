@@ -1,4 +1,5 @@
 "use client"
+// Komponen UI asas: mesej toast (pemberitahuan kecil di bawah skrin). Dijana oleh shadcn/ui.
 
 import * as React from "react"
 import { Toast as ToastPrimitive } from "@base-ui/react/toast"

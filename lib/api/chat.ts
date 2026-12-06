@@ -1,3 +1,4 @@
+// API CHAT: perbualan pelanggan dengan Office (mesej, lampiran, status dibaca).
 import { API_URL } from "@/lib/config";
 
 export type ChatSender = "CUSTOMER" | "ADMIN";
@@ -53,6 +54,7 @@ function token(kind: "customer" | "admin") {
   }
 }
 
+// Fungsi asas untuk memanggil API chat (pelanggan, admin atau awam).
 async function call<T>(kind: "customer" | "admin" | "public", path: string, init: RequestInit = {}): Promise<T> {
   const auth = kind === "public" ? null : token(kind);
   if (kind !== "public" && !auth) throw new ChatError("Please sign in to chat.", 401);
@@ -79,6 +81,7 @@ function messageBody(body: string, file?: File | null): BodyInit {
 }
 
 /* Customer */
+// --- Fungsi untuk pelanggan ---
 export const getChatSettings = (signal?: AbortSignal) => call<{ data: ChatSettings }>("public", "/chat/settings", { signal }).then((r) => r.data);
 export const getMyChatUnread = () => call<{ unread: number }>("customer", "/chat/unread").then((r) => r.unread);
 export const getMyThreads = () => call<{ data: ChatThread[] }>("customer", "/chat/threads").then((r) => r.data);
@@ -92,6 +95,7 @@ export const markMyThreadRead = (id: number) => call<{ success: true }>("custome
 export const closeMyThread = (id: number) => call<{ data: ChatThread }>("customer", `/chat/threads/${id}/close`, { method: "POST" }).then((r) => r.data);
 
 /* Office */
+// --- Fungsi untuk Office ---
 export const getChatThreads = (q = "", status: ChatThreadStatus | "" = "") => {
   const params = new URLSearchParams();
   if (q) params.set("q", q);
@@ -114,6 +118,7 @@ export const saveChatSettings = (settings: { whatsappNumber: string; replyHours:
   call<{ data: ChatSettings }>("admin", "/admin/chat/settings", { method: "PUT", body: JSON.stringify(settings) }).then((r) => r.data);
 
 /** WhatsApp link with a ready-made first message. */
+// Pautan WhatsApp dengan mesej siap ditulis.
 export function whatsappLink(number: string, text: string) {
   return `https://wa.me/${number.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`;
 }

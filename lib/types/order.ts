@@ -1,3 +1,4 @@
+// Jenis data (TypeScript) untuk PESANAN dan item pesanan.
 import type { ProductionStage, StageHistory } from "@/lib/production";
 
 import type { TemplateDesign } from "@/lib/jersey-design";

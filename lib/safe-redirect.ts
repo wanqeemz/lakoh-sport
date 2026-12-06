@@ -1,3 +1,4 @@
+// Keselamatan: hanya benarkan redirect ke halaman dalam laman web ini sendiri.
 /**
  * A "?redirect=" target that stays on this site, or "/" when it doesn't.
  * Rejects absolute URLs, "//host" and "/\host" (browsers treat both as another site).

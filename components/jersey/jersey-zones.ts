@@ -1,3 +1,5 @@
+// ZON JERSI pada model 3D (format lama): kenal pasti bahagian depan, belakang, lengan
+// dan kira kedudukan logo pada permukaan 3D.
 import * as THREE from "three";
 import type { CustomJerseyZone } from "@/lib/custom-jersey";
 
@@ -84,6 +86,7 @@ export type PieceInfo = {
  * them. In this model every piece's UVs run upright: u across, v up, and no piece
  * is mirrored when seen from outside, so a rect maps straight onto an image.
  */
+// Analisis geometri model untuk mengenal pasti setiap bahagian jersi.
 export function analyzePieces(geometry: THREE.BufferGeometry): PieceInfo {
   const position = geometry.getAttribute("position");
   const uv = geometry.getAttribute("uv");
@@ -186,6 +189,7 @@ export function analyzePieces(geometry: THREE.BufferGeometry): PieceInfo {
  * Find the surface point for a spot zone, shifted by the offset sliders.
  * Returns null if the ray misses the shirt.
  */
+// Cari titik pada permukaan jersi bagi satu zon.
 export function zoneSurfacePoint(
   target: THREE.Mesh,
   spec: ZoneSpec,

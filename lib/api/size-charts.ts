@@ -1,3 +1,4 @@
+// API CARTA SAIZ (ukuran cm) untuk jersi dan seluar.
 import { API_URL } from "@/lib/config";
 
 /** Shop size chart for one product category (jersey or pants). Values are in cm. */

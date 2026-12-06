@@ -1,3 +1,4 @@
+// HALAMAN LUAR TALIAN: dipaparkan oleh PWA apabila tiada internet.
 import type { Metadata } from "next";
 import { WifiOff } from "lucide-react";
 

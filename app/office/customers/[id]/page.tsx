@@ -1,4 +1,5 @@
 "use client";
+// OFFICE - BUTIRAN PELANGGAN: maklumat, pesanan dan kemas kini akaun.
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
@@ -29,6 +30,7 @@ export default function CustomerDetailPage() {
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [refresh, setRefresh] = useState(0);
+  // Muat butiran pelanggan.
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
@@ -44,6 +46,7 @@ export default function CustomerDetailPage() {
     void load(); return () => controller.abort();
   }, [id, page, refresh]);
   function reload() { setLoading(true); setError(""); setRefresh(value => value + 1); }
+  // Simpan perubahan maklumat pelanggan.
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (saving) return;
     setSaving(true); setSaveError(""); setNotice("");

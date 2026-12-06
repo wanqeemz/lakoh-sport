@@ -1,4 +1,5 @@
 "use client";
+// OFFICE - CHAT: senarai perbualan pelanggan dan ruang balas mesej.
 
 import { Fragment, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -43,6 +44,7 @@ export default function ChatPage() {
 const threadTitle = (thread: { id: number; subject: string | null }) => thread.subject || `Conversation #${thread.id}`;
 
 /** Office > Messages: every conversation (open / closed), newest first, and the reply box. */
+// Peti masuk: senarai perbualan (dimuat semula secara berkala).
 function Inbox() {
   const router = useRouter();
   const search = useSearchParams();
@@ -187,6 +189,7 @@ function Inbox() {
 
 type Others = Awaited<ReturnType<typeof getChatThread>>["others"];
 
+// Satu perbualan: mesej, hantar balasan dan buka/tutup perbualan.
 function Conversation({ threadId, onChanged }: { threadId: number; onChanged: () => void }) {
   const [thread, setThread] = useState<ChatThreadSummary | null>(null);
   const [others, setOthers] = useState<Others>([]);
@@ -239,6 +242,7 @@ function Conversation({ threadId, onChanged }: { threadId: number; onChanged: ()
     toBottom();
   }, [messages.length, toBottom]);
 
+  // Hantar balasan admin.
   async function send() {
     const body = draft.trim();
     if ((!body && !file) || sending) return;
@@ -261,6 +265,7 @@ function Conversation({ threadId, onChanged }: { threadId: number; onChanged: ()
     }
   }
 
+  // Buka atau tutup perbualan.
   async function toggleStatus() {
     if (!thread || updating) return;
     setUpdating(true);

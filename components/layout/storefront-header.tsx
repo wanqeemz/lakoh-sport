@@ -1,4 +1,5 @@
 "use client";
+// HEADER KEDAI: menu navigasi, troli, notifikasi, akaun dan tema.
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -26,6 +27,7 @@ const NAV = [
   { href: "/about", label: "About" },
 ];
 
+// Komponen header kedai.
 export function StorefrontHeader() {
   const pathname = usePathname();
   const [isLoggedIn, setIsLoggedIn] = useState(false);

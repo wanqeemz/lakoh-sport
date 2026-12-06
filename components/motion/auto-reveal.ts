@@ -1,4 +1,5 @@
 "use client";
+// ANIMASI: kad dan bahagian halaman muncul perlahan apabila diskrol (GSAP).
 
 import { gsap } from "@/components/motion/gsap";
 
@@ -29,6 +30,7 @@ const SKIP_INSIDE = LEFT_ALONE;
 /** React has taken over this element (hydrated or rendered on the client). Before that, its attributes must stay as the server sent them. */
 const isLive = (element: Element) => Object.keys(element).some((key) => key.startsWith("__reactFiber"));
 
+// Mula memerhati elemen dan animasikan apabila ia masuk ke skrin.
 export function startAutoReveal() {
   const pending = new Set<HTMLElement>();
   // Blocks already looked at (kept off the DOM so server HTML isn't changed).

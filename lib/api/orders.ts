@@ -1,3 +1,4 @@
+// API PESANAN PELANGGAN: buat pesanan, senarai, butiran, batal dan ubah reka bentuk jersi.
 import { API_URL } from "@/lib/config";
 import type { designForRequest } from "@/lib/jersey-design";
 import type { Order } from "@/lib/types/order";
@@ -50,6 +51,7 @@ export type CreateOrderItem =
     };
 
 
+// Senarai pesanan milik pelanggan.
 export async function getMyOrders(
   token: string,
   page = 1,
@@ -90,6 +92,7 @@ export type CreateOrderShipping = {
   state: string;
 };
 
+// Hantar pesanan baru ke backend.
 export async function createOrder(
   token: string,
   items: CreateOrderItem[],
@@ -112,6 +115,7 @@ export async function createOrder(
   return readOrderResponse(response);
 }
 
+// Butiran satu pesanan.
 export async function getMyOrder(
   token: string,
   orderId: number
@@ -137,6 +141,7 @@ export async function getMyOrder(
 }
 
 
+// Batalkan pesanan.
 export async function cancelMyOrder(
   token: string,
   orderId: number
@@ -166,6 +171,7 @@ export async function cancelMyOrder(
 export type CustomJerseyDesignUpdate = Omit<Extract<CreateOrderItem, { type: "CUSTOM_JERSEY" }>, "type">;
 
 /** Customer edits a custom jersey after ordering (allowed until the order is PROCESSING). */
+// Ubah reka bentuk jersi custom selepas membuat pesanan.
 export async function updateCustomJerseyDesign(
   token: string,
   orderId: number,

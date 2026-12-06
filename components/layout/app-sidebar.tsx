@@ -1,4 +1,5 @@
 "use client";
+// MENU SISI OFFICE: pautan ke semua halaman admin mengikut peranan.
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -87,6 +88,7 @@ const menuItems = [
 
 type AdminRole = "ADMIN" | "SALES_ADMIN";
 
+// Komponen menu sisi.
 export function AppSidebar() {
     
   const pathname = usePathname();
@@ -118,6 +120,7 @@ useEffect(() => {
 useEffect(() => {
   const controller = new AbortController();
 
+  // Muat profil admin untuk paparan nama dan peranan.
   async function loadAdminProfile() {
     const token = localStorage.getItem("adminToken");
 

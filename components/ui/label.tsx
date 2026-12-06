@@ -1,4 +1,5 @@
 "use client"
+// Komponen UI asas: label medan borang. Dijana oleh shadcn/ui.
 
 import * as React from "react"
 import { cn } from "cn"

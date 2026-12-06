@@ -1,4 +1,5 @@
 "use client";
+// HALAMAN TEMPAHAN PADANG: pilih padang, tarikh, jam mula dan tempoh, kemudian bayar.
 
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
@@ -100,6 +101,7 @@ function PitchArt({ className }: { className?: string }) {
   );
 }
 
+// Panel tempahan untuk satu padang (kalendar dan slot masa).
 function BookingPanel({ facility, closures }: { facility: Facility; closures: Closure[] }) {
   const [date, setDate] = useState(malaysiaDate());
   const [hours, setHours] = useState(1);
@@ -114,6 +116,7 @@ function BookingPanel({ facility, closures }: { facility: Facility; closures: Cl
   const [match, setMatch] = useState<MatchDetails>({ homeTeam: "", awayTeam: "" });
   const [refresh, setRefresh] = useState(0);
 
+  // Muat slot kosong setiap kali tarikh ditukar.
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
@@ -150,6 +153,7 @@ function BookingPanel({ facility, closures }: { facility: Facility; closures: Cl
     setLoading(true);
   }
 
+  // Hantar tempahan ke backend, kemudian buka halaman bayaran Stripe.
   async function book(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving || start === null) return;
@@ -478,6 +482,7 @@ function BookingPanel({ facility, closures }: { facility: Facility; closures: Cl
  * "Find us": every place the pitches are (pitches at the same address are
  * grouped), with directions, and a Google map of the chosen place.
  */
+// Peta lokasi padang.
 function LocationMap({ facilities }: { facilities: Facility[] }) {
   const places = useMemo(() => {
     const byAddress = new Map<string, string[]>();
@@ -549,6 +554,7 @@ const STEPS = [
   { icon: CreditCard, title: "Pay to confirm", text: "Pay by card or QR and you're in." },
 ];
 
+// Komponen utama halaman padang.
 export default function FacilitiesPage() {
   const [facilities, setFacilities] = useState<PublicFacility[]>([]);
   const [closures, setClosures] = useState<Closure[]>([]);
@@ -557,6 +563,7 @@ export default function FacilitiesPage() {
   const [picked, setPicked] = useState<number | null>(null);
   const [refresh, setRefresh] = useState(0);
 
+  // Muat senarai padang dan hari tutup.
   useEffect(() => {
     const controller = new AbortController();
     async function load() {

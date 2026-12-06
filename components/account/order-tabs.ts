@@ -1,3 +1,4 @@
+// Tab status pesanan di halaman 'Pesanan saya' (Unpaid, To ship, To receive ...).
 import type { Order } from "@/lib/types/order";
 
 /** Where an order is, from the customer's point of view (one tab per stage, like a marketplace). */
@@ -28,6 +29,7 @@ export const STAGE_STYLE: Record<OrderStage, string> = {
   cancelled: "bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300",
 };
 
+// Tentukan tab mana pesanan ini berada.
 export function orderStage(order: Pick<Order, "status" | "paymentStatus" | "shippingStatus">): OrderStage {
   if (order.status === "CANCELLED" || order.paymentStatus === "REFUNDED") return "cancelled";
   if (order.status === "COMPLETED" || order.shippingStatus === "DELIVERED") return "completed";

@@ -1,4 +1,5 @@
 "use client";
+// PEMILIH WARNA produk.
 
 import { Check } from "lucide-react";
 

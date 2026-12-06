@@ -1,4 +1,5 @@
 "use client";
+// Paparan ralat jika halaman produk Office gagal dimuat.
 
 import { Button } from "@/components/ui/button";
 

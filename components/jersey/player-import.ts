@@ -1,3 +1,4 @@
+// IMPORT SENARAI PEMAIN: baca teks yang ditampal (Excel/WhatsApp) menjadi nama, nombor dan saiz.
 import { JERSEY_SIZES, type JerseyPlayer, type JerseySizeOption } from "@/lib/custom-jersey";
 
 /**
@@ -62,6 +63,7 @@ function headerColumns(cells: string[]) {
   return name >= 0 || number >= 0 || size >= 0 ? { name, number, size } : null;
 }
 
+// Tukar teks saiz (contoh 'm', 'Medium') kepada kod saiz.
 export function parseSize(value: string): JerseySizeOption | null {
   const size = value.toUpperCase().replace(/[\s-]/g, "");
   if (!size) return "M";
@@ -76,6 +78,7 @@ export function parseSize(value: string): JerseySizeOption | null {
 }
 
 /** Every non-empty line of the list as a row (the header row, if any, is left out). */
+// Pecahkan teks kepada baris pemain.
 export function parsePlayerRows(text: string): ImportRow[] {
   const lines = text.replace(/^﻿/, "").split(/\r?\n/);
   const rows: ImportRow[] = [];
@@ -109,6 +112,7 @@ export function parsePlayerRows(text: string): ImportRow[] {
 }
 
 /** What is wrong with a row (empty = ready). Names and numbers are only checked when they are printed. */
+// Senarai masalah dalam satu baris (contoh: saiz tidak sah).
 export function rowProblems(row: ImportRow, withNames: boolean): string[] {
   const problems: string[] = [];
   if (withNames) {
@@ -122,6 +126,7 @@ export function rowProblems(row: ImportRow, withNames: boolean): string[] {
 }
 
 /** Numbers used by more than one row (allowed, but usually a typo). */
+// Cari nombor jersi yang berulang.
 export function duplicateNumbers(rows: ImportRow[]): Set<string> {
   const seen = new Set<string>();
   const twice = new Set<string>();

@@ -1,3 +1,4 @@
+// API OFFICE - PESANAN: senarai, butiran, tukar status, langkah, pengeluaran dan penghantaran.
 import type { CustomJerseyDesign, OrderItemPlayer } from "@/lib/types/order";
 
 import { API_URL } from "@/lib/config";
@@ -146,6 +147,7 @@ async function handleResponse<T>(
 /**
  * Retrieve orders for the admin dashboard.
  */
+// Senarai pesanan untuk Office (dengan tapisan dan halaman).
 export async function getAdminOrders(
   token: string,
   page = 1,
@@ -179,6 +181,7 @@ export async function getAdminOrders(
 /**
  * Retrieve one order with customer and item details.
  */
+// Butiran satu pesanan.
 export async function getAdminOrder(
   token: string,
   orderId: number
@@ -201,6 +204,7 @@ export async function getAdminOrder(
 /**
  * Update order fulfilment status.
  */
+// Tukar status pesanan.
 export async function updateOrderStatus(
   token: string,
   orderId: number,
@@ -229,6 +233,7 @@ export async function updateOrderStatus(
  * Shipped → Delivered (order and shipping status together). Sending the
  * current step again only saves the courier / tracking number.
  */
+// Gerakkan pesanan ke langkah seterusnya (Processing, Ready to Ship, Shipped ...).
 export async function updateOrderProgress(
   token: string,
   orderId: number,
@@ -246,6 +251,7 @@ export async function updateOrderProgress(
  * Move a paid custom jersey order to another design / production stage.
  * A revision request needs a note for the customer.
  */
+// Kemas kini peringkat pengeluaran jersi custom.
 export async function updateProductionStage(
   token: string,
   orderId: number,
@@ -263,6 +269,7 @@ export async function updateProductionStage(
 /**
  * Update order shipping information.
  */
+// Kemas kini maklumat penghantaran (kurier, nombor tracking).
 export async function updateOrderShipping(
   token: string,
   orderId: number,

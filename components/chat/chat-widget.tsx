@@ -1,4 +1,5 @@
 "use client";
+// WIDGET CHAT PELANGGAN: butang chat terapung, senarai perbualan, perbualan baru dan mesej.
 
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -53,6 +54,7 @@ const threadTitle = (thread: Pick<ChatThread, "id" | "subject">) => thread.subje
  * history, photos and files. Guests see Log in / Sign up. Anyone can continue
  * on WhatsApp.
  */
+// Komponen utama widget chat.
 export function ChatWidget() {
   const pathname = usePathname();
   const search = useSearchParams();
@@ -291,6 +293,7 @@ export function ChatWidget() {
   );
 }
 
+// Paparan untuk pelawat yang belum log masuk.
 function GuestPanel({ welcome, redirect }: { welcome?: string; redirect: string }) {
   const links = authLinks(redirect);
   return (
@@ -316,6 +319,7 @@ function GuestPanel({ welcome, redirect }: { welcome?: string; redirect: string 
 }
 
 /** Every conversation: open ones first, then the history. */
+// Senarai perbualan pelanggan.
 function ThreadList({ threads, openCount, onOpen, onNew }: { threads: ChatThread[]; openCount: number; onOpen: (id: number) => void; onNew: () => void }) {
   const openThreads = threads.filter((thread) => thread.status === "OPEN");
   const previous = threads.filter((thread) => thread.status === "CLOSED");
@@ -373,6 +377,7 @@ function ThreadList({ threads, openCount, onOpen, onNew }: { threads: ChatThread
 }
 
 /** Pick a topic and write the first message; the conversation starts when it's sent. */
+// Mulakan perbualan baru.
 function NewConversation({ welcome, tooMany, onCreated }: { welcome?: string; tooMany: boolean; onCreated: (thread: ChatThread) => void }) {
   const [topic, setTopic] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -431,6 +436,7 @@ function NewConversation({ welcome, tooMany, onCreated }: { welcome?: string; to
 }
 
 /** One conversation: messages (with day separators), composer, end chat. */
+// Satu perbualan: mesej, hantar mesej, tamatkan chat.
 function ThreadView({ id, welcome, onChanged, onNew }: { id: number; welcome?: string; onChanged: () => void; onNew: () => void }) {
   const [thread, setThread] = useState<ChatThread | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);

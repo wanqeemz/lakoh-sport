@@ -1,3 +1,4 @@
+// API OFFICE - LAPORAN JUALAN: data laporan dan muat turun PDF.
 import { API_URL } from "@/lib/config";
 
 /** Office dashboard sales reports (monthly / yearly) and their PDF. Full admins only. */
@@ -46,6 +47,7 @@ function adminToken() {
   return token;
 }
 
+// Dapatkan data laporan jualan bagi bulan/tahun yang dipilih.
 export async function getSalesReport(period: ReportPeriod, signal?: AbortSignal): Promise<SalesReport> {
   const response = await fetch(`${API_URL}/api/admin/reports?${query(period)}`, { headers: { Authorization: `Bearer ${adminToken()}` }, cache: "no-store", signal });
   const result = await response.json().catch(() => null);
@@ -54,6 +56,7 @@ export async function getSalesReport(period: ReportPeriod, signal?: AbortSignal)
 }
 
 /** Download the report as a PDF; returns the file name. */
+// Muat turun laporan jualan sebagai fail PDF.
 export async function downloadSalesReport(period: ReportPeriod) {
   const response = await fetch(`${API_URL}/api/admin/reports/pdf?${query(period)}`, { headers: { Authorization: `Bearer ${adminToken()}` }, cache: "no-store" });
   if (!response.ok) {

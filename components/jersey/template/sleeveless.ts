@@ -1,3 +1,4 @@
+// JERSI TANPA LENGAN: potong lengan dari model 3D dan tambah jalur lubang lengan.
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
@@ -130,6 +131,7 @@ function bindingTube(points: THREE.Vector3[]) {
   return new THREE.TubeGeometry(curve, 180, BINDING_RADIUS, 10, true);
 }
 
+// Bina versi tanpa lengan.
 export function buildSleeveless(parts: Part[]): { parts: Part[]; binding: THREE.BufferGeometry | null } {
   const cut = parts
     .filter(({ piece }) => !piece.startsWith("CUFF_"))

@@ -1,4 +1,5 @@
 "use client";
+// BUTANG WISHLIST (ikon hati) pada produk.
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Heart } from "lucide-react";
@@ -51,6 +52,7 @@ function useWishlisted(productId: number) {
 }
 
 /** Heart button: keep a product in the wishlist (Profile › Wishlist). Guests are asked to log in. */
+// Komponen butang.
 export function WishlistButton({ productId, productName, className, size = "md" }: { productId: number; productName: string; className?: string; size?: "md" | "lg" }) {
   const signedIn = useCustomerSignedIn();
   const saved = useWishlisted(productId);
@@ -60,6 +62,7 @@ export function WishlistButton({ productId, productName, className, size = "md" 
     if (signedIn && !ids) void load();
   }, [signedIn]);
 
+  // Tambah/buang dari wishlist (perlu log masuk).
   async function toggle(event: React.MouseEvent) {
     event.preventDefault();
     event.stopPropagation();

@@ -1,4 +1,5 @@
 "use client";
+// HALAMAN PROFIL - PESANAN saya, dibahagikan mengikut tab status.
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -31,6 +32,7 @@ function itemDetail(item: OrderItem) {
   return item.color ? `${item.color} · Size ${item.size}` : `Size ${item.size}`;
 }
 
+// Kad ringkasan satu pesanan.
 function OrderCard({ order }: { order: Order }) {
   const stage = orderStage(order);
   const shown = order.items.slice(0, SHOWN_ITEMS);
@@ -106,6 +108,7 @@ function OrderCard({ order }: { order: Order }) {
   );
 }
 
+// Senarai pesanan dengan tab status.
 function OrdersView() {
   const router = useRouter();
   const pathname = usePathname();
@@ -119,6 +122,7 @@ function OrdersView() {
   const [query, setQuery] = useState("");
   const [refresh, setRefresh] = useState(0);
 
+  // Muat semua pesanan pelanggan.
   useEffect(() => {
     let active = true;
     async function load() {

@@ -1,4 +1,6 @@
 "use client";
+// BORANG PRODUK (tambah dan edit): nama, kategori, harga, gambar, warna, stok setiap saiz
+// dan carta saiz.
 
 import { useState } from "react";
 import { Loader2, Plus } from "lucide-react";
@@ -41,6 +43,7 @@ const SIZE_GROUPS = [
 ] as const;
 
 /** Waits for the size list (built-in + sizes the office added), then shows the form. */
+// Komponen luar: muat senarai saiz dahulu.
 export function ProductForm(props: ProductFormProps) {
   const [sizes] = useSizeList();
   if (!sizes) {
@@ -55,6 +58,7 @@ export function ProductForm(props: ProductFormProps) {
   return <ProductFormFields {...props} allSizes={all} />;
 }
 
+// Medan-medan borang produk.
 function ProductFormFields({ product, onSuccess, allSizes }: ProductFormProps & { allSizes: string[] }) {
   const router = useRouter();
   const [pictures, setPictures] = useState<ProductImageItem[]>(() => savedImages(product));
@@ -101,6 +105,7 @@ function ProductFormFields({ product, onSuccess, allSizes }: ProductFormProps & 
   const [sizeError, setSizeError] = useState("");
 
   /** Add a size to the shop's list (Settings › Product sizes) and tick it here. */
+  // Tambah saiz baru (contoh 3XL) terus dari borang.
   async function addNewSize(group: "adult" | "kids") {
     const raw = newSize[group].trim().toUpperCase().replace(/\s+/g, "");
     if (!raw) return;
@@ -153,6 +158,7 @@ function ProductFormFields({ product, onSuccess, allSizes }: ProductFormProps & 
     fields.forEach((item, index) => setValue(`variants.${index}.offered`, DEFAULT_SIZES[category].includes(item.size)));
   }
 
+  // Bila borang disimpan: semak gambar dan warna, kemudian hantar ke backend.
   async function onSubmit(data: ProductFormData) {
     try {
       const problem = galleryProblem(pictures);

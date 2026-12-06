@@ -1,3 +1,5 @@
+// TROLI BELI-BELAH (Zustand): tambah, ubah dan buang item.
+// Data troli disimpan dalam pelayar supaya tidak hilang apabila halaman dimuat semula.
 
 "use client";
 
@@ -51,6 +53,7 @@ function isCustomJersey(
   return hasCartItemId(item);
 }
 
+// Stor troli: senarai item dan fungsi untuk mengubahnya.
 export const useCartStore = create<CartStore>()(
   persist(
     (set) => ({

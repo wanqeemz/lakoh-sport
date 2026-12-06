@@ -1,4 +1,5 @@
 "use client";
+// KERANGKA AKAUN PELANGGAN: menu sisi profil, avatar, log keluar dan panel kandungan.
 
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
@@ -19,6 +20,7 @@ export type StoredCustomer = { name?: string; email?: string; avatarUrl?: string
 export const PROFILE_EVENT = "customer-profile-updated";
 
 /** Remember the signed-in customer's profile in this browser and tell the header and sidebar. */
+// Simpan maklumat pelanggan dalam pelayar (untuk paparan nama/avatar).
 export function storeCustomer(customer: StoredCustomer) {
   try {
     localStorage.setItem("customer", JSON.stringify(customer));
@@ -48,6 +50,7 @@ export function initialsOf(name: string | undefined) {
 }
 
 /** The signed-in customer saved in this browser (updates live when the profile changes). */
+// Hook: baca maklumat pelanggan yang disimpan.
 export function useStoredCustomer(): StoredCustomer {
   const raw = useSyncExternalStore(subscribe, readCustomer, () => "");
   return useMemo(() => {
@@ -60,6 +63,7 @@ export function useStoredCustomer(): StoredCustomer {
 }
 
 /** Profile picture, or the customer's initials when there is none. */
+// Gambar profil pelanggan (atau huruf awal nama).
 export function CustomerAvatar({
   name,
   avatarUrl,
@@ -113,6 +117,7 @@ const GROUPS = [
 ];
 const ALL_LINKS = GROUPS.flatMap((group) => group.links);
 
+// Susun atur halaman akaun dengan menu sisi.
 export function AccountShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -128,6 +133,7 @@ export function AccountShell({ children }: { children: ReactNode }) {
     setAllowed(true);
   }, [pathname, router]);
 
+  // Log keluar pelanggan.
   function logout() {
     signOutCustomer();
     window.location.href = "/";
@@ -218,6 +224,7 @@ export function Feedback({ error, success }: { error: string; success: string })
 }
 
 /** White panel with a title row, used by every account page. */
+// Panel kandungan bertajuk untuk setiap halaman akaun.
 export function AccountPanel({ title, description, action, children }: { title: string; description?: string; action?: ReactNode; children: ReactNode }) {
   return (
     <div className="rounded-2xl border bg-card shadow-sm">

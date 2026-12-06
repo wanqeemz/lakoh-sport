@@ -1,4 +1,5 @@
 "use client";
+// KAD SAIZ: tambah atau buang saiz tambahan (dewasa / kanak-kanak).
 
 import { useState } from "react";
 import { Loader2, Lock, Plus, Ruler, X } from "lucide-react";

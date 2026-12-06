@@ -1,3 +1,4 @@
+// API PRODUK untuk kedai serta senarai kategori, saiz dan fungsi bantuan produk.
 import { API_URL } from "@/lib/config";
 import type { ProductColor, ProductSizeChart } from "@/lib/types/product";
 
@@ -34,6 +35,7 @@ export const sizeName = (size: string) => (isKidsSize(size) ? `Kids ${size}` : s
 
 const ADULT_RANK: Record<string, number> = { XXS: 5, XS: 10, S: 20, M: 30, L: 40, XL: 50, XXL: 60, XXXL: 70 };
 /** Sort key (same as the backend): adult small → big (… XL, 2XL, 3XL …), kids by age, free size, others last. */
+// Susunan saiz: dewasa kecil -> besar, kemudian kanak-kanak.
 export function sizeRank(size: string): number {
   if (size === "FREE") return 100000;
   const kids = /^(\d{1,2})Y$/.exec(size);
@@ -113,8 +115,10 @@ export type ProductListResponse = {
   facets: { categories: Record<ProductCategory, number>; priceRange: { min: number; max: number } };
 };
 
+// Jumlah stok semua varian.
 export const totalStock = (product: Pick<Product, "variants">) => product.variants.reduce((sum, variant) => sum + variant.stock, 0);
 
+// Dapatkan senarai produk (carian, kategori, harga, susunan, halaman).
 export async function getProducts(query: ProductQuery = {}, init?: RequestInit): Promise<ProductListResponse> {
   const params = new URLSearchParams();
   if (query.search) params.set("search", query.search);
@@ -141,6 +145,7 @@ export async function getProducts(query: ProductQuery = {}, init?: RequestInit):
   return result;
 }
 
+// Dapatkan butiran satu produk.
 export async function getProduct(id: number) {
   const response = await fetch(
     `${API_URL}/api/products/${id}`,
@@ -168,6 +173,7 @@ export const colorVariants = <T extends { color?: string }>(variants: T[], color
   variants.filter((variant) => (variant.color ?? "") === (color ?? ""));
 
 /** A product's pictures in gallery order (older products only have `image`). */
+// Senarai gambar produk (gambar utama dahulu).
 export function productImages(product: { image: string | null; images?: string[] | null }) {
   return product.images?.length ? product.images : product.image ? [product.image] : [];
 }

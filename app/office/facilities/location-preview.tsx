@@ -1,4 +1,5 @@
 "use client";
+// Pratonton lokasi padang di Google Maps.
 
 import { useEffect, useState } from "react";
 import { ExternalLink, MapPin } from "lucide-react";

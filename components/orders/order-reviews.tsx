@@ -1,4 +1,5 @@
 "use client";
+// ULASAN DALAM PESANAN: pelanggan beri bintang, ulasan dan gambar untuk setiap produk.
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -18,6 +19,7 @@ const COMMENT_MAX = 1000;
  * Order page, once the customer confirmed "Order received": rate each product
  * in the order (stars, a few words, photos). Reviews show on the product page.
  */
+// Komponen senarai produk untuk diulas.
 export function OrderReviews({ orderId }: { orderId: number }) {
   const [items, setItems] = useState<OrderReviewItem[] | null>(null);
   const [error, setError] = useState("");
@@ -73,6 +75,7 @@ export function OrderReviews({ orderId }: { orderId: number }) {
   );
 }
 
+// Borang ulasan satu produk.
 function ReviewItem({ orderId, item, onChange }: { orderId: number; item: OrderReviewItem; onChange: (review: OrderReviewItem["review"]) => void }) {
   const [editing, setEditing] = useState(!item.review);
   const [rating, setRating] = useState(item.review?.rating ?? 0);
@@ -82,6 +85,7 @@ function ReviewItem({ orderId, item, onChange }: { orderId: number; item: OrderR
   const [busy, setBusy] = useState(false);
   const image = assetUrl(item.image);
 
+  // Simpan ulasan.
   async function save() {
     if (!rating) return toast.add({ title: "Choose 1 to 5 stars", type: "error" });
     if (comment.trim().length < 3) return toast.add({ title: "Write a few words about it", type: "error" });
@@ -98,6 +102,7 @@ function ReviewItem({ orderId, item, onChange }: { orderId: number; item: OrderR
     }
   }
 
+  // Padam ulasan.
   async function remove() {
     if (!window.confirm("Remove your review of this item?")) return;
     setBusy(true);

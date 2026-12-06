@@ -1,4 +1,5 @@
 "use client";
+// Penerangan dan spesifikasi produk.
 
 import { useState } from "react";
 import { ChevronDown, FileText } from "lucide-react";

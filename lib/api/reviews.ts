@@ -1,3 +1,4 @@
+// Muat naik gambar/video untuk ulasan produk.
 import { API_URL } from "@/lib/config";
 
 /** Photos and videos attached to a product review. */

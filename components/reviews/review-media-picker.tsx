@@ -1,4 +1,5 @@
 "use client";
+// Pemilih gambar/video untuk ulasan (dengan muat naik).
 
 import { useEffect, useRef, useState } from "react";
 import { Camera, Loader2, Play, X } from "lucide-react";
@@ -28,6 +29,7 @@ export function ReviewMediaPicker({ value, onChange, onUploadingChange, disabled
   const total = value.length + uploading.length;
   const videos = value.filter(isVideo).length + uploading.filter((item) => item.video).length;
 
+  // Muat naik fail yang dipilih.
   async function add(files: FileList | null) {
     if (!files?.length) return;
     const problems: string[] = [];

@@ -1,3 +1,4 @@
+// Ikon media sosial (TikTok, Instagram, Facebook).
 import type { ReactNode } from "react";
 
 import { SOCIAL_LINKS } from "@/lib/social-links";

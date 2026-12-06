@@ -1,4 +1,6 @@
 "use client";
+// PAPARAN KEDAI: tapisan kategori/harga/saiz, carian, susunan, grid produk dan halaman.
+// Tapisan disimpan dalam URL supaya boleh dikongsi.
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
@@ -43,6 +45,7 @@ type Filters = {
   page: number;
 };
 
+// Baca tapisan dari URL.
 function readFilters(params: URLSearchParams): Filters {
   const category = params.get("category")?.toUpperCase();
   const sort = params.get("sort");
@@ -72,6 +75,7 @@ function toQuery(filters: Filters) {
 
 const price = (value: string) => (value.trim() === "" || Number.isNaN(Number(value)) || Number(value) < 0 ? undefined : Number(value));
 
+// Komponen utama paparan kedai.
 export function ShopView() {
   const router = useRouter();
   const pathname = usePathname();
@@ -96,6 +100,7 @@ export function ShopView() {
     setPriceDraft({ min: filters.min, max: filters.max });
   }
 
+  // Kemas kini tapisan (dan URL).
   function update(changes: Partial<Filters>, keepPage = false) {
     const next = { ...filters, ...changes, ...(keepPage ? {} : { page: 1 }) };
     const qs = toQuery(next);
@@ -103,6 +108,7 @@ export function ShopView() {
   }
 
   // Load the products for the current filters.
+  // Muat produk setiap kali tapisan berubah.
   useEffect(() => {
     const controller = new AbortController();
     const current = readFilters(new URLSearchParams(queryKey));
@@ -469,6 +475,7 @@ export function ShopView() {
   );
 }
 
+// Kad satu produk dalam grid.
 function ProductCard({ product }: { product: Product }) {
   const stock = totalStock(product);
   const sizes = [...new Set(product.variants.filter((variant) => variant.stock > 0).map((variant) => variant.size))];

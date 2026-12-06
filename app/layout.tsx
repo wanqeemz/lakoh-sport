@@ -1,3 +1,4 @@
+// SUSUN ATUR AKAR (root layout) untuk seluruh laman web: fon, tema, PWA, toast dan metadata SEO.
 import type { Metadata, Viewport } from "next";
 import { Barlow_Condensed, Geist_Mono, Inter } from "next/font/google";
 import "./globals.css";
@@ -24,6 +25,7 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+// Tajuk, penerangan dan ikon laman web (SEO).
 export const metadata: Metadata = {
   // Share previews and canonical links use the live address (NEXT_PUBLIC_SITE_URL).
   metadataBase: new URL(SITE_URL),
@@ -47,6 +49,7 @@ export const viewport: Viewport = {
   themeColor: "#0b1220",
 };
 
+// Kerangka HTML yang membalut setiap halaman.
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" suppressHydrationWarning className={cn("h-full", "antialiased", inter.variable, display.variable, geistMono.variable, "font-sans")}>

@@ -1,3 +1,4 @@
+// Jenis data (TypeScript) untuk item TROLI: produk biasa, jersi custom dan pesanan pasukan.
 import type { JerseyPlayer } from "@/lib/custom-jersey";
 import type { JerseyDesign } from "@/lib/jersey-design";
 import type { TeamArtworkItem } from "@/lib/team-order";

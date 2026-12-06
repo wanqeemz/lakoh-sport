@@ -1,3 +1,4 @@
+// Hantar pengguna ke halaman log masuk bersama mesej dan email yang diisi awal.
 /**
  * Sends someone to the sign-in page after they create an account or reset
  * their password, so it is clear the step worked. The email is passed through

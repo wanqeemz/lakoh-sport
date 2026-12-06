@@ -1,4 +1,5 @@
 "use client";
+// FAIL REKA BENTUK untuk Office: muat turun mockup dan fail cetakan (ZIP) bagi kilang.
 
 import { useEffect, useMemo, useState } from "react";
 import { Download, FileArchive, Loader2 } from "lucide-react";
@@ -27,6 +28,7 @@ const fileName = (value: string) => value.replace(/[^A-Za-z0-9-]+/g, "-").replac
  * "Design mockup (2D)" for a custom jersey on an order, with a PNG download.
  * In the office (`production`), also the production print files as a ZIP.
  */
+// Komponen utama fail reka bentuk.
 export function DesignFiles({ item, orderNumber, production = false }: { item: DesignItem; orderNumber: string; production?: boolean }) {
   const saved = isTemplateDesign(item.customDesign) ? (item.customDesign as TemplateDesign) : null;
   if (!saved) return null;
@@ -45,6 +47,7 @@ function DesignFilesInner({ saved, item, orderNumber, production }: { saved: Tem
   return <Ready template={state.template} saved={saved} item={item} orderNumber={orderNumber} production={production} />;
 }
 
+// Paparan selepas templat jersi dimuat.
 function Ready({ template, saved, item, orderNumber, production }: { template: JerseyTemplate; saved: TemplateDesign; item: DesignItem; orderNumber: string; production: boolean }) {
   const design: JerseyDesign = useMemo(() => migrateDesign(saved, template).design, [saved, template]);
   const { images, version } = useDesignAssets(design);
@@ -65,6 +68,7 @@ function Ready({ template, saved, item, orderNumber, production }: { template: J
     setMockup(canvas.toDataURL("image/png"));
   }, [template, design, images, version, player]);
 
+  // Muat turun gambar mockup.
   function downloadMockup() {
     const canvas = renderMockup(template, design, images, player, 2400, { background: "#ffffff" });
     canvas.toBlob((blob) => {
@@ -72,6 +76,7 @@ function Ready({ template, saved, item, orderNumber, production }: { template: J
     }, "image/png");
   }
 
+  // Jana dan muat turun ZIP fail cetakan semua saiz.
   async function downloadPrintFiles() {
     if (progress) return;
     setError("");

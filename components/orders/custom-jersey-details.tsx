@@ -1,3 +1,4 @@
+// BUTIRAN JERSI CUSTOM dalam pesanan: pratonton, warna, logo, tulisan, pemain dan fail.
 import { Download, MessageSquareText } from "lucide-react";
 
 import { assetUrl, autoTextColor, ZONE_INFO, type CustomJerseyZone } from "@/lib/custom-jersey";
@@ -32,6 +33,7 @@ export function isCustomDesignItem(item: CustomJerseyFields) {
  * Preview, colour, uploaded images and player list of a customer-designed jersey.
  * `showFiles` adds download links to the original uploads (for the admin / printer).
  */
+// Komponen butiran jersi custom.
 export function CustomJerseyDetails({ item, showFiles = false }: { item: CustomJerseyFields; showFiles?: boolean }) {
   const preview = assetUrl(item.previewImageUrl);
   const design = item.customDesign;
@@ -169,6 +171,7 @@ export function CustomJerseyDetails({ item, showFiles = false }: { item: CustomJ
 }
 
 /** Template design: part colours, images per part, lettering style. */
+// Ringkasan reka bentuk (gaya, kain, lapisan).
 function DesignSummary({ design, showFiles }: { design: TemplateDesign; showFiles: boolean }) {
   const images = design.layers.filter((layer): layer is ImageLayer => layer.kind === "image");
   const frontNumber = design.layers.some((layer) => layer.kind === "number" && layer.piece === "FRONT");

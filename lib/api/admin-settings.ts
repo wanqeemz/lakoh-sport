@@ -1,3 +1,4 @@
+// API OFFICE - TETAPAN: profil admin, kata laluan dan maklumat syarikat.
 import { API_URL } from "@/lib/config";
 export type AdminProfile = { id: number; name: string; email: string; role: "ADMIN" | "SALES_ADMIN"; createdAt: string };
 export type OfficeSettings = { profile: AdminProfile; connections: { stripe: { secretKeyConfigured: boolean; testMode: boolean; webhookConfigured: boolean; methods: string[] }; email: { hostConfigured: boolean; userConfigured: boolean; passwordConfigured: boolean } } };

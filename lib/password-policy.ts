@@ -1,3 +1,4 @@
+// Semak KATA LALUAN baru di borang (peraturan sama seperti backend).
 /**
  * Rules for a new password (register, change, reset). The backend checks the
  * same list in src/utils/password-policy.ts; keep the two in step.

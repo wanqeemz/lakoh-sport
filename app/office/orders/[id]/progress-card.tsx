@@ -1,4 +1,6 @@
 "use client";
+// KAD LANGKAH PESANAN: Confirmed -> Processing -> Ready to Ship -> Shipped -> Delivered,
+// serta batal pesanan.
 
 import { useState } from "react";
 import { PackageCheck, ArrowRight, Ban, Loader2, Lock, Save, Truck } from "lucide-react";
@@ -31,6 +33,7 @@ export function OrderProgressCard({ order, onChanged }: { order: AdminOrder; onC
   const trackingChanged = courierName.trim() !== (order.courierName ?? "") || trackingNumber.trim() !== (order.trackingNumber ?? "");
 
   /** Why the order can't move to this step (null = it can). */
+  // Semak sama ada langkah itu dibenarkan sekarang.
   function blocked(to: OrderStep): string | null {
     if (!step) return "Cancelled";
     if (to === step) return "Current step";
@@ -47,6 +50,7 @@ export function OrderProgressCard({ order, onChanged }: { order: AdminOrder; onC
 
   const next = step && step !== "DELIVERED" ? ORDER_STEPS[stepIndex(step) + 1] : undefined;
 
+  // Pindah pesanan ke langkah yang dipilih (dan simpan nombor tracking jika dihantar).
   async function move(to: OrderStep, mode: "step" | "tracking" = "step") {
     const token = localStorage.getItem("adminToken");
     if (!token) return setError("Admin session not found. Please sign in again.");
@@ -68,6 +72,7 @@ export function OrderProgressCard({ order, onChanged }: { order: AdminOrder; onC
     }
   }
 
+  // Batalkan pesanan.
   async function cancel() {
     if (!window.confirm(`Cancel order ${order.orderNumber}? Stock is returned and any open payment link is closed.`)) return;
     const token = localStorage.getItem("adminToken");

@@ -1,3 +1,5 @@
+// FAIL CETAKAN untuk kilang: lukis setiap bahagian jersi mengikut saiz (grading)
+// dan bungkus semuanya dalam satu fail ZIP.
 import type { JerseyTemplate, Point, TemplatePiece } from "@/components/jersey/template/jersey-template";
 import { renderTemplate, smoothPiecePath, type Player } from "@/components/jersey/template/render-template";
 import { COLLAR_LABELS, SLEEVE_LABELS, pieceLabel, printsNames, type JerseyDesign, type JerseyPiece } from "@/lib/jersey-design";
@@ -25,6 +27,7 @@ const GRADING_CHART: Record<string, { width: number; length: number }> = JERSEY_
 const BODY_PIECES = new Set<JerseyPiece>(["FRONT", "BACK", "SIDE_LEFT", "SIDE_RIGHT"]);
 
 /** Width and length factors from the template's size to `size`, or null when the size is not in the chart. */
+// Faktor besar/kecil bagi setiap saiz berbanding saiz templat.
 export function gradeFactors(templateSize: string, size: string) {
   const from = GRADING_CHART[templateSize] ?? GRADING_CHART.M;
   const to = GRADING_CHART[size];
@@ -70,6 +73,7 @@ function gradePiece(template: JerseyTemplate, design: JerseyDesign, key: JerseyP
 }
 
 /** One pattern piece at real size (graded to `size` when given) with bleed and a cut line. */
+// Lukis satu bahagian jersi pada kanvas untuk dicetak.
 export function renderPrintPiece(
   baseTemplate: JerseyTemplate,
   baseDesign: JerseyDesign,
@@ -115,6 +119,7 @@ const sizeRank = (size: string) => {
  * number are made once per player; the rest once per size when grading (or
  * once for the whole order item when not).
  */
+// Bina fail ZIP yang mengandungi semua fail cetakan untuk satu pesanan.
 export async function buildPrintZip(options: {
   template: JerseyTemplate;
   design: JerseyDesign;
@@ -211,6 +216,7 @@ export async function buildPrintZip(options: {
  * Flat 2D mockup: front and back side by side, the other parts underneath,
  * all at the same scale with their names. Returns a canvas `width` pixels wide.
  */
+// Lukis gambar mockup jersi (depan dan belakang).
 export function renderMockup(
   template: JerseyTemplate,
   design: JerseyDesign,

@@ -1,4 +1,5 @@
 "use client";
+// MEDAN WARNA dalam designer: pilihan warna siap dan kod hex.
 
 import { useState } from "react";
 

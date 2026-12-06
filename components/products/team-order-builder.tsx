@@ -1,4 +1,5 @@
 "use client";
+// PEMBINA PESANAN PASUKAN: masukkan senarai pemain (nama, nombor, saiz), logo dan nota.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -35,6 +36,7 @@ const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? 
  * Goes into the cart as one line; the order splits it per size for stock and
  * goes through Design & production like a custom jersey.
  */
+// Komponen pembina pesanan pasukan.
 export function TeamOrderBuilder({ productId, name, image, price, variants, sizeChart, colors = [] }: { productId: number; name: string; image: string | null; price: number; variants: Variant[]; sizeChart?: ProductSizeChart | null; colors?: ProductColor[] }) {
   const router = useRouter();
   const search = useSearchParams();
@@ -104,6 +106,7 @@ export function TeamOrderBuilder({ productId, name, image, price, variants, size
   const addRows = (count: number) =>
     setRows((current) => [...current, ...Array.from({ length: Math.min(count, TEAM_ORDER_MAX_PLAYERS - current.length) }, blankRow)]);
 
+  // Tampal senarai pemain dari Excel/WhatsApp.
   function applyPaste() {
     const parsed: Row[] = [];
     for (const line of pasteText.split(/\r?\n/)) {
@@ -125,6 +128,7 @@ export function TeamOrderBuilder({ productId, name, image, price, variants, size
     toast.add({ title: `${parsed.length} player${parsed.length === 1 ? "" : "s"} added`, type: "success" });
   }
 
+  // Simpan pesanan pasukan ke troli.
   function save() {
     if (!requireLogin("add a team order to your cart", `/products/${productId}#team-order`)) return;
     setTried(true);

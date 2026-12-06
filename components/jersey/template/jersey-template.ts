@@ -1,3 +1,5 @@
+// TEMPLAT JERSI 2D: bentuk corak setiap bahagian jersi diambil dari model 3D,
+// supaya pelanggan boleh mereka bentuk di atas kertas rata (flat pattern).
 import { useSyncExternalStore } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -81,6 +83,7 @@ function polygonArea(points: Point[]) {
  */
 const OUTLINE_PX_PER_UNIT = 16;
 
+// Dapatkan garis luar setiap bahagian dari peta UV model 3D.
 export function pieceOutlines(geometry: THREE.BufferGeometry, width: number, height: number): Point[][] {
   const uv = geometry.getAttribute("uv");
   const ids = geometry.getIndex()!.array;
@@ -225,6 +228,7 @@ function bakedGeometry(mesh: THREE.Mesh) {
 
 type SheetInfo = { width: number; height: number; cmPerUnit: number; size: string };
 
+// Bina templat lengkap bagi satu gaya jersi.
 export function buildJerseyTemplate(scene: THREE.Object3D, style: JerseyStyle, sheet: SheetInfo): JerseyTemplate {
   const meshes = new Map<string, THREE.Mesh>();
   scene.traverse((object) => {
@@ -288,6 +292,7 @@ export function pointInPiece(piece: TemplatePiece, x: number, y: number) {
 }
 
 /** The piece under a template point, if any. */
+// Cari bahagian jersi di bawah titik tetikus.
 export function pieceAt(template: JerseyTemplate, x: number, y: number): JerseyPiece | null {
   for (const key of template.pieceKeys) {
     if (pointInPiece(template.pieces[key]!, x, y)) return key;
@@ -335,6 +340,7 @@ function loadScene(collar: CollarStyle) {
 }
 
 /** Load (once) the template of a style. */
+// Muat model 3D dan bina templat (disimpan dalam cache).
 export function loadJerseyTemplate(style: JerseyStyle): Promise<JerseyTemplate> {
   const key = styleKey(style);
   let promise = promises.get(key);
@@ -360,6 +366,7 @@ function subscribe(listener: () => void) {
 }
 
 /** The template of a style (starts loading it if needed). */
+// Hook React untuk menggunakan templat dalam komponen.
 export function useJerseyTemplate(style: JerseyStyle): TemplateState {
   const key = styleKey(style);
   return useSyncExternalStore(

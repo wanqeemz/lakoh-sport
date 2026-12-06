@@ -1,3 +1,4 @@
+// FOOTER KEDAI: pautan, maklumat hubungan dan media sosial.
 import Link from "next/link";
 import { BrandLogo } from "@/components/layout/brand-logo";
 import { SocialIcons } from "@/components/layout/social-icons";

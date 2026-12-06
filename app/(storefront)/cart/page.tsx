@@ -1,4 +1,5 @@
 "use client";
+// HALAMAN TROLI: senarai item, ubah kuantiti, buang item dan jumlah harga.
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
@@ -52,6 +53,7 @@ function itemKey(item: CartItem) {
   return hasCartItemId(item) ? item.cartItemId : `${item.productId}-${item.color ?? ""}-${item.size}`;
 }
 
+// Komponen utama halaman troli.
 export default function CartPage() {
   const isClient = useIsClient();
   const items = useCartStore((state) => state.items);
@@ -61,6 +63,7 @@ export default function CartPage() {
   const clearCart = useCartStore((state) => state.clearCart);
 
   const [rates, setRates] = useState<ShippingRates | null>(null);
+  // Semak item yang sudah tidak dijual atau kehabisan stok.
   useEffect(() => {
     getShippingRates().then(setRates).catch(() => {});
   }, []);
@@ -74,6 +77,7 @@ export default function CartPage() {
   const blocked = cartItems.some((item) => item.type !== "CUSTOM_JERSEY" && unavailable.has(item.productId));
   const tierPrice = customCount ? customJerseyUnitPrice(customCount) : null;
 
+  // Buang item dari troli.
   function remove(item: CartItem) {
     if (hasCartItemId(item)) removeCustomJersey(item.cartItemId);
     else removeItem(item.productId, item.size, item.color);

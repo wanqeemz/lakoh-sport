@@ -1,4 +1,5 @@
 "use client";
+// LAMAN UTAMA KEDAI: banner, produk terkini, cara membeli, ciri-ciri, perlawanan akan datang dan ulasan.
 
 import { useEffect, useId, useState } from "react";
 import Image from "next/image";
@@ -41,6 +42,7 @@ type Kit = { body: [string, string]; trim: string; ink: string; number: string }
 const BRAND_KIT: Kit = { body: ["#24375f", "#0b1220"], trim: "#c6f432", ink: "#f1f5f9", number: "10" };
 
 /** Flat jersey drawing in any colours (placeholder when there's no product photo, and the promo fan). */
+// Lukisan jersi (SVG) untuk hiasan banner.
 function JerseyArtwork({ kit = BRAND_KIT, shadow = true }: { kit?: Kit; shadow?: boolean }) {
   const gradient = `kit-${useId().replace(/:/g, "")}`;
   return (
@@ -113,11 +115,13 @@ const HERO_ITEM = {
   show: { opacity: 1, y: 0, transition: { duration: 0.8, ease: [0.22, 1, 0.36, 1] as const } },
 };
 
+// Komponen utama laman utama.
 export default function HomePage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
+  // Muat produk terkini dari backend semasa halaman dibuka.
   useEffect(() => {
     let active = true;
     async function load() {

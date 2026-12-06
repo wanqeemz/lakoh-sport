@@ -1,4 +1,5 @@
 "use client";
+// Daftar plugin GSAP (pustaka animasi).
 
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";

@@ -1,4 +1,5 @@
 "use client";
+// GALERI REKA BENTUK awam (reka bentuk pelanggan yang diluluskan Office).
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";

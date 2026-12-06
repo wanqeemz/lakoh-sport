@@ -1,4 +1,5 @@
 "use client";
+// BUTANG 'NOTIFY ME' untuk saiz yang kehabisan stok.
 
 import { useEffect, useState } from "react";
 import { Bell, BellRing, Loader2 } from "lucide-react";
@@ -32,6 +33,7 @@ export function BackInStock({ productId, soldOut }: { productId: number; soldOut
 
   if (!soldOut.length) return null;
 
+  // Hidupkan / matikan makluman untuk satu saiz.
   async function toggle(alert: StockAlertKey) {
     if (!requireLogin("get a message when this size is back")) return;
     const key = keyOf(alert);

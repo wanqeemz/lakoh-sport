@@ -1,4 +1,5 @@
 "use client";
+// HALAMAN DAFTAR AKAUN: isi butiran, kemudian sahkan kod 6 digit yang dihantar ke email.
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -52,6 +53,7 @@ const registerSchema = z.object({
 
 type RegisterForm = z.infer<typeof registerSchema>;
 
+// Komponen utama halaman daftar.
 export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState("");
@@ -74,6 +76,7 @@ export default function RegisterPage() {
   });
   const password = useWatch({ control, name: "password" }) ?? "";
 
+  // Bila borang dihantar: backend semak data dan hantar kod ke email.
   const onSubmit = async (data: RegisterForm) => {
     setServerError("");
 

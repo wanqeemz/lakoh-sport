@@ -1,4 +1,5 @@
 "use client";
+// GALERI GAMBAR PRODUK: gambar utama, leret dan gambar kecil.
 
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ImageOff, Play } from "lucide-react";
@@ -14,6 +15,7 @@ import type { ProductColor } from "@/lib/types/product";
  * show one). Videos play with their own controls and pause when another slide
  * is shown. A single picture shows on its own, like before.
  */
+// Komponen galeri.
 export function ProductGallery({ images, name, badge, soldOut }: { images: string[]; name: string; badge: string; soldOut: boolean }) {
   const track = useRef<HTMLDivElement>(null);
   const thumbs = useRef<HTMLDivElement>(null);
@@ -186,6 +188,7 @@ export function ProductGallery({ images, name, badge, soldOut }: { images: strin
  * photos are shown (so colours never mix), followed by the product's videos;
  * a colour without photos of its own shows the product gallery.
  */
+// Galeri yang menukar gambar mengikut warna yang dipilih.
 export function ProductColorGallery({
   productId,
   colors,

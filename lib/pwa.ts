@@ -1,3 +1,4 @@
+// Skrip PWA: tangkap butang 'Install app' dan daftar service worker.
 /**
  * Runs in <head>: keeps the browser's install offer ("beforeinstallprompt") if it
  * comes before React has loaded. components/pwa/pwa.tsx picks it up from there.

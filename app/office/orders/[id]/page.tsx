@@ -1,4 +1,6 @@
 "use client";
+// OFFICE - BUTIRAN PESANAN: item, bayaran, langkah status, pengeluaran jersi,
+// penghantaran dan invois.
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -73,6 +75,7 @@ function PaymentStatusBadge({
   return <Badge variant={variants[status]}>{status}</Badge>;
 }
 
+// Komponen utama halaman butiran pesanan.
 export default function OrderDetailPage() {
   const params = useParams<{ id: string }>();
   const orderId = Number(params.id);
@@ -85,6 +88,7 @@ export default function OrderDetailPage() {
   const [refreshKey, setRefreshKey] = useState(0);
 
 
+  // Muat pesanan dari backend.
   const loadOrder = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -142,6 +146,7 @@ export default function OrderDetailPage() {
     setNotice(message);
   }
 
+  // Muat turun invois PDF.
   async function handleInvoice() {
     if (!order || downloading) return;
     setDownloading(true);

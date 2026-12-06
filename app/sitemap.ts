@@ -1,3 +1,4 @@
+// sitemap.xml: senarai halaman awam untuk enjin carian.
 import type { MetadataRoute } from "next";
 
 import { getProducts, type Product } from "@/lib/api/products";

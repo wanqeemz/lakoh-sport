@@ -1,4 +1,6 @@
 "use client";
+// HALAMAN BAYARAN: pelanggan bayar pesanan melalui Stripe,
+// dan status disemak semula selepas kembali dari Stripe.
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -12,6 +14,7 @@ import { PaymentMethodChips, usePaymentMethods } from "@/components/payments/pay
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 
+// Komponen utama halaman bayaran.
 export default function PaymentPage() {
   const params = useParams<{ orderId: string }>();
   const router = useRouter();
@@ -33,6 +36,7 @@ export default function PaymentPage() {
   const cancelled = search.get("cancelled") === "1";
   const sessionId = search.get("session_id");
 
+  // Muat pesanan dan semak sama ada ia sudah dibayar.
   useEffect(() => {
     let stop = false;
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -82,6 +86,7 @@ export default function PaymentPage() {
     return () => window.clearTimeout(timer);
   }, [check, tick]);
 
+  // Butang 'Pay now': minta URL Stripe dari backend dan pergi ke sana.
   async function handlePayment() {
     if (!order || paying) return;
     const token = localStorage.getItem("customerToken");

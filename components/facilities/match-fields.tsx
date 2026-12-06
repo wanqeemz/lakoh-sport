@@ -1,4 +1,5 @@
 "use client";
+// Medan nama pasukan sendiri dan lawan untuk tempahan.
 
 import { Swords } from "lucide-react";
 

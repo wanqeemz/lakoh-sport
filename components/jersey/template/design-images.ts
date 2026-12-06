@@ -1,3 +1,4 @@
+// Muat semua gambar dan fon yang digunakan dalam reka bentuk sebelum dilukis.
 import { useEffect, useMemo, useState } from "react";
 
 import { assetUrl } from "@/lib/custom-jersey";
@@ -36,6 +37,7 @@ function loadImage(fileUrl: string) {
 }
 
 /** Load every image (and the lettering font) a design uses; re-renders when ready. */
+// Hook: pulangkan gambar yang sudah dimuat.
 export function useDesignAssets(design: { layers: DesignLayer[]; lettering: LetteringStyle | Lettering }) {
   const urls = useMemo(
     () => [...new Set(design.layers.flatMap((layer) => (layer.kind === "image" ? [layer.fileUrl] : [])))].sort().join("|"),

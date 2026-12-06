@@ -1,4 +1,5 @@
 "use client";
+// HALAMAN SET SEMULA KATA LALUAN: dibuka dari pautan dalam email.
 
 import Link from "next/link";
 import { Suspense, useState } from "react";
@@ -15,6 +16,7 @@ import { loginUrl } from "@/lib/login-handoff";
 import { passwordProblem } from "@/lib/password-policy";
 import { PasswordChecklist } from "@/components/account/password-checklist";
 
+// Borang kata laluan baru (token diambil dari URL).
 function ResetPasswordForm() {
   const token = useSearchParams().get("token") ?? "";
   const validLink = /^[a-f0-9]{64}$/.test(token);
@@ -26,6 +28,7 @@ function ResetPasswordForm() {
   const [done, setDone] = useState(false);
   const router = useRouter();
 
+  // Hantar kata laluan baru ke backend.
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;

@@ -1,3 +1,4 @@
+// HALAMAN TENTANG KAMI: maklumat syarikat dan empat lokasi Lakoh (dengan Google Maps).
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -33,6 +34,7 @@ export const metadata: Metadata = {
 type StoreDetails = { name: string; address: string | null; phone: string | null; email: string | null; website: string | null };
 
 /** Contact details from Office > Settings > Company details (cached for 5 minutes). */
+// Dapatkan maklumat syarikat dari backend.
 async function getStoreDetails(): Promise<StoreDetails | null> {
   try {
     const response = await fetch(`${API_URL}/api/company`, { next: { revalidate: 300 } });
@@ -135,6 +137,7 @@ const PROMISES: { icon: LucideIcon; title: string; text: string }[] = [
 ];
 
 
+// Komponen utama halaman About.
 export default async function AboutPage() {
   const store = await getStoreDetails();
   const contacts = [

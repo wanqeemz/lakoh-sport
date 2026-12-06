@@ -1,4 +1,6 @@
 "use client";
+// PAPARAN 3D JERSI (React Three Fiber / Three.js): model 3D, tekstur reka bentuk,
+// lampu studio, zum, pusing dan tangkap gambar pratonton.
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { ContactShadows, Environment, OrbitControls } from "@react-three/drei";
@@ -41,6 +43,7 @@ type CustomJersey3DProps = {
 };
 
 /** Fine polyester-knit bump pattern, tiled over the whole shirt. */
+// Tekstur 'kain rajut' supaya permukaan jersi nampak seperti fabrik sebenar.
 function makeKnitBumpTexture(repeatU: number, repeatV: number) {
   const size = 128;
   const cells = 8;
@@ -78,6 +81,7 @@ function makeKnitBumpTexture(repeatU: number, repeatV: number) {
 }
 
 /** Draw the template into the shirt texture. */
+// Lukis reka bentuk 2D ke tekstur yang dibalut pada model 3D.
 function paintTexture(
   canvas: HTMLCanvasElement,
   texture: THREE.CanvasTexture,
@@ -99,6 +103,7 @@ function paintTexture(
   texture.needsUpdate = true;
 }
 
+// Model jersi 3D dengan tekstur reka bentuk.
 function JerseyModel({ template, design, images, assetsVersion, player }: Omit<CustomJersey3DProps, "view" | "captureRef">) {
   // --- Shirt texture drawn from the template -------------------------------
   const canvas = useMemo(() => {
@@ -190,6 +195,7 @@ export const MAX_CAMERA_DISTANCE = 14;
 const ZOOM_FACTOR = 1.35;
 
 /** Glides the camera closer or further along its current line of sight. */
+// Kawal zum kamera.
 function ZoomController({ zoom }: { zoom?: CustomJersey3DProps["zoom"] }) {
   const camera = useThree((state) => state.camera);
   const controls = useThree((state) => state.controls) as unknown as { update?: () => void; target?: THREE.Vector3 } | null;
@@ -220,6 +226,7 @@ function ZoomController({ zoom }: { zoom?: CustomJersey3DProps["zoom"] }) {
   return null;
 }
 
+// Pusing kamera ke pandangan depan/belakang/sisi.
 function ViewController({ view }: { view: CustomJersey3DProps["view"] }) {
   const camera = useThree((state) => state.camera);
   const controls = useThree((state) => state.controls) as unknown as {
@@ -266,6 +273,7 @@ function ViewController({ view }: { view: CustomJersey3DProps["view"] }) {
  * Exposes capture(): renders the front and back with a fixed camera and
  * returns one PNG with both views side by side (used as the order preview).
  */
+// Tangkap gambar pratonton 3D (disimpan bersama pesanan).
 function CaptureBridge({ captureRef }: { captureRef: MutableRefObject<CaptureFn | null> }) {
   const { gl, scene, camera, controls } = useThree();
 
@@ -333,6 +341,7 @@ function CaptureBridge({ captureRef }: { captureRef: MutableRefObject<CaptureFn 
  * Both lighting rigs stay mounted; only the chosen one is visible (switching is
  * instant, and the preview capture can borrow the light rig).
  */
+// Lampu studio (terang atau gelap).
 function StudioLights({ mode }: { mode: StudioMode }) {
   const scene = useThree((state) => state.scene);
   const spot = useRef<THREE.SpotLight>(null);
@@ -394,6 +403,7 @@ function StudioLights({ mode }: { mode: StudioMode }) {
   );
 }
 
+// Komponen utama paparan 3D.
 export function CustomJersey3D({ captureRef, view, zoom, studio = "light", ...modelProps }: CustomJersey3DProps) {
   return (
     <Canvas

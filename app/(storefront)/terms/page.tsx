@@ -1,3 +1,4 @@
+// HALAMAN TERMA & SYARAT: polisi pesanan, bayaran, penghantaran, pemulangan dan tempahan padang.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ScrollText } from "lucide-react";
@@ -98,6 +99,7 @@ const SECTIONS = [
   },
 ];
 
+// Komponen utama halaman terma.
 export default function TermsPage() {
   return (
     <main className="w-full">

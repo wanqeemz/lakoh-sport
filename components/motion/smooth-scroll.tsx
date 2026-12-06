@@ -1,4 +1,5 @@
 "use client";
+// Skrol lancar untuk kedai (Lenis), dimatikan jika pengguna memilih kurang animasi.
 
 import { useEffect, type ReactNode } from "react";
 import { usePathname } from "next/navigation";

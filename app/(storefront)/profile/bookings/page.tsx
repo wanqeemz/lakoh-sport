@@ -1,3 +1,4 @@
+// HALAMAN PROFIL - TEMPAHAN PADANG saya.
 import { BookingListView } from "@/components/facilities/booking-list";
 
 export default function MyBookingsPage() {

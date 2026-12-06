@@ -1,3 +1,4 @@
+// Lencana dan panel status hari (Available, Fully booked, Closed, Maintenance).
 import { CalendarX2, CheckCircle2, Clock4, Wrench } from "lucide-react";
 
 import type { Closure, DayStatus } from "@/lib/api/facilities";

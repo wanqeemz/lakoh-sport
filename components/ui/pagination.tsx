@@ -1,3 +1,4 @@
+// Komponen UI asas: butang halaman (pagination). Dijana oleh shadcn/ui.
 import * as React from "react"
 import { cn } from "cn"
 

@@ -1,3 +1,4 @@
+// HALAMAN REKA BENTUK DIKONGSI: rakan sepasukan buka reka bentuk melalui pautan kongsi.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowUpRight, Layers, Link2Off, Palette, Shirt, Users } from "lucide-react";
@@ -11,6 +12,7 @@ import { styleLabel } from "@/lib/jersey-design";
 type Props = { params: Promise<{ token: string }> };
 
 /** A saved design shared by link: teammates look at it before the team orders. View only. */
+// Dapatkan reka bentuk dari backend menggunakan token pautan.
 async function loadShared(token: string): Promise<SharedDesign | null> {
   if (!/^[A-Za-z0-9_-]{16,32}$/.test(token)) return null;
   try {
@@ -40,6 +42,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 const date = (value: string) => new Date(value).toLocaleDateString("en-MY", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kuala_Lumpur" });
 
+// Komponen utama halaman.
 export default async function SharedDesignPage({ params }: Props) {
   const design = await loadShared((await params).token);
 
