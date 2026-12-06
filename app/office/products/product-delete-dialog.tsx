@@ -37,29 +37,30 @@ export function ProductDeleteDialog({
     try {
         setIsDeleting(true);
 
-        await deleteProduct(product.id);
+        const result = await deleteProduct(product.id);
 
         toast.add({
-        title: "Success",
+        title: result.hidden ? "Product hidden" : "Success",
         type: "success",
-        description: "Product deleted successfully",
+        description: result.hidden ? result.message : "Product deleted successfully",
         });
 
         setOpen(false);
         router.refresh();
     } catch (error) {
-        console.error(error);
-
+        // An expected refusal from the API (e.g. the product has orders):
+        // show the server's reason instead of logging it as an error.
         if (error instanceof ApiError) {
         toast.add({
-            title: "Error",
+            title: "Cannot delete product",
             type: "error",
-            description: "Failed to delete product",
+            description: error.message,
         });
 
         return;
         }
 
+        console.error(error);
         toast.add({
         title: "Error",
         type: "error",
@@ -93,6 +94,10 @@ export function ProductDeleteDialog({
           <p>
             Are you sure you want to delete{" "}
             <strong>{product.name}</strong>?
+          </p>
+          <p className="text-sm text-muted-foreground">
+            If this product already has orders, it will be hidden from the
+            shop instead, so its order history is kept.
           </p>
 
           <div className="flex justify-end gap-2">

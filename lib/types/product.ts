@@ -62,6 +62,8 @@ export type ProductResponse = {
 export type DeleteProductResponse = {
   success: true;
   message: string;
+  // True when the product has orders, so it was hidden from the shop instead of deleted.
+  hidden?: boolean;
 };
 
 export type UploadProductImageResponse = {
