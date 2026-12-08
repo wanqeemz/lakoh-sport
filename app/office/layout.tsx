@@ -2,6 +2,7 @@
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { Header } from "@/components/layout/header";
 import { AdminGuard } from "@/components/auth/admin-guard";
+import { NumberInputHelper } from "@/components/office/number-input-helper";
 import {
   SidebarProvider,
 } from "@/components/ui/sidebar";
@@ -13,6 +14,8 @@ export default function DashboardLayout({
 }) {
   return (
     <AdminGuard>
+      {/* Kotak nombor: 0 hilang bila diklik, terus boleh taip. */}
+      <NumberInputHelper />
       <SidebarProvider>
         <AppSidebar />
 

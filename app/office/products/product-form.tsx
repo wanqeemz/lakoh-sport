@@ -362,8 +362,6 @@ function ProductFormFields({ product, onSuccess, allSizes }: ProductFormProps & 
                     readOnly={!offered}
                     tabIndex={offered ? undefined : -1}
                     {...register(`variants.${index}.stock`, { setValueAs: (value) => (value === "" || value === null ? 0 : Number(value)) })}
-                    // Typing replaces the number that is there (no need to delete the 0 first).
-                    onFocus={(event) => event.currentTarget.select()}
                     className="h-8 w-full min-w-0 rounded-md border bg-background px-2 text-sm read-only:opacity-40"
                     placeholder="0"
                   />
@@ -436,10 +434,9 @@ function ProductFormFields({ product, onSuccess, allSizes }: ProductFormProps & 
                               type="number"
                               min="0"
                               aria-label={`Stock for ${color.name.trim() || `color ${index + 1}`}, ${sizeLabel(size)}`}
-                              // Empty instead of 0, and the number is selected on focus: typing replaces it.
+                              // Empty instead of 0 (placeholder shows 0), so the admin can type straight away.
                               value={color.stock[size] || ""}
                               placeholder="0"
-                              onFocus={(event) => event.currentTarget.select()}
                               onChange={(event) => setColorStock(color.key, size, event.target.value)}
                               className="h-8 w-14 min-w-0 rounded-md border bg-background px-1 text-center text-sm"
                             />

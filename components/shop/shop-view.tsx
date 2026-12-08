@@ -263,7 +263,8 @@ export function ShopView() {
           src="/images/shop-hero.webp"
           alt=""
           fill
-          priority
+          loading="eager"
+          fetchPriority="high"
           sizes="(max-width: 1280px) 100vw, 1232px"
           className="pointer-events-none -z-20 object-cover object-[62%_38%]"
         />

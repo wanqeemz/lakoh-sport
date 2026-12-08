@@ -117,12 +117,12 @@ export default function OrderDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [orderId, refreshKey]);
+  }, [orderId]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- loads data from the API
     void loadOrder();
-  }, [loadOrder]);
+  }, [loadOrder, refreshKey]); // refreshKey berubah = muat semula
 
   // After a production stage change: reload quietly (no full-page spinner).
   async function handleProductionChanged(message: string) {

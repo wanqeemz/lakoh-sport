@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
 import { LogOut, ShoppingCart } from "lucide-react";
 
@@ -29,6 +29,7 @@ const NAV = [
 
 // Komponen header kedai.
 export function StorefrontHeader() {
+  const router = useRouter();
   const pathname = usePathname();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
@@ -43,7 +44,7 @@ export function StorefrontHeader() {
   const handleLogout = () => {
     signOutCustomer();
     setIsLoggedIn(false);
-    window.location.href = "/";
+    router.replace("/");
   };
 
   useEffect(() => {

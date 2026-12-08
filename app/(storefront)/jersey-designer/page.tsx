@@ -3,6 +3,7 @@
 // atau ubah jersi dalam troli/pesanan.
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Loader2 } from "lucide-react";
 
@@ -66,6 +67,7 @@ type SavedState =
 // Buka reka bentuk yang disimpan dalam profil.
 function OpenSavedDesign({ id }: { id: number }) {
   const [state, setState] = useState<SavedState>({ status: "loading" });
+  const router = useRouter();
 
   useEffect(() => {
     let token: string | null = null;
@@ -74,7 +76,7 @@ function OpenSavedDesign({ id }: { id: number }) {
     } catch {}
 
     if (!token) {
-      window.location.assign(`/login?redirect=${encodeURIComponent(`/jersey-designer?design=${id}`)}`);
+      router.replace(`/login?redirect=${encodeURIComponent(`/jersey-designer?design=${id}`)}`);
       return;
     }
 
@@ -90,14 +92,14 @@ function OpenSavedDesign({ id }: { id: number }) {
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         if (error instanceof SavedDesignError && error.status === 401) {
-          window.location.assign(`/login?redirect=${encodeURIComponent(`/jersey-designer?design=${id}`)}`);
+          router.replace(`/login?redirect=${encodeURIComponent(`/jersey-designer?design=${id}`)}`);
           return;
         }
         setState({ status: "error", message: error instanceof Error ? error.message : "Unable to load your design." });
       });
 
     return () => controller.abort();
-  }, [id]);
+  }, [id, router]);
 
   if (state.status === "loading") return <Loading />;
   if (state.status === "error") {
@@ -148,6 +150,7 @@ type OrderEditState =
 // Ubah reka bentuk jersi dalam pesanan yang sudah dibuat.
 function EditOrderJersey({ orderId, itemId }: { orderId: number; itemId: number }) {
   const [state, setState] = useState<OrderEditState>({ status: "loading" });
+  const router = useRouter();
 
   useEffect(() => {
     let active = true;
@@ -157,7 +160,7 @@ function EditOrderJersey({ orderId, itemId }: { orderId: number; itemId: number 
     } catch {}
 
     if (!token) {
-      window.location.assign(`/login?redirect=${encodeURIComponent(`/jersey-designer?order=${orderId}&item=${itemId}`)}`);
+      router.replace(`/login?redirect=${encodeURIComponent(`/jersey-designer?order=${orderId}&item=${itemId}`)}`);
       return;
     }
 
@@ -228,7 +231,7 @@ function EditOrderJersey({ orderId, itemId }: { orderId: number; itemId: number 
     return () => {
       active = false;
     };
-  }, [orderId, itemId]);
+  }, [orderId, itemId, router]);
 
   if (state.status === "loading") return <Loading />;
   if (state.status === "error") {

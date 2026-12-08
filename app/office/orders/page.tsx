@@ -123,12 +123,12 @@ export default function OrdersPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, status, refreshKey]);
+  }, [page, status]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- loads data from the API
     void loadOrders();
-  }, [loadOrders]);
+  }, [loadOrders, refreshKey]); // refreshKey berubah = muat semula
 
   function handleStatusChange(value: string) {
     setStatus(value as OrderStatus | "ALL");

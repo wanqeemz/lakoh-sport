@@ -1,6 +1,7 @@
 "use client";
 // JADUAL PRODUK: gambar, nama, harga, stok, status papar dan butang tindakan.
 
+import Image from "next/image";
 import { ProductEditDialog } from "./product-edit-dialog";
 import { ProductDeleteDialog } from "./product-delete-dialog";
 import { VisibilityToggle } from "./visibility-toggle";
@@ -53,9 +54,13 @@ export function ProductTable({
             <TableRow key={product.id}>
               <TableCell>
                 {product.image ? (
-                  <img
+                  <Image
                     src={`${API_URL}${product.image}`}
                     alt={product.name}
+                    width={56}
+                    height={56}
+                    // Gambar dari backend dimuat terus (pengoptimum Next menyekat alamat localhost).
+                    unoptimized
                     className="size-14 rounded-md border object-cover"
                   />
                 ) : (

@@ -187,10 +187,10 @@ export default async function AboutPage() {
           {/* Collage */}
           <div aria-hidden className="relative mx-auto h-[420px] w-full max-w-[520px] sm:h-[520px]">
             <div className="absolute left-0 top-6 h-[62%] w-[46%] -rotate-3 overflow-hidden rounded-2xl shadow-2xl ring-4 ring-white/10 animate-in fade-in zoom-in-95 duration-700">
-              <Image src="/images/about/lakoh-arena-hd.webp" alt="" fill priority sizes="260px" className="object-cover object-bottom" />
+              <Image src="/images/about/lakoh-arena-hd.webp" alt="" fill loading="eager" fetchPriority="high" sizes="260px" className="object-cover object-bottom" />
             </div>
             <div className="absolute right-0 top-0 h-[48%] w-[56%] rotate-2 overflow-hidden rounded-2xl shadow-2xl ring-4 ring-white/10 animate-in fade-in zoom-in-95 duration-700 [animation-delay:120ms] fill-mode-backwards">
-              <Image src="/images/about/lakoh-sublimation-hd.webp" alt="" fill priority sizes="300px" className="object-cover" />
+              <Image src="/images/about/lakoh-sublimation-hd.webp" alt="" fill loading="eager" fetchPriority="high" sizes="300px" className="object-cover" />
             </div>
             <div className="absolute bottom-0 left-[14%] h-[40%] w-[38%] rotate-2 overflow-hidden rounded-2xl shadow-2xl ring-4 ring-white/10 animate-in fade-in zoom-in-95 duration-700 [animation-delay:240ms] fill-mode-backwards">
               <Image src="/images/about/lakoh-outlet-hd.webp" alt="" fill sizes="220px" className="object-cover" />

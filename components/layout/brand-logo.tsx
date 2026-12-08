@@ -16,7 +16,9 @@ export function BrandLogo({ tone = "light", className, priority }: { tone?: "lig
       alt="Lakoh Sport"
       width={925}
       height={416}
-      priority={priority}
+      // Logo sentiasa di atas halaman: muat segera (bukan lazy).
+      loading="eager"
+      fetchPriority={priority ? "high" : undefined}
       className={cn("h-10 w-auto select-none", className, extra)}
     />
   );

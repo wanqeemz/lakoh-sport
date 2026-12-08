@@ -514,7 +514,7 @@ function DesignerWorkspace({
 
   function goToLogin() {
     const here = `${window.location.pathname}${window.location.search}`;
-    window.location.assign(`/login?redirect=${encodeURIComponent(here)}`);
+    router.push(`/login?redirect=${encodeURIComponent(here)}`);
   }
 
   function handleAuthError(error: unknown) {
@@ -1038,7 +1038,8 @@ function DesignerWorkspace({
           src="/images/customize-hero.webp"
           alt=""
           fill
-          priority
+          loading="eager"
+          fetchPriority="high"
           sizes="(max-width: 1500px) 100vw, 1436px"
           className="pointer-events-none -z-20 object-cover object-[70%_22%]"
         />

@@ -150,7 +150,8 @@ export default function HomePage() {
           src="/images/hero-stadium.webp"
           alt=""
           fill
-          priority
+          loading="eager"
+          fetchPriority="high"
           sizes="100vw"
           className="pointer-events-none -z-20 object-cover object-[72%_center]"
         />

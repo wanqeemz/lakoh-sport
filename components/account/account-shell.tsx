@@ -136,7 +136,7 @@ export function AccountShell({ children }: { children: ReactNode }) {
   // Log keluar pelanggan.
   function logout() {
     signOutCustomer();
-    window.location.href = "/";
+    router.replace("/");
   }
 
   const isActive = (href: string) => (href === "/profile" ? pathname === "/profile" : pathname.startsWith(href));

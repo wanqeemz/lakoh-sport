@@ -11,6 +11,17 @@ import { pieceColor, type JerseyDesign, type JerseyPiece } from "@/lib/jersey-de
 import type { JerseyTemplate } from "./template/jersey-template";
 import { renderTemplate, textureTransform, type Player } from "./template/render-template";
 
+// React Three Fiber 9 masih mencipta THREE.Clock di dalamnya (bukan kod kita), jadi
+// Three.js baharu memberi amaran "Clock deprecated". Tapis amaran itu SAHAJA;
+// mesej Three.js lain tetap dipaparkan seperti biasa.
+const CLOCK_DEPRECATED = "THREE.Clock: This module has been deprecated";
+const previousConsole = THREE.getConsoleFunction();
+THREE.setConsoleFunction((type, message, ...params) => {
+  if (type === "warn" && message.startsWith(CLOCK_DEPRECATED)) return;
+  if (previousConsole) previousConsole(type, message, ...params);
+  else console[type](message, ...params);
+});
+
 /**
  * 3D output of the jersey template. The template (2D pattern pieces) is drawn
  * into the shirt's UV texture with the same renderer as the editor, then lit
@@ -408,7 +419,8 @@ export function CustomJersey3D({ captureRef, view, zoom, studio = "light", ...mo
   return (
     <Canvas
       camera={{ position: [0, 0.2, 5], fov: 42 }}
-      shadows
+      // PCF biasa (Three.js baharu sudah buang PCFSoft; ini yang memang digunakan).
+      shadows="percentage"
       gl={{ antialias: true, alpha: true, preserveDrawingBuffer: true }}
     >
       <Suspense fallback={null}>
