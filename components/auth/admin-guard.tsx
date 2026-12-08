@@ -21,9 +21,13 @@ type AdminProfile = {
   role: AdminRole;
 };
 
+// Same pages as the SALES_ADMIN items in the sidebar (app-sidebar.tsx) and the backend role checks.
 const salesAdminRoutes = [
   "/office/dashboard",
   "/office/products",
+  "/office/chat",
+  "/office/reviews",
+  "/office/designs",
 ];
 
 // Semak sama ada peranan admin boleh membuka halaman ini.
