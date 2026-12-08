@@ -1,4 +1,7 @@
-// Halaman lama tambah produk (dialihkan; produk ditambah melalui dialog).
+// Halaman lama tambah produk: terus dihantar ke senarai produk (tambah melalui butang "Add Product").
+import { redirect } from "next/navigation";
+
+// Keep this route so old links and bookmarks still work.
 export default function CreateProductPage() {
-  return <div>Create Product</div>;
+  redirect("/office/products");
 }

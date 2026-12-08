@@ -174,16 +174,10 @@ export default function OrderDetailPage() {
   if (!order) {
     return (
       <div className="space-y-4">
-        
-        <Button
-        variant="ghost"
-        className="-ml-3 mb-3"
-        render={<Link href="/office/orders" />}
-        >
-        <ArrowLeft className="mr-2 size-4" />
-        Back to Orders
+        <Button variant="ghost" className="-ml-3 mb-3" nativeButton={false} render={<Link href="/office/orders" />}>
+          <ArrowLeft className="mr-2 size-4" />
+          Back to Orders
         </Button>
-
 
         <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
