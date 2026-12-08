@@ -1,9 +1,8 @@
 // TITIK MULA BACKEND (Express API, port 5000).
 // Fail ini mencipta pelayan, memasang middleware, mendaftar semua route /api/...
 // dan memulakan tugas berjadual (scheduler).
-import dotenv from "dotenv";
-
-dotenv.config();
+// Baca .env DAHULU (import pertama), sebelum modul lain memerlukan JWT_SECRET dan lain-lain.
+import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import path from "path";
