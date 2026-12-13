@@ -1,0 +1,971 @@
+// SKEMA PANGKALAN DATA (Prisma). Setiap "model" = satu jadual dalam MySQL,
+// setiap "enum" = senarai nilai tetap. Ubah fail ini, kemudian jalankan prisma migrate.
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+// Penjana kod Prisma Client (fail dalam src/generated/prisma).
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+// Jenis pangkalan data: MySQL (sambungan dari DATABASE_URL dalam .env).
+datasource db {
+  provider = "mysql"
+}
+
+// What kind of item a shop product is (shop filters and admin).
+// Kategori produk: jersi, seluar, stokin, aksesori.
+enum ProductCategory {
+  JERSEY
+  PANTS
+  SOCKS
+  ACCESSORY
+}
+
+// JADUAL PRODUK: maklumat produk yang dijual di kedai.
+model Product {
+  id          Int             @id @default(autoincrement())
+  // The store's own product code (e.g. "LSJ-001"), set by the office. Optional; shown on the product page when set.
+  code        String?         @unique @db.VarChar(40)
+  name        String
+  category    ProductCategory @default(JERSEY)
+  description String?         @db.Text
+  price       Decimal         @db.Decimal(10, 2)
+  // Main picture (always the first of `images`; used by the cart, orders and lists).
+  image       String?
+  // Every picture in gallery order (up to 8), e.g. ["/uploads/products/a.png", …].
+  images      Json?
+  // This product's own size chart (jersey / pants): { rows: [{ size, values }], note }, in cm.
+  // Null = use the standard chart for its category (Office > Settings).
+  sizeChart   Json?
+  // Colours, in order: [{ name, hex, images }]. Null / empty = no colours (one stock per size).
+  // Each colour has its own stock per size (ProductVariant.color = the colour name).
+  colors      Json?
+  // Shown in the shop. Hidden products can't be found, added to the cart or bought;
+  // the office still sees them and past orders keep them.
+  isActive    Boolean         @default(true)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  orderItems   OrderItem[]
+  variants     ProductVariant[]
+  reviews      ProductReview[]
+  wishlistedBy WishlistItem[]
+  stockAlerts  StockAlert[]
+
+  @@index([category])
+  @@index([isActive])
+  @@map("products")
+}
+
+// JADUAL PELANGGAN: akaun pelanggan (log masuk, profil, alamat).
+model Customer {
+  id               Int             @id @default(autoincrement())
+  name             String
+  email            String          @unique
+  // Null for accounts made with Google / Facebook until a password is set.
+  passwordHash     String?
+  // Set once the email address is confirmed (sign-up code, Google or Facebook).
+  emailVerifiedAt  DateTime?
+  googleId         String?         @unique @db.VarChar(64)
+  facebookId       String?         @unique @db.VarChar(64)
+  // Two-step sign-in: a code is emailed after the password.
+  twoFactorEnabled Boolean         @default(false)
+  phone            String?
+  avatarUrl        String?         @db.VarChar(255)
+  themePreference  ThemePreference @default(SYSTEM)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  orders              Order[]
+  facilityBookings    FacilityBooking[]
+  jerseyDesigns       JerseyDesign[]
+  customJerseyUploads CustomJerseyUpload[]
+  passwordResets      PasswordReset[]
+  review              Review?
+  productReviews      ProductReview[]
+  wishlist            WishlistItem[]
+  stockAlerts         StockAlert[]
+  notifications       Notification[]
+  pushSubscriptions   PushSubscription[]
+  chatThreads         ChatThread[]
+
+  @@map("customers")
+}
+
+// "Forgot password" links. Only a SHA-256 hash of the emailed token is stored;
+// each link works once and expires after 30 minutes.
+// Token untuk set semula kata laluan (pautan lupa kata laluan).
+model PasswordReset {
+  id         Int       @id @default(autoincrement())
+  customerId Int
+  tokenHash  String    @unique @db.Char(64)
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@map("password_resets")
+}
+
+// Jenis fail yang dimuat naik untuk jersi (logo / gambar).
+enum CustomJerseyUploadKind {
+  ARTWORK
+  PREVIEW
+}
+
+// Images a customer uploads for their own custom jersey design
+// (logos, sponsors, full designs) and the 3D preview captured at add-to-cart.
+// Gambar/logo yang dimuat naik oleh pelanggan untuk jersi custom atau pesanan pasukan.
+model CustomJerseyUpload {
+  id           Int                    @id @default(autoincrement())
+  customerId   Int
+  kind         CustomJerseyUploadKind @default(ARTWORK)
+  fileUrl      String                 @db.VarChar(255)
+  originalName String                 @db.VarChar(255)
+  mimeType     String                 @db.VarChar(50)
+  width        Int
+  height       Int
+  sizeBytes    Int
+  createdAt    DateTime               @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, createdAt])
+  @@map("custom_jersey_uploads")
+}
+
+// One row per player on a custom jersey order item.
+// Senarai pemain (nama, nombor, saiz) bagi satu item jersi.
+model OrderItemPlayer {
+  id          Int    @id @default(autoincrement())
+  orderItemId Int
+  name        String @db.VarChar(15)
+  number      String @db.VarChar(2)
+  size        String @db.VarChar(5)
+
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+
+  @@index([orderItemId])
+  @@map("order_item_players")
+}
+
+// JADUAL PESANAN: satu pesanan pelanggan (jumlah, status, alamat, promo, penghantaran).
+model Order {
+  id          Int         @id @default(autoincrement())
+  orderNumber String      @unique
+  customerId  Int
+  status      OrderStatus @default(PENDING)
+  total       Decimal     @db.Decimal(10, 2)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  // Shipping management
+  shippingStatus ShippingStatus @default(NOT_SHIPPED)
+  courierName    String?
+  trackingNumber String?
+  // When the parcel was packed (Ready to Ship), shipped and delivered.
+  readyToShipAt  DateTime?
+  shippedAt      DateTime?
+  deliveredAt    DateTime?
+
+  // Issued automatically once the order is paid.
+  invoice Invoice?
+
+  customer      Customer             @relation(fields: [customerId], references: [id])
+  items         OrderItem[]
+  reviews       ProductReview[]
+  statusHistory OrderStatusHistory[]
+  stageHistory  OrderStageHistory[]
+  paymentStatus PaymentStatus        @default(UNPAID)
+
+  // Custom jersey production progress. Null for shop-only orders and for custom
+  // orders that aren't paid yet; set to DESIGN_SUBMITTED once paid.
+  productionStage ProductionStage?
+  // Latest message to the customer about the design (e.g. what to revise).
+  productionNote  String?          @db.VarChar(1000)
+  payments        Payment[]
+
+  // Delivery charge included in total (zone + weight at the time of ordering).
+  shippingFee      Decimal @default(0) @db.Decimal(10, 2)
+  shippingZone     String?
+  shippingWeight   Int?
+  shippingName     String?
+  shippingPhone    String?
+  shippingAddress  String? @db.Text
+  shippingPostcode String?
+  shippingCity     String?
+  shippingState    String?
+  // Customer note for the order (delivery instructions, needed-by date, ...).
+  orderNotes       String? @db.Text
+
+  // Promo code used (code kept as typed, in case the promo is deleted later) and the
+  // discount taken off the items. total = items - discount + shippingFee.
+  promoCodeId Int?
+  promoCode   String?    @db.VarChar(40)
+  discount    Decimal    @default(0) @db.Decimal(10, 2)
+  promo       PromoCode? @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
+
+  @@index([customerId])
+  @@index([promoCodeId])
+  @@index([shippingStatus])
+  @@map("orders")
+}
+
+// JADUAL ITEM PESANAN: setiap produk/jersi dalam satu pesanan (harga disalin semasa membeli).
+model OrderItem {
+  id      Int @id @default(autoincrement())
+  orderId Int
+
+  // Normal product (optional for custom jerseys)
+  productId Int?
+
+  // Custom jersey template
+  jerseyTemplateId Int?
+
+  quantity Int
+  size     String
+  // Shop product colour chosen (copied at order time); null = no colour.
+  color    String? @db.VarChar(40)
+
+  // Jersey customization
+  jerseyColor  String?
+  playerName   String?
+  playerNumber String?
+
+  // Purchase-time snapshot
+  itemName   String?
+  textureUrl String?
+
+  // Customer-designed jersey: colour + image placements (JSON snapshot),
+  // the captured 3D preview, and the list of players.
+  customDesign    Json?
+  previewImageUrl String?           @db.VarChar(255)
+  players         OrderItemPlayer[]
+  // Bumped each time the customer edits the design after ordering.
+  designVersion   Int               @default(1)
+  designUpdatedAt DateTime?
+  // Fabric chosen for a custom jersey, copied at order time (the fabric list can change later).
+  fabricName      String?           @db.VarChar(100)
+  fabricSurcharge Decimal?          @db.Decimal(10, 2)
+  // Team (bulk) order of a shop jersey: the team logo to print and the
+  // customer's notes. The players (name, number, size) are in `players`.
+  teamLogoUrl     String?           @db.VarChar(255)
+  teamLogoName    String?           @db.VarChar(255)
+  // Team order artwork (all optional): [{ placement, url, name, note }] for the team logo,
+  // sponsors, sleeves and other places. The logo is also kept in teamLogoUrl / teamLogoName.
+  teamArtwork     Json?
+  itemNotes       String?           @db.VarChar(500)
+
+  // Unit price at purchase
+  price Decimal @db.Decimal(10, 2)
+
+  createdAt DateTime @default(now())
+
+  order          Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product        Product?        @relation(fields: [productId], references: [id])
+  jerseyTemplate JerseyTemplate? @relation(fields: [jerseyTemplateId], references: [id])
+
+  @@index([orderId])
+  @@index([productId])
+  @@index([jerseyTemplateId])
+  @@map("order_items")
+}
+
+// Status pesanan.
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  COMPLETED
+  CANCELLED
+}
+
+// Custom jersey flow after payment. Order Received, Payment Confirmed and
+// Completed come from createdAt, paymentStatus and status.
+// Peringkat pengeluaran jersi custom (reka bentuk -> pengeluaran -> siap).
+enum ProductionStage {
+  DESIGN_SUBMITTED
+  DESIGN_UNDER_REVIEW
+  REVISION_REQUESTED
+  DESIGN_APPROVED
+  SENT_TO_PRODUCTION
+  IN_PRODUCTION
+  PRODUCTION_COMPLETED
+  READY
+}
+
+// Status bayaran.
+enum PaymentStatus {
+  UNPAID
+  PAID
+  FAILED
+  REFUNDED
+}
+
+// Status penghantaran.
+enum ShippingStatus {
+  NOT_SHIPPED
+  READY_TO_SHIP
+  SHIPPED
+  DELIVERED
+}
+
+// Peranan admin (ADMIN penuh, SALES_ADMIN, dan lain-lain).
+enum AdminRole {
+  ADMIN
+  SALES_ADMIN
+}
+
+/// Light / dark / follow the device. Each account (customer or admin) has its own.
+// Pilihan tema paparan (terang / gelap / ikut sistem).
+enum ThemePreference {
+  LIGHT
+  DARK
+  SYSTEM
+}
+
+// JADUAL ADMIN: pengguna Office.
+model Admin {
+  id              Int             @id @default(autoincrement())
+  name            String
+  email           String          @unique
+  passwordHash    String
+  role            AdminRole       @default(ADMIN)
+  themePreference ThemePreference @default(SYSTEM)
+  // Last request from the office (the store chat box shows "online" while it's recent).
+  lastSeenAt      DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  jerseyTemplates   JerseyTemplate[]
+  notifications     Notification[]
+  pushSubscriptions PushSubscription[]
+  chatMessages      ChatMessage[]
+
+  @@index([role])
+  @@map("admins")
+}
+
+// STOK: bilangan stok bagi setiap gabungan produk + warna + saiz.
+model ProductVariant {
+  id                 Int       @id @default(autoincrement())
+  productId          Int
+  // Colour name ("" = the product has no colours).
+  color              String    @default("") @db.VarChar(40)
+  size               String
+  stock              Int       @default(0)
+  // The office was told this one is running low (cleared when it is restocked above the limit).
+  lowStockNotifiedAt DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, color, size])
+  @@index([productId])
+  @@map("product_variants")
+}
+
+// Sejarah perubahan status pesanan (siapa dan bila).
+model OrderStatusHistory {
+  id        Int         @id @default(autoincrement())
+  orderId   Int
+  status    OrderStatus
+  createdAt DateTime    @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@map("order_status_history")
+}
+
+// Sejarah peringkat pengeluaran jersi custom.
+model OrderStageHistory {
+  id        Int             @id @default(autoincrement())
+  orderId   Int
+  stage     ProductionStage
+  note      String?         @db.VarChar(1000)
+  createdAt DateTime        @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@map("order_stage_history")
+}
+
+// In-site notification for one customer or one office user. dedupeKey stops the
+// same event (e.g. a payment callback arriving twice) from notifying twice.
+// NOTIFIKASI loceng untuk pelanggan dan admin.
+model Notification {
+  id         Int       @id @default(autoincrement())
+  customerId Int?
+  adminId    Int?
+  type       String    @db.VarChar(40)
+  title      String    @db.VarChar(150)
+  body       String    @db.VarChar(500)
+  link       String?   @db.VarChar(255)
+  dedupeKey  String?   @unique @db.VarChar(120)
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  admin    Admin?    @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, createdAt])
+  @@index([adminId, createdAt])
+  @@map("notifications")
+}
+
+// Web push (PWA): one row per device/browser that turned notifications on,
+// for a customer or an office user. Removed when the push service says it is gone.
+// Peranti yang menerima notifikasi push (PWA).
+model PushSubscription {
+  id         Int       @id @default(autoincrement())
+  customerId Int?
+  adminId    Int?
+  endpoint   String    @unique @db.VarChar(600)
+  p256dh     String    @db.VarChar(200)
+  auth       String    @db.VarChar(100)
+  userAgent  String?   @db.VarChar(255)
+  createdAt  DateTime  @default(now())
+  lastSentAt DateTime?
+
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  admin    Admin?    @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@index([adminId])
+  @@map("push_subscriptions")
+}
+
+// BAYARAN: rekod bayaran bagi pesanan (Stripe atau manual).
+model Payment {
+  id              Int           @id @default(autoincrement())
+  orderId         Int
+  provider        String        @default("MANUAL_BANK_TRANSFER")
+  // Old Billplz sandbox bills (kept for history; new payments use Stripe).
+  billplzBillId   String?       @unique
+  // Stripe Checkout Session (cs_…) for provider STRIPE.
+  stripeSessionId String?       @unique @db.VarChar(255)
+  // How the customer paid at Stripe: card, grabpay, alipay, …
+  method          String?       @db.VarChar(40)
+  amount          Decimal       @db.Decimal(10, 2)
+  status          PaymentStatus @default(UNPAID)
+  paymentUrl      String?       @db.Text
+  paidAt          DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("payments")
+}
+
+// REKA BENTUK JERSI yang disimpan oleh pelanggan (boleh dikongsi / dalam galeri).
+model JerseyDesign {
+  id              Int                 @id @default(autoincrement())
+  customerId      Int
+  name            String              @db.VarChar(60)
+  /// Designer format v3, with each image layer's file details filled in.
+  design          Json
+  /// Player list ({ name, number, size }[]) saved with the design.
+  players         Json
+  /// 3D snapshot shown on the "My Designs" card.
+  previewImageUrl String              @db.VarChar(255)
+  /// Home page gallery: PRIVATE until the customer shares it, PENDING until approved.
+  galleryStatus   DesignGalleryStatus @default(PRIVATE)
+  /// When the design was approved for the gallery (newest first).
+  galleryAt       DateTime?
+  /// Share link (/designs/shared/<token>) for teammates to view the design; null = not shared.
+  shareToken      String?             @unique @db.VarChar(32)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  // Saved designs (profile › My Designs).
+  @@index([customerId, updatedAt])
+  @@index([galleryStatus, galleryAt])
+  @@map("jersey_designs")
+}
+
+// Templat jersi (model lama untuk jersi custom).
+model JerseyTemplate {
+  id          Int     @id @default(autoincrement())
+  name        String
+  description String? @db.Text
+  price       Decimal @db.Decimal(10, 2)
+
+  // Uploaded template assets
+  thumbnail String?
+  modelUrl  String?
+
+  // Publication status
+  isPublished Boolean @default(false)
+
+  // Sales Admin who created the template
+  createdById Int
+  createdBy   Admin @relation(fields: [createdById], references: [id])
+
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  jerseyColor   String      @default("#173B72")
+  patternColor  String      @default("#FFFFFF")
+  jerseyPattern String      @default("plain")
+  frontImageUrl String?
+  backImageUrl  String?
+  textureUrl    String?
+  orderItems    OrderItem[]
+
+  @@index([createdById])
+  @@index([isPublished])
+  @@map("jersey_templates")
+}
+
+// PADANG: padang bola yang boleh ditempah (waktu operasi, harga sejam).
+model Facility {
+  id          Int                   @id @default(autoincrement())
+  name        String                @db.VarChar(150)
+  description String                @db.Text
+  location    String                @db.VarChar(250)
+  hourlyRate  Decimal               @db.Decimal(10, 2)
+  opensAt     Int                   @default(8)
+  closesAt    Int                   @default(24)
+  isActive    Boolean               @default(false)
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+  bookings    FacilityBooking[]
+  slots       FacilityBookingSlot[]
+  closures    Closure[]
+
+  @@map("facilities")
+}
+
+// TEMPAHAN PADANG oleh pelanggan.
+model FacilityBooking {
+  id              Int                   @id @default(autoincrement())
+  reference       String                @unique @db.VarChar(50)
+  customerId      Int
+  facilityId      Int
+  facilityName    String                @db.VarChar(150)
+  location        String                @db.VarChar(250)
+  startsAt        DateTime
+  endsAt          DateTime
+  total           Decimal               @db.Decimal(10, 2)
+  status          FacilityBookingStatus @default(PENDING)
+  expiresAt       DateTime
+  billplzBillId   String?               @unique
+  // Stripe Checkout Session (cs_…) and how it was paid (card, grabpay, …).
+  stripeSessionId String?               @unique @db.VarChar(255)
+  paymentMethod   String?               @db.VarChar(40)
+  paymentUrl      String?               @db.Text
+  paymentStatus   PaymentStatus         @default(UNPAID)
+  notes           String?               @db.VarChar(500)
+  // Optional match details: the customer's team and the opponent. Paid bookings are
+  // listed on the home page ("Upcoming matches"); showOnHome = false means the
+  // office took this one off.
+  homeTeam        String?               @db.VarChar(60)
+  awayTeam        String?               @db.VarChar(60)
+  showOnHome      Boolean               @default(true)
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  customer        Customer              @relation(fields: [customerId], references: [id])
+  facility        Facility              @relation(fields: [facilityId], references: [id])
+  slots           FacilityBookingSlot[]
+
+  @@index([customerId, createdAt])
+  @@index([facilityId, startsAt])
+  @@index([showOnHome, startsAt])
+  @@map("facility_bookings")
+}
+
+// Slot jam bagi setiap tempahan (menghalang slot yang sama ditempah dua kali).
+model FacilityBookingSlot {
+  id         Int             @id @default(autoincrement())
+  facilityId Int
+  bookingId  Int
+  startsAt   DateTime
+  facility   Facility        @relation(fields: [facilityId], references: [id])
+  booking    FacilityBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@unique([facilityId, startsAt])
+  @@index([bookingId])
+  @@map("facility_booking_slots")
+}
+
+// Status tempahan padang.
+enum FacilityBookingStatus {
+  PENDING
+  EXPIRED
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+// Fabrics a customer can choose for a custom jersey. Edited in Office > Settings.
+// The surcharge is added to the bulk price of every jersey in that fabric.
+// JENIS KAIN jersi custom dan caj tambahannya.
+model JerseyFabric {
+  id          Int      @id @default(autoincrement())
+  code        String   @unique @db.VarChar(40)
+  name        String   @db.VarChar(100)
+  description String   @db.Text
+  surcharge   Decimal  @default(0.00) @db.Decimal(10, 2)
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+  @@map("jersey_fabrics")
+}
+
+// Courier rates by zone and weight (one row, id 1). Edited in Office > Settings.
+// Tetapan kadar penghantaran (harga kg pertama dan kg tambahan setiap zon).
+model ShippingSettings {
+  id                Int      @id @default(1)
+  // Peninsular Malaysia
+  westFirstKg       Decimal  @default(8.00) @db.Decimal(10, 2)
+  westExtraKg       Decimal  @default(3.00) @db.Decimal(10, 2)
+  // Sabah, Sarawak, Labuan
+  eastFirstKg       Decimal  @default(15.00) @db.Decimal(10, 2)
+  eastExtraKg       Decimal  @default(8.00) @db.Decimal(10, 2)
+  // Free delivery when the items total reaches this (null = never).
+  freeShippingMin   Decimal? @db.Decimal(10, 2)
+  // Weights in grams, used to work out the parcel weight.
+  packagingGrams    Int      @default(100)
+  jerseyGrams       Int      @default(250)
+  pantsGrams        Int      @default(300)
+  socksGrams        Int      @default(100)
+  accessoryGrams    Int      @default(150)
+  customJerseyGrams Int      @default(250)
+  updatedAt         DateTime @updatedAt
+
+  @@map("shipping_settings")
+}
+
+// Status permohonan reka bentuk untuk galeri awam.
+enum DesignGalleryStatus {
+  PRIVATE
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// Status ulasan (menunggu / dipaparkan / disembunyikan).
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// A customer's rating and comment about Lakoh Sport. One per customer; editing it
+/// sends it back for approval. Only APPROVED + featured reviews appear on the Home page.
+// A customer's rating of a product they bought, written once the order is received
+// (one per product per order). Shown on the product page; the office can hide it.
+// ULASAN PRODUK oleh pelanggan selepas pesanan diterima.
+model ProductReview {
+  id         Int      @id @default(autoincrement())
+  productId  Int
+  customerId Int
+  orderId    Int
+  rating     Int      @db.TinyInt
+  comment    String   @db.Text
+  // Photos and videos, uploaded like the store review's: ["/uploads/reviews/c12-….jpg", …].
+  media      Json?
+  // What was bought, e.g. "PC 01 · M, L" (colour and sizes).
+  variant    String?  @db.VarChar(120)
+  hidden     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  order    Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, productId])
+  @@index([productId, hidden, createdAt])
+  @@index([customerId])
+  @@map("product_reviews")
+}
+
+// Wishlist: products a customer keeps to buy later (Profile › Wishlist, heart on products).
+// WISHLIST: produk yang disimpan oleh pelanggan.
+model WishlistItem {
+  id         Int      @id @default(autoincrement())
+  customerId Int
+  productId  Int
+  createdAt  DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, productId])
+  @@index([productId])
+  @@map("wishlist_items")
+}
+
+// "Notify me when it's back": a customer waiting for a sold-out colour + size.
+// The scheduler tells them (bell, phone, email) once it is back in stock, then sets notifiedAt.
+// Permintaan Notify me apabila saiz/warna yang habis ada stok semula.
+model StockAlert {
+  id         Int       @id @default(autoincrement())
+  customerId Int
+  productId  Int
+  // Colour name ("" = the product has no colours) and size, as in ProductVariant.
+  color      String    @default("") @db.VarChar(40)
+  size       String    @db.VarChar(191)
+  notifiedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, productId, color, size])
+  @@index([notifiedAt, productId])
+  @@map("stock_alerts")
+}
+
+// Ulasan kedai (model lama; ulasan kini dibuat per produk dalam ProductReview).
+model Review {
+  id         Int          @id @default(autoincrement())
+  customerId Int          @unique
+  rating     Int          @db.TinyInt
+  comment    String       @db.Text
+  // Photos and videos with the review, in order: ["/uploads/reviews/c12-….jpg", …].
+  media      Json?
+  status     ReviewStatus @default(PENDING)
+  featured   Boolean      @default(false)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([status, featured])
+  @@map("reviews")
+}
+
+// Jenis promo: peratus atau nilai tetap (RM).
+enum PromoType {
+  PERCENT
+  FIXED
+}
+
+/// Discount code typed at checkout. Takes money off the items (not delivery).
+/// Uses are counted from orders that are not cancelled.
+// KOD PROMO yang dimasukkan semasa checkout.
+model PromoCode {
+  id               Int       @id @default(autoincrement())
+  code             String    @unique @db.VarChar(40)
+  description      String?   @db.VarChar(200)
+  type             PromoType
+  /// PERCENT: 1-100 (% off). FIXED: RM off.
+  value            Decimal   @db.Decimal(10, 2)
+  /// Cap for a percentage discount (RM); null = no cap.
+  maxDiscount      Decimal?  @db.Decimal(10, 2)
+  /// Items must add up to at least this (RM).
+  minSubtotal      Decimal   @default(0) @db.Decimal(10, 2)
+  startsAt         DateTime?
+  endsAt           DateTime?
+  /// Total uses across all customers; null = unlimited.
+  usageLimit       Int?
+  /// Uses per customer; null = unlimited.
+  perCustomerLimit Int?      @default(1)
+  isActive         Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  orders Order[]
+
+  @@map("promo_codes")
+}
+
+// Jenis penutupan: cuti / tutup / penyelenggaraan.
+enum ClosureKind {
+  HOLIDAY
+  CLOSED
+  MAINTENANCE
+}
+
+/// Days when a pitch (or, with no facility, all of Lakoh Sport) is not open:
+/// public holidays, company closures and pitch maintenance. Dates are Malaysian
+/// calendar days, endDate inclusive. No bookings can be made on these days.
+// Hari padang atau syarikat ditutup.
+model Closure {
+  id         Int         @id @default(autoincrement())
+  title      String      @db.VarChar(150)
+  kind       ClosureKind
+  /// null = the whole company (every pitch, and shown as a site-wide notice)
+  facilityId Int?
+  startDate  DateTime    @db.Date
+  endDate    DateTime    @db.Date
+  note       String?     @db.VarChar(500)
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  facility Facility? @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+
+  @@index([startDate, endDate])
+  @@index([facilityId])
+  @@map("closures")
+}
+
+// "Chat with us": conversations between a customer and the office. A customer
+// can start a new conversation; closed ones stay readable as history.
+// Pengirim mesej chat: pelanggan atau admin.
+enum ChatSender {
+  CUSTOMER
+  ADMIN
+}
+
+// Status perbualan chat: terbuka / ditutup.
+enum ChatThreadStatus {
+  OPEN
+  CLOSED
+}
+
+// PERBUALAN CHAT antara pelanggan dan Office.
+model ChatThread {
+  id            Int              @id @default(autoincrement())
+  customerId    Int
+  subject       String?          @db.VarChar(80)
+  status        ChatThreadStatus @default(OPEN)
+  closedAt      DateTime?
+  lastMessageAt DateTime         @default(now())
+  createdAt     DateTime         @default(now())
+
+  customer Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  messages ChatMessage[]
+
+  @@index([customerId, lastMessageAt])
+  @@index([lastMessageAt])
+  @@map("chat_threads")
+}
+
+// Mesej dalam perbualan chat (teks dan lampiran).
+model ChatMessage {
+  id             Int        @id @default(autoincrement())
+  threadId       Int
+  sender         ChatSender
+  // Office user who replied (null for customer messages, or if the user was removed).
+  adminId        Int?
+  body           String     @default("") @db.VarChar(1000)
+  // Optional image or file (stored under uploads/chat with a random name).
+  attachmentUrl  String?    @db.VarChar(255)
+  attachmentName String?    @db.VarChar(191)
+  attachmentType String?    @db.VarChar(100)
+  attachmentSize Int?
+  // When the other side saw it.
+  readAt         DateTime?
+  createdAt      DateTime   @default(now())
+
+  thread ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  admin  Admin?     @relation(fields: [adminId], references: [id], onDelete: SetNull)
+
+  @@index([threadId, id])
+  @@index([adminId])
+  @@map("chat_messages")
+}
+
+// Chat box settings (one row): WhatsApp number for the hand-off, reply hours, greeting.
+// Tetapan chat (waktu operasi, mesej sambutan).
+model ChatSettings {
+  id             Int      @id @default(1)
+  whatsappNumber String?  @db.VarChar(20)
+  replyHours     String   @default("Mon–Sat, 9am–6pm") @db.VarChar(120)
+  welcome        String   @default("Hi! Ask us anything about jerseys, custom kits, orders or pitch bookings.") @db.VarChar(300)
+  updatedAt      DateTime @updatedAt
+
+  @@map("chat_settings")
+}
+
+// Shop size chart per product category (jersey, pants): values in cm per size.
+// Carta saiz (ukuran cm) setiap kategori.
+model SizeChart {
+  category  ProductCategory @id
+  rows      Json
+  note      String?         @db.VarChar(500)
+  updatedAt DateTime        @updatedAt
+
+  @@map("size_charts")
+}
+
+// Email codes: sign-up verification and two-step sign-in. Only an HMAC of the
+// 6-digit code is stored; a code expires after 10 minutes or 5 wrong tries.
+// Tujuan kod email: pendaftaran atau log masuk dua langkah.
+enum EmailCodePurpose {
+  SIGNUP
+  LOGIN
+}
+
+// Kod email 6 digit (OTP) yang disimpan dalam bentuk hash.
+model EmailCode {
+  id         Int              @id @default(autoincrement())
+  // Random id the browser holds for this verification (SHA-256 stored).
+  ticketHash String           @unique @db.Char(64)
+  purpose    EmailCodePurpose
+  email      String           @db.VarChar(191)
+  codeHash   String           @db.Char(64)
+  // Sign-up: the details to create the account with once the code matches.
+  payload    Json?
+  customerId Int?
+  attempts   Int              @default(0)
+  sentAt     DateTime         @default(now())
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime         @default(now())
+
+  @@index([email, purpose])
+  @@map("email_codes")
+}
+
+/// Tax invoice for a paid order. Numbered INV-<year>-<00001> and issued once,
+/// with the company details copied in, so a later change in Office › Settings
+/// doesn't rewrite invoices already given to customers.
+// INVOIS bagi pesanan yang telah dibayar.
+model Invoice {
+  id        Int      @id @default(autoincrement())
+  number    String   @unique @db.VarChar(30)
+  orderId   Int      @unique
+  issuedAt  DateTime @default(now())
+  /// Company details at the time of issue (name, registration, address, …).
+  company   Json
+  createdAt DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("invoices")
+}
+
+/// The store's own details printed on invoices (one row, id 1). Office › Settings.
+// Maklumat syarikat (nama, alamat, logo) untuk invois dan laman web.
+model CompanySettings {
+  id                 Int      @id @default(1)
+  name               String   @default("Lakoh Sport") @db.VarChar(120)
+  registrationNumber String?  @db.VarChar(60)
+  address            String?  @db.VarChar(500)
+  phone              String?  @db.VarChar(40)
+  email              String?  @db.VarChar(191)
+  website            String?  @db.VarChar(191)
+  /// Printed at the bottom of every invoice (thank-you note, bank details, terms…).
+  invoiceNote        String?  @db.VarChar(1000)
+  updatedAt          DateTime @updatedAt
+
+  @@map("company_settings")
+}
+
+/// Sizes the office added on top of the built-in ones (XS–XXL, 4Y–14Y), e.g. 3XL, 4XL, 16Y.
+// Saiz tambahan yang dicipta oleh Office (contoh 3XL).
+model ProductSize {
+  code      String   @id @db.VarChar(5)
+  createdAt DateTime @default(now())
+
+  @@map("product_sizes")
+}

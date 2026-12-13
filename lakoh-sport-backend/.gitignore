@@ -1,0 +1,13 @@
+node_modules
+# Keep environment variables out of version control
+.env
+
+/src/generated/prisma
+
+# Customer uploads (back these up separately, not in git)
+/uploads/*/*
+!/uploads/*/.gitkeep
+
+# misc
+.DS_Store
+.claude/settings.local.json
