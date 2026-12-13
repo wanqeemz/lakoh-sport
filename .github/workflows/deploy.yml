@@ -1,0 +1,75 @@
+# Deploy to the live server on every push (or merged pull request) to main.
+#
+# Uploads the code to /srv/apps/haqim on the server, then runs scripts/deploy.sh there,
+# which rebuilds the Docker containers (docker-compose.yml) and waits until they answer.
+#
+# Repository secrets (Settings › Secrets and variables › Actions):
+#   SSH_PRIVATE_KEY  private key whose public half is in root's ~/.ssh/authorized_keys on the server
+#   SSH_KNOWN_HOSTS  output of `ssh-keyscan 72.60.208.141`
+#
+# The server keeps its own .env files, database and customer uploads; they are never overwritten.
+
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  DEPLOY_HOST: 72.60.208.141
+  DEPLOY_USER: root
+  DEPLOY_PATH: /srv/apps/haqim
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [ -n "$SSH_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -H "$DEPLOY_HOST" > ~/.ssh/known_hosts
+          fi
+          cat > ~/.ssh/config <<EOF
+          Host deploy
+            HostName $DEPLOY_HOST
+            User $DEPLOY_USER
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            ServerAliveInterval 30
+          EOF
+
+      - name: Upload code
+        run: |
+          rsync -az --delete --no-owner --no-group \
+            --include '.env.example' \
+            --include '.env.*.example' \
+            --exclude '.env' \
+            --exclude '.env.*' \
+            --exclude '.git/' \
+            --exclude '.github/' \
+            --exclude 'node_modules/' \
+            --exclude '.next/' \
+            --exclude 'lakoh-sport-backend/uploads/' \
+            --exclude 'lakoh-sport-backend/src/generated/' \
+            --exclude 'tsconfig.tsbuildinfo' \
+            ./ deploy:"$DEPLOY_PATH"/
+
+      - name: Build and restart
+        run: |
+          ssh deploy "APP_DIR='$DEPLOY_PATH' bash '$DEPLOY_PATH/scripts/deploy.sh'"

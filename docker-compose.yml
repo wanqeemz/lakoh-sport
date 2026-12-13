@@ -1,0 +1,69 @@
+# Lakoh Sport on the live server (/srv/apps/haqim). Deployed by .github/workflows/deploy.yml.
+#
+#   web  storefront (Next.js)   127.0.0.1:8401   Caddy: lakohsport.shop
+#   api  backend (Express)      127.0.0.1:8402   Caddy: lakohsport.shop/api/* and /uploads/*
+#   db   MySQL 8                internal only
+#
+# Needs two files on the server (never in git):
+#   .env                       NEXT_PUBLIC_API_URL, NEXT_PUBLIC_SITE_URL, MYSQL_ROOT_PASSWORD, MYSQL_PASSWORD
+#   lakoh-sport-backend/.env   the backend settings (docs: lakoh-sport-frontend/docs/go-live.md)
+#
+#   docker compose up -d --build     build and start
+#   docker compose logs -f api       follow the API log
+
+name: haqim
+
+services:
+  db:
+    image: mysql:8.0
+    container_name: lakoh-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: lakoh_sport
+      MYSQL_USER: lakoh
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      TZ: Asia/Kuala_Lumpur
+    volumes:
+      - lakoh-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  api:
+    build: ./lakoh-sport-backend
+    image: lakoh-api
+    container_name: lakoh-api
+    restart: unless-stopped
+    env_file: ./lakoh-sport-backend/.env
+    volumes:
+      - lakoh-uploads:/app/uploads
+    ports:
+      - "127.0.0.1:8402:5000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./lakoh-sport-frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?Set NEXT_PUBLIC_API_URL in .env}
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:?Set NEXT_PUBLIC_SITE_URL in .env}
+    image: lakoh-web
+    container_name: lakoh-web
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL}
+    ports:
+      - "127.0.0.1:8401:8401"
+    depends_on:
+      - api
+
+volumes:
+  lakoh-mysql-data:
+  lakoh-uploads:

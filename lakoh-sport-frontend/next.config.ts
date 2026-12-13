@@ -2,6 +2,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Docker: build a self-contained server (server.js) with only the files it needs.
+  output: "standalone",
   // My Orders and My Bookings live in the account area now. The query string is kept,
   // so payment returns (/bookings?returned=1&bookingId=…) still verify the payment.
   // Halaman lama yang dialihkan ke halaman baru.

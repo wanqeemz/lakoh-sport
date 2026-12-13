@@ -32,3 +32,15 @@ You need Node.js and a MySQL 8 server.
 Open http://localhost:3000.
 
 Stripe runs in test mode, so no real money is charged.
+
+## Deployment
+
+Every push to `main` (including merged pull requests) deploys to the live server through
+[.github/workflows/deploy.yml](.github/workflows/deploy.yml):
+
+1. The code is copied to `/srv/apps/haqim` on the server (`.env` files, the database and uploads are left alone).
+2. [scripts/deploy.sh](scripts/deploy.sh) rebuilds and restarts the containers in [docker-compose.yml](docker-compose.yml):
+   `lakoh-web` (store, port 8401), `lakoh-api` (API, port 8402, runs new migrations on start) and `lakoh-mysql`.
+3. Caddy serves `https://lakohsport.shop`: `/api/*` and `/uploads/*` go to the API, everything else to the store.
+
+The workflow needs the repository secrets `SSH_PRIVATE_KEY` and `SSH_KNOWN_HOSTS`. It can also be run by hand from the Actions tab.

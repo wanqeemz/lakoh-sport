@@ -1,0 +1,9 @@
+.git
+node_modules
+uploads
+.env
+.env.*
+!.env.*.example
+src/generated
+backup.bat
+Dockerfile
