@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CalendarDays, Loader2, RefreshCw } from "lucide-react";
 import { checkedCheckoutUrl } from "@/lib/api/stripe-payment";
-import { methodLabel } from "@/components/payments/payment-methods";
+import { methodLabel, PaymentMethodPicker, usePaymentChoice } from "@/components/payments/payment-methods";
 import { facilityRequest, facilityMoney, facilityTime, matchDetailsOf, type FacilityBooking, type BookingList, type MatchDetails } from "@/lib/api/facilities";
 import { MatchCountdown } from "@/components/facilities/match-countdown";
 import { MatchFields } from "@/components/facilities/match-fields";
@@ -40,6 +40,9 @@ export function BookingListView({ admin = false }: { admin?: boolean }) {
     finally { setBusy(false); }
   }
   const [actionError, setActionError] = useState("");
+  // Customer: choosing card or QR before going to Stripe.
+  const [payFor, setPayFor] = useState<FacilityBooking | null>(null);
+  const payment = usePaymentChoice(null);
   // Muat senarai tempahan.
   useEffect(() => {
     const controller = new AbortController();
@@ -72,14 +75,14 @@ export function BookingListView({ admin = false }: { admin?: boolean }) {
     void load(); return () => { controller.abort(); clearTimeout(timer); };
   }, [admin, page, status, refresh]);
   // Bayar tempahan melalui Stripe.
-  async function pay(booking: FacilityBooking) {
+  async function pay(booking: FacilityBooking, method: string) {
     setBusy(true); setError("");
     try {
-      const result = await facilityRequest<{ data: { paymentUrl: string } }>(`/facility-bookings/${booking.id}/payments/stripe`, { method: "POST" }, "customer");
+      const result = await facilityRequest<{ data: { paymentUrl: string } }>(`/facility-bookings/${booking.id}/payments/stripe`, { method: "POST", body: JSON.stringify({ method }) }, "customer");
       const url = checkedCheckoutUrl(result.data.paymentUrl);
       sessionStorage.setItem("facilityPaymentBookingId", String(booking.id));
       window.location.assign(url);
-    } catch(err) { setError(err instanceof Error ? err.message : "Unable to start payment"); setBusy(false); }
+    } catch(err) { setError(err instanceof Error ? err.message : "Unable to start payment"); setPayFor(null); setBusy(false); }
   }
   // Semak semula status bayaran.
   async function checkPayment(booking: FacilityBooking) {
@@ -124,12 +127,13 @@ export function BookingListView({ admin = false }: { admin?: boolean }) {
           {booking.notes && <p className="text-sm text-muted-foreground">Notes: {booking.notes}</p>}
           {effectiveStatus === "PENDING" && booking.paymentStatus === "UNPAID" && <p className="text-sm text-muted-foreground">Complete payment before {facilityTime(booking.expiresAt)}. The slot is only confirmed after verified payment.</p>}
           {review && <p role="status" className="rounded-lg bg-amber-500/10 p-3 text-sm">Payment received after the reservation was released. This booking is not confirmed. {admin ? "Contact the customer and refund the payment in the Stripe Dashboard." : "Please contact the facility for payment review or a refund."}</p>}
-          <div className="flex flex-wrap gap-2">{!admin && ["PENDING", "CONFIRMED"].includes(effectiveStatus) && new Date(booking.endsAt).getTime() > now && <Button variant="outline" disabled={busy} onClick={() => { setMatchError(""); setEditMatch({ booking, value: matchDetailsOf(booking) }); }}>{booking.homeTeam ? "Edit match" : "Add match"}</Button>}{admin && booking.showOnHome && <Button variant="outline" disabled={busy} onClick={() => { setActionError(""); setAction({ booking, type: "HIDE_FROM_HOME" }); }}>Hide from home page</Button>}{!admin && booking.paymentUrl && booking.paymentStatus === "UNPAID" && <Button variant="outline" disabled={busy} onClick={() => void checkPayment(booking)}>{busy && <Loader2 className="mr-2 size-4 animate-spin" />}Check Payment</Button>}{admin && booking.paymentStatus === "PAID" && effectiveStatus !== "COMPLETED" && <Button variant="outline" disabled={busy} onClick={() => { setActionError(""); setAction({ booking, type: "RECORD_REFUND" }); }}>Record Refund</Button>}{!admin && effectiveStatus === "PENDING" && booking.paymentStatus === "UNPAID" && <Button disabled={busy} onClick={() => void pay(booking)}>{busy && <Loader2 className="mr-2 size-4 animate-spin" />}Pay now</Button>}{["PENDING", "CONFIRMED"].includes(effectiveStatus) && booking.paymentStatus === "UNPAID" && (admin || new Date(booking.startsAt).getTime() > now) && <Button variant="outline" disabled={busy} onClick={() => { setActionError(""); setAction({ booking, type: "CANCEL" }); }}>Cancel Booking</Button>}{admin && effectiveStatus === "CONFIRMED" && booking.paymentStatus === "PAID" && new Date(booking.endsAt).getTime() <= now && <Button variant="outline" disabled={busy} onClick={() => { setActionError(""); setAction({ booking, type: "COMPLETE" }); }}>Mark Completed</Button>}</div>
+          <div className="flex flex-wrap gap-2">{!admin && ["PENDING", "CONFIRMED"].includes(effectiveStatus) && new Date(booking.endsAt).getTime() > now && <Button variant="outline" disabled={busy} onClick={() => { setMatchError(""); setEditMatch({ booking, value: matchDetailsOf(booking) }); }}>{booking.homeTeam ? "Edit match" : "Add match"}</Button>}{admin && booking.showOnHome && <Button variant="outline" disabled={busy} onClick={() => { setActionError(""); setAction({ booking, type: "HIDE_FROM_HOME" }); }}>Hide from home page</Button>}{!admin && booking.paymentUrl && booking.paymentStatus === "UNPAID" && <Button variant="outline" disabled={busy} onClick={() => void checkPayment(booking)}>{busy && <Loader2 className="mr-2 size-4 animate-spin" />}Check Payment</Button>}{admin && booking.paymentStatus === "PAID" && effectiveStatus !== "COMPLETED" && <Button variant="outline" disabled={busy} onClick={() => { setActionError(""); setAction({ booking, type: "RECORD_REFUND" }); }}>Record Refund</Button>}{!admin && effectiveStatus === "PENDING" && booking.paymentStatus === "UNPAID" && <Button disabled={busy} onClick={() => setPayFor(booking)}>Pay now</Button>}{["PENDING", "CONFIRMED"].includes(effectiveStatus) && booking.paymentStatus === "UNPAID" && (admin || new Date(booking.startsAt).getTime() > now) && <Button variant="outline" disabled={busy} onClick={() => { setActionError(""); setAction({ booking, type: "CANCEL" }); }}>Cancel Booking</Button>}{admin && effectiveStatus === "CONFIRMED" && booking.paymentStatus === "PAID" && new Date(booking.endsAt).getTime() <= now && <Button variant="outline" disabled={busy} onClick={() => { setActionError(""); setAction({ booking, type: "COMPLETE" }); }}>Mark Completed</Button>}</div>
         </article>;
       })}
       <div className="flex items-center justify-between border-t pt-4"><span className="text-sm text-muted-foreground">Page {page} of {data?.pagination.totalPages || 1}</span><div className="flex gap-2"><Button variant="outline" size="sm" disabled={loading || busy || page <= 1} onClick={() => { setPage(page - 1); setLoading(true); }}>Previous</Button><Button variant="outline" size="sm" disabled={loading || busy || page >= (data?.pagination.totalPages || 1)} onClick={() => { setPage(page + 1); setLoading(true); }}>Next</Button></div></div>
     </CardContent></Card>
     <Dialog open={!!action} onOpenChange={open => { if (!open && !busy) setAction(null); }}><DialogContent><DialogHeader><DialogTitle>{action?.type === "CANCEL" ? "Cancel this booking?" : action?.type === "RECORD_REFUND" ? "Record a completed refund?" : action?.type === "HIDE_FROM_HOME" ? "Hide this match from the home page?" : "Complete this booking?"}</DialogTitle><DialogDescription>{action?.type === "CANCEL" ? "The reserved time will become available for another customer." : action?.type === "HIDE_FROM_HOME" ? "The booking stays as it is; only the home page listing is removed." : action?.type === "RECORD_REFUND" ? "Only confirm after you have refunded this payment in the Stripe Dashboard. This records the refund and releases the slot; it does not transfer money." : "Confirm that this paid football session has finished."}</DialogDescription></DialogHeader>{actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}<DialogFooter><Button variant="outline" disabled={busy} onClick={() => setAction(null)}>Go Back</Button><Button disabled={busy} onClick={() => void confirmAction()}>{busy ? "Updating..." : "Confirm"}</Button></DialogFooter></DialogContent></Dialog>
+    <Dialog open={!!payFor} onOpenChange={open => { if (!open && !busy) setPayFor(null); }}><DialogContent><DialogHeader><DialogTitle>How would you like to pay?</DialogTitle><DialogDescription>{payFor ? `${payFor.reference} · ${facilityMoney(payFor.total)}. ` : ""}You will pay on Stripe&apos;s secure page.</DialogDescription></DialogHeader><PaymentMethodPicker methods={payment.methods} value={payment.method} onChange={payment.setMethod} className="sm:grid-cols-1" /><DialogFooter><Button variant="outline" disabled={busy} onClick={() => setPayFor(null)}>Go Back</Button><Button disabled={busy} onClick={() => { if (payFor) void pay(payFor, payment.method); }}>{busy && <Loader2 className="mr-2 size-4 animate-spin" />}{busy ? "Opening payment..." : "Continue to payment"}</Button></DialogFooter></DialogContent></Dialog>
     <Dialog open={!!editMatch} onOpenChange={open => { if (!open && !busy) setEditMatch(null); }}><DialogContent><DialogHeader><DialogTitle>Match details</DialogTitle><DialogDescription>Your team and the opponent are optional. Paid games are listed on the home page.</DialogDescription></DialogHeader>{editMatch && <MatchFields id={`edit-match-${editMatch.booking.id}`} value={editMatch.value} disabled={busy} onChange={value => setEditMatch(current => current ? { ...current, value } : current)} />}{matchError && <p role="alert" className="text-sm text-destructive">{matchError}</p>}<DialogFooter><Button variant="outline" disabled={busy} onClick={() => setEditMatch(null)}>Cancel</Button><Button disabled={busy} onClick={() => void saveMatch()}>{busy ? "Saving..." : "Save"}</Button></DialogFooter></DialogContent></Dialog>
   </div>;
 }

@@ -10,7 +10,7 @@ import { getMyOrder } from "@/lib/api/orders";
 import { startStripePayment, verifyStripePayment, type PaymentCheck } from "@/lib/api/stripe-payment";
 import type { Order } from "@/lib/types/order";
 
-import { PaymentMethodChips, usePaymentMethods } from "@/components/payments/payment-methods";
+import { PaymentMethodPicker, usePaymentChoice } from "@/components/payments/payment-methods";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 
@@ -19,7 +19,9 @@ export default function PaymentPage() {
   const params = useParams<{ orderId: string }>();
   const router = useRouter();
   const search = useSearchParams();
-  const stripe = usePaymentMethods();
+  // Cara bayar: dari checkout (?method=) atau dipilih di sini.
+  const payment = usePaymentChoice(search.get("method"));
+  const stripe = payment.status;
 
   const orderId = Number(params.orderId);
 
@@ -28,6 +30,9 @@ export default function PaymentPage() {
   const [loading, setLoading] = useState(true);
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState("");
+  // Cara bayar sudah dipilih di checkout: papar ringkas, pemilih penuh hanya bila tekan "Change".
+  const chosenAtCheckout = search.has("method");
+  const [changingMethod, setChangingMethod] = useState(false);
   // Bumped to check with Stripe again.
   const [tick, setTick] = useState(0);
 
@@ -103,7 +108,7 @@ export default function PaymentPage() {
         return;
       }
       // Opens (or reuses) this order's Stripe payment page.
-      window.location.assign(await startStripePayment(token, orderId));
+      window.location.assign(await startStripePayment(token, orderId, payment.method));
     } catch (err) {
       const message = err instanceof Error ? err.message : "Unable to start payment.";
       setError(message);
@@ -152,10 +157,27 @@ export default function PaymentPage() {
             <span className="font-medium">{order.orderNumber}</span>
           </div>
 
-          <div className="space-y-2">
-            <span className="text-muted-foreground">Payment Method</span>
-            <PaymentMethodChips />
-          </div>
+          {/* Dari checkout: tunjuk pilihan sahaja (boleh tukar). Dari My Orders: pilih di sini. */}
+          {chosenAtCheckout && !changingMethod ? (
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">Payment Method</span>
+              <span className="flex items-center gap-3">
+                <span className="font-medium">{payment.methods.find((item) => item.id === payment.method)?.label ?? payment.method}</span>
+                <button
+                  type="button"
+                  onClick={() => setChangingMethod(true)}
+                  className="text-sm font-medium text-brand-strong underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-none"
+                >
+                  Change
+                </button>
+              </span>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <span className="text-muted-foreground">Payment Method</span>
+              <PaymentMethodPicker methods={payment.methods} value={payment.method} onChange={payment.setMethod} className="sm:grid-cols-1" />
+            </div>
+          )}
 
           <div className="rounded-xl bg-muted/50 p-5 text-center">
             <p className="text-sm text-muted-foreground">Total Amount</p>

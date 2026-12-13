@@ -28,7 +28,7 @@ import { teamSizeSummary } from "@/lib/team-order";
 import { hasCartItemId } from "@/lib/types/cart";
 import { checkoutSchema, type CheckoutFormData } from "@/lib/validations/checkout.schema";
 import { cn } from "@/lib/utils";
-import { PaymentMethodChips } from "@/components/payments/payment-methods";
+import { PaymentMethodPicker, usePaymentChoice } from "@/components/payments/payment-methods";
 import { BlurImage } from "@/components/products/blur-image";
 import { teamArtworkOf, teamArtworkSummary } from "@/lib/team-order";
 
@@ -100,6 +100,8 @@ export default function CheckoutPage() {
   const items = useCartStore((state) => state.items);
   const clearCart = useCartStore((state) => state.clearCart);
   const [submitError, setSubmitError] = useState("");
+  // Cara bayar yang dipilih (kad atau QR), dibawa ke halaman bayaran.
+  const payment = usePaymentChoice(null);
 
   const loggedIn = stored.startsWith("1");
   let customer: StoredCustomer | null = null;
@@ -253,7 +255,7 @@ export default function CheckoutPage() {
       }
       clearCart();
       toast.add({ title: "Order placed", description: "Continue to payment to confirm it.", type: "success" });
-      router.push(`/payment/${order.data.id}`);
+      router.push(`/payment/${order.data.id}?method=${encodeURIComponent(payment.method)}`);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unable to place your order. Please try again.";
       setSubmitError(message);
@@ -431,18 +433,9 @@ export default function CheckoutPage() {
               </Section>
 
               {/* 3. Payment */}
-              <Section step={3} icon={CreditCard} title="Payment" description="You pay on the next page, after placing the order.">
-                <div className="flex items-start gap-4 rounded-xl border-2 border-ink bg-ink/[.03] p-4">
-                  <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2 border-ink">
-                    <span className="size-2.5 rounded-full bg-ink" />
-                  </span>
-                  <div className="flex-1 text-sm">
-                    <p className="font-semibold">Online payment with Stripe</p>
-                    <p className="mt-0.5 text-muted-foreground">Pay securely by card or scan a QR code. You can also pay later from My Orders.</p>
-                    <PaymentMethodChips className="mt-2" />
-                  </div>
-                  <CreditCard className="size-6 shrink-0 text-muted-foreground" />
-                </div>
+              <Section step={3} icon={CreditCard} title="Payment" description="Choose how to pay. You pay on Stripe's secure page after placing the order.">
+                <PaymentMethodPicker methods={payment.methods} value={payment.method} onChange={payment.setMethod} />
+                <p className="mt-3 text-xs text-muted-foreground">You can also pay later from My Orders.</p>
               </Section>
             </div>
 

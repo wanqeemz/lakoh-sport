@@ -31,10 +31,12 @@ export function getStripeStatus(): Promise<StripeStatus> {
 }
 
 // Minta backend cipta halaman bayaran Stripe dan pulangkan URLnya.
-export async function startStripePayment(token: string, orderId: number) {
+// method: "card", "grabpay", … (only that one on Stripe's page); empty = all methods.
+export async function startStripePayment(token: string, orderId: number, method?: string) {
   const response = await fetch(`${API_URL}/api/orders/${orderId}/payments/stripe`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(method ? { method } : {}),
     cache: "no-store",
   });
   const result = await response.json().catch(() => null);
