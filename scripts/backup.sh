@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Daily backup of the live database and customer uploads. Runs ON the server from cron:
-#   0 3 * * *  (Malaysia time)  /srv/apps/haqim/scripts/backup.sh
+#   /etc/cron.d/lakoh-backup: 0 19 * * * UTC (= 3am Malaysia time)
 # Keeps the last $KEEP_DAYS days in $BACKUP_DIR. Log: $BACKUP_DIR/backup.log
 #
 # Restore the database (replaces what is there):
