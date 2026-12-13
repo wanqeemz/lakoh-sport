@@ -43,4 +43,6 @@ Every push to `main` (including merged pull requests) deploys to the live server
    `lakoh-web` (store, port 8401), `lakoh-api` (API, port 8402, runs new migrations on start) and `lakoh-mysql`.
 3. Caddy serves `https://lakohsport.shop`: `/api/*` and `/uploads/*` go to the API, everything else to the store.
 
+A daily backup (database + uploads, last 14 days) runs on the server at 3am from cron: [scripts/backup.sh](scripts/backup.sh), stored in `/srv/backups/lakoh`.
+
 The workflow needs the repository secrets `SSH_PRIVATE_KEY` and `SSH_KNOWN_HOSTS`. It can also be run by hand from the Actions tab.
