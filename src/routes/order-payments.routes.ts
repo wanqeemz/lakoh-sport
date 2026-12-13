@@ -7,9 +7,11 @@ import { afterOrderPaid } from "../services/order-notifications";
 import {
   StripeConfigurationError,
   amountInSen,
+  chosenMethods,
   createCheckoutSession,
   expireCheckoutSession,
   retrieveCheckoutSession,
+  sameMethods,
   sessionMethod,
   sessionPaid,
   stripePublicStatus,
@@ -19,7 +21,8 @@ import {
 /**
  * Online payment for shop / custom jersey orders with Stripe Checkout.
  *   GET  /api/payments/stripe/config            (public: ready, test mode, methods)
- *   POST /api/orders/:id/payments/stripe        (customer: open or reuse the payment page)
+ *   POST /api/orders/:id/payments/stripe        (customer: open or reuse the payment page;
+ *                                                body { method: "card" | "grabpay" | … } limits it to one method)
  *   POST /api/orders/:id/payments/stripe/verify (customer: check with Stripe after returning)
  * The webhook (stripe-webhook.routes.ts) records payments too, whichever comes first.
  */
@@ -65,6 +68,8 @@ orderPaymentsRouter.post("/orders/:id/payments/stripe", authenticate, async (req
   const id = orderId(req.params.id);
   if (!id) return res.status(400).json({ success: false, message: "Invalid order ID" });
   const customerId = req.customerId!;
+  // Kaedah yang dipilih pelanggan (kad atau QR).
+  const methods = chosenMethods(req.body?.method);
   try {
     const paymentUrl = await prisma.$transaction(
       async (tx) => {
@@ -83,8 +88,8 @@ orderPaymentsRouter.post("/orders/:id/payments/stripe", authenticate, async (req
         if (existing?.stripeSessionId) {
           const session = await retrieveCheckoutSession(existing.stripeSessionId);
           if (sessionPaid(session, { kind: "order", id, amountSen })) throw Object.assign(new Error("PAID_NOW"), { payment: existing, session });
-          if (session.status === "open" && existing.amount.equals(order.total) && session.url) return session.url;
-          // Closed or outdated: retire it and open a new one.
+          if (session.status === "open" && existing.amount.equals(order.total) && sameMethods(session, methods) && session.url) return session.url;
+          // Closed, outdated or another payment method: retire it and open a new one.
           if (session.status === "open") await expireCheckoutSession(session.id);
           if (session.status !== "complete") await tx.payment.update({ where: { id: existing.id }, data: { status: "FAILED" } });
         }
@@ -99,6 +104,7 @@ orderPaymentsRouter.post("/orders/:id/payments/stripe", authenticate, async (req
           successPath: `/payment/${id}?returned=1`,
           cancelPath: `/payment/${id}?cancelled=1`,
           expiresInMinutes: 23 * 60,
+          methods,
         });
         await tx.payment.create({
           data: { orderId: id, provider: "STRIPE", stripeSessionId: session.id, paymentUrl: session.url, amount: order.total, status: "UNPAID" },

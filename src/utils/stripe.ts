@@ -149,6 +149,7 @@ export type CheckoutSession = {
   amount_total: number | null;
   currency: string | null;
   metadata: Record<string, string> | null;
+  payment_method_types?: string[];
   payment_intent: string | { id: string; status?: string; payment_method?: { type?: string } | string | null } | null;
 };
 
@@ -173,11 +174,32 @@ export type CheckoutInput = {
   cancelPath: string;
   /** When the payment page closes (Stripe allows 30 minutes to 24 hours). */
   expiresInMinutes: number;
+  /** Only these methods on the payment page (from chosenMethods()); default: all that are on. */
+  methods?: string[];
 };
+
+/**
+ * The method the customer picked in the shop ("card", "grabpay", …) as the
+ * list for the payment page. Anything not turned on means "all methods".
+ */
+// Kaedah bayaran yang dipilih pelanggan (kad atau QR); jika tiada, semua kaedah.
+export function chosenMethods(raw: unknown) {
+  const all = paymentMethods();
+  const id = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  return all.includes(id) ? [id] : all;
+}
+
+/** True when an open session offers exactly these methods (so it can be reused). */
+export function sameMethods(session: CheckoutSession, methods: string[]) {
+  const offered = session.payment_method_types;
+  if (!offered) return false;
+  return [...offered].sort().join(",") === [...methods].sort().join(",");
+}
 
 // Cipta sesi Stripe Checkout dan pulangkan URL halaman bayaran.
 export async function createCheckoutSession(input: CheckoutInput): Promise<CheckoutSession> {
   const config = stripeConfig();
+  const methods = input.methods?.length ? input.methods : config.methods;
   const minutes = Math.min(24 * 60 - 5, Math.max(31, input.expiresInMinutes));
   const metadata = { kind: input.kind, id: String(input.id), reference: input.reference };
   const params = (methods: string[]) => ({
@@ -194,12 +216,12 @@ export async function createCheckoutSession(input: CheckoutInput): Promise<Check
   });
   let session: CheckoutSession;
   try {
-    session = await stripe<CheckoutSession>("POST", "checkout/sessions", params(config.methods));
+    session = await stripe<CheckoutSession>("POST", "checkout/sessions", params(methods));
   } catch (error) {
     // A wallet that isn't turned on in the Stripe account: still let customers pay by card.
     const methodProblem = error instanceof StripeRequestError && error.status === 400 && (error.param?.startsWith("payment_method_types") || /payment method/i.test(error.message));
-    if (!methodProblem || config.methods.length === 1) throw error;
-    console.warn(`Stripe refused payment methods ${config.methods.join(", ")} (${(error as Error).message}). Using card only; turn them on in the Stripe Dashboard.`);
+    if (!methodProblem || (methods.length === 1 && methods[0] === "card")) throw error;
+    console.warn(`Stripe refused payment methods ${methods.join(", ")} (${(error as Error).message}). Using card only; turn them on in the Stripe Dashboard.`);
     session = await stripe<CheckoutSession>("POST", "checkout/sessions", params(["card"]));
   }
   if (!session.url || new URL(session.url).origin !== STRIPE_CHECKOUT_ORIGIN || !/^cs_\w+$/.test(session.id)) {

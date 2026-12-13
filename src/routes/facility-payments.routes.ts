@@ -5,9 +5,12 @@ import { authenticate, type AuthRequest } from "../middleware/auth";
 import {
   StripeConfigurationError,
   amountInSen,
+  chosenMethods,
   createCheckoutSession,
+  expireCheckoutSession,
   expireCheckoutSessions,
   retrieveCheckoutSession,
+  sameMethods,
   sessionMethod,
   sessionPaid,
   type CheckoutSession,
@@ -108,10 +111,13 @@ export async function expireUnpaidBookings() {
 const AWAITING = "This booking is no longer awaiting payment. Please check My Bookings.";
 
 // Customer: open (or reuse) the Stripe payment page for a held booking.
+// Body { method: "card" | "grabpay" | … } limits the page to that one method.
 // POST: cipta halaman bayaran Stripe untuk satu tempahan.
 facilityPaymentsRouter.post("/facility-bookings/:id/payments/stripe", authenticate, async (req: AuthRequest, res) => {
   const id = idSchema.safeParse(req.params.id);
   if (!id.success) return res.status(400).json({ success: false, message: "Invalid booking ID" });
+  // Kaedah yang dipilih pelanggan (kad atau QR).
+  const methods = chosenMethods(req.body?.method);
   try {
     const paymentUrl = await prisma.$transaction(
       async (tx) => {
@@ -123,7 +129,9 @@ facilityPaymentsRouter.post("/facility-bookings/:id/payments/stripe", authentica
         if (current.stripeSessionId) {
           const session = await retrieveCheckoutSession(current.stripeSessionId);
           if (sessionPaid(session, { kind: "booking", id: current.id, amountSen })) throw Object.assign(new Error("PAID_NOW"), { session, booking: current });
-          if (session.status === "open" && session.url) return session.url;
+          if (session.status === "open" && sameMethods(session, methods) && session.url) return session.url;
+          // Another payment method was chosen: close the old page before opening a new one.
+          if (session.status === "open") await expireCheckoutSession(session.id);
         }
         const minutesLeft = Math.ceil((current.expiresAt.getTime() - Date.now()) / 60000);
         const session = await createCheckoutSession({
@@ -137,6 +145,7 @@ facilityPaymentsRouter.post("/facility-bookings/:id/payments/stripe", authentica
           cancelPath: `/profile/bookings?cancelled=1&bookingId=${current.id}`,
           // Stripe's shortest is 30 minutes; the page is closed early when the hold ends.
           expiresInMinutes: minutesLeft,
+          methods,
         });
         await tx.facilityBooking.update({ where: { id: current.id }, data: { stripeSessionId: session.id, paymentUrl: session.url } });
         return session.url!;
