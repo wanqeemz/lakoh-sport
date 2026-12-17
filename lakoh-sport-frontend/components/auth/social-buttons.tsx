@@ -174,7 +174,8 @@ function GoogleButton({ clientId, disabled, onCredential, onError }: { clientId:
     };
   }, [clientId, onError]);
 
-  return <div ref={holder} aria-busy={disabled} className={disabled ? "pointer-events-none opacity-60" : undefined} style={{ minHeight: 40 }} />;
+  // Google's frame is a light page: in dark mode the browser would paint a white box behind the pill unless the schemes match.
+  return <div ref={holder} aria-busy={disabled} className={disabled ? "pointer-events-none opacity-60" : undefined} style={{ minHeight: 40, colorScheme: "light" }} />;
 }
 
 function FacebookMark() {
