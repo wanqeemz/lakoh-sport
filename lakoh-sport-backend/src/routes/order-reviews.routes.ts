@@ -12,6 +12,7 @@ import { rateLimit } from "../middleware/rate-limit";
 import { notifyAdmins } from "../services/notifications";
 import { deleteMediaFile, isVideoUrl, mediaFileExists, readMediaUpload } from "../utils/media-files";
 import { orderStep } from "../utils/order-progress";
+import { colorPhoto } from "../utils/product-colors";
 import { markOrderReceived } from "../services/order-received";
 
 /**
@@ -79,14 +80,14 @@ orderReviewsRouter.post("/product-reviews/media", authenticate, mediaLimit, asyn
   res.status(201).json({ success: true, data: media });
 });
 
-type OrderLine = { productId: number | null; size: string; color: string | null; product: { id: number; name: string; image: string | null } | null };
+type OrderLine = { productId: number | null; size: string; color: string | null; product: { id: number; name: string; image: string | null; colors?: unknown } | null };
 
 /** One entry per product in the order (team orders have one line per size), with what was bought. */
 function orderProducts(items: OrderLine[]) {
   const byProduct = new Map<number, { productId: number; name: string; image: string | null; colors: Set<string>; sizes: Set<string> }>();
   for (const item of items) {
     if (!item.productId || !item.product) continue;
-    const entry = byProduct.get(item.productId) ?? { productId: item.productId, name: item.product.name, image: item.product.image, colors: new Set(), sizes: new Set() };
+    const entry = byProduct.get(item.productId) ?? { productId: item.productId, name: item.product.name, image: colorPhoto(item.product, item.color), colors: new Set(), sizes: new Set() };
     if (item.color) entry.colors.add(item.color);
     if (item.size) entry.sizes.add(item.size);
     byProduct.set(item.productId, entry);
@@ -97,6 +98,12 @@ function orderProducts(items: OrderLine[]) {
     image: entry.image,
     variant: [[...entry.colors].join(", "), [...entry.sizes].join(", ")].filter(Boolean).join(" · ").slice(0, 120) || null,
   }));
+}
+
+/** The reviewed product with the picture of the colour bought ("RD06 · M": the first colour named in `variant`). */
+function reviewedProduct({ product, variant }: { product: { id: number; name: string; image: string | null; colors: unknown }; variant: string | null }) {
+  const color = variant?.split(" · ")[0]?.split(", ")[0];
+  return { id: product.id, name: product.name, image: colorPhoto(product, color) };
 }
 
 const reviewJson = (review: { id: number; rating: number; comment: string; media: unknown; hidden: boolean; createdAt: Date; updatedAt: Date }) => ({
@@ -117,7 +124,7 @@ async function receivedOrder(orderId: number, customerId: number) {
       id: true,
       status: true,
       shippingStatus: true,
-      items: { select: { productId: true, size: true, color: true, product: { select: { id: true, name: true, image: true } } } },
+      items: { select: { productId: true, size: true, color: true, product: { select: { id: true, name: true, image: true, colors: true } } } },
     },
   });
   if (!order) return { error: [404, "Order not found"] as const };
@@ -240,7 +247,7 @@ orderReviewsRouter.get("/product-reviews/me", authenticate, async (req: AuthRequ
     const [reviews, orders] = await Promise.all([
       prisma.productReview.findMany({
         where: { customerId },
-        include: { product: { select: { id: true, name: true, image: true } }, order: { select: { id: true, orderNumber: true } } },
+        include: { product: { select: { id: true, name: true, image: true, colors: true } }, order: { select: { id: true, orderNumber: true } } },
         orderBy: { updatedAt: "desc" },
       }),
       // Received orders (newest first) to find products still waiting for a review.
@@ -250,7 +257,7 @@ orderReviewsRouter.get("/product-reviews/me", authenticate, async (req: AuthRequ
           id: true,
           orderNumber: true,
           updatedAt: true,
-          items: { select: { productId: true, size: true, color: true, product: { select: { id: true, name: true, image: true } } } },
+          items: { select: { productId: true, size: true, color: true, product: { select: { id: true, name: true, image: true, colors: true } } } },
         },
         orderBy: { updatedAt: "desc" },
         take: 50,
@@ -265,7 +272,7 @@ orderReviewsRouter.get("/product-reviews/me", authenticate, async (req: AuthRequ
     return res.json({
       success: true,
       data: {
-        reviews: reviews.map((review) => ({ ...reviewJson(review), variant: review.variant, product: review.product, order: review.order })),
+        reviews: reviews.map((review) => ({ ...reviewJson(review), variant: review.variant, product: reviewedProduct(review), order: review.order })),
         toReview,
       },
     });
@@ -395,7 +402,7 @@ adminProductReviewsRouter.get("/", async (req, res) => {
         where,
         include: {
           customer: { select: { id: true, name: true, email: true, avatarUrl: true } },
-          product: { select: { id: true, name: true, image: true } },
+          product: { select: { id: true, name: true, image: true, colors: true } },
           order: { select: { id: true, orderNumber: true } },
         },
         orderBy: { createdAt: "desc" },
@@ -408,7 +415,7 @@ adminProductReviewsRouter.get("/", async (req, res) => {
     ]);
     return res.json({
       success: true,
-      data: rows.map((row) => ({ ...reviewJson(row), variant: row.variant, customer: row.customer, product: row.product, order: row.order })),
+      data: rows.map((row) => ({ ...reviewJson(row), variant: row.variant, customer: row.customer, product: reviewedProduct(row), order: row.order })),
       counts: { all, visible: all - hidden, hidden },
       pagination: { page, total, totalPages: Math.max(1, Math.ceil(total / 20)) },
     });

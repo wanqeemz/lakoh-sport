@@ -10,6 +10,7 @@ import { ORDER_TABS, STAGE_LABEL, STAGE_STYLE, isOrderTab, orderStage } from "@/
 import { Button } from "@/components/ui/button";
 import { getAllMyOrders, OrderApiError } from "@/lib/api/orders";
 import type { Order, OrderItem } from "@/lib/types/order";
+import { orderItemImage } from "@/lib/order-item-image";
 import { cn } from "@/lib/utils";
 import { BlurImage } from "@/components/products/blur-image";
 
@@ -21,7 +22,7 @@ function itemName(item: OrderItem) {
   return item.product?.name ?? item.itemName ?? item.jerseyTemplate?.name ?? "Custom Jersey";
 }
 function itemImage(item: OrderItem) {
-  const path = item.product?.image ?? item.previewImageUrl ?? item.jerseyTemplate?.thumbnail ?? null;
+  const path = orderItemImage(item);
   if (!path) return null;
   return path.startsWith("http") ? path : `${API}/${path.replace(/^\//, "")}`;
 }

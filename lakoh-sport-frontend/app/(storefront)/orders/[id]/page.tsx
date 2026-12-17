@@ -19,6 +19,7 @@ import { OrderCancelDialog } from "@/components/orders/order-cancel-dialog";
 import { OrderStepper, StepSummary, TrackingPanel } from "@/components/orders/order-progress";
 import { downloadInvoice } from "@/lib/api/invoice";
 import { STEP_INFO, orderStep } from "@/lib/order-progress";
+import { orderItemImage } from "@/lib/order-item-image";
 import { toast } from "@/components/ui/toast";
 import { CustomJerseyProgress } from "@/components/orders/custom-jersey-progress";
 import { PRODUCTION_LOCKED } from "@/lib/production";
@@ -280,9 +281,9 @@ export default function OrderDetailsPage() {
       <div key={item.id}>
         <div className="flex gap-4">
           {/* Product Image */}
-          {(item.product?.image ?? item.previewImageUrl ?? item.jerseyTemplate?.thumbnail) ? (
+          {orderItemImage(item) ? (
             <BlurImage
-              src={`${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000"}${item.product?.image ?? item.previewImageUrl ?? item.jerseyTemplate?.thumbnail}`}
+              src={`${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000"}${orderItemImage(item)}`}
               alt={item.product?.name ?? item.itemName ?? item.jerseyTemplate?.name ?? "Custom Jersey"}
               className="h-20 w-20 rounded-lg bg-muted"
              

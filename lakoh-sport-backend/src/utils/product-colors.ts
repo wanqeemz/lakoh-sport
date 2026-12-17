@@ -1,4 +1,6 @@
 // Fungsi bantuan untuk WARNA PRODUK (disimpan sebagai JSON dalam jadual products).
+import { isVideoUrl } from "./media-files";
+
 /** A product colour as stored in `products.colors`. */
 export type ProductColor = { name: string; hex: string; images: string[] };
 
@@ -16,6 +18,12 @@ export function productColors(value: unknown): ProductColor[] {
       },
     ];
   });
+}
+
+/** The picture of the colour that was bought; the product's main picture when that colour has none. */
+export function colorPhoto(product: { image: string | null; colors?: unknown }, color: string | null | undefined) {
+  const bought = color ? productColors(product.colors).find((item) => item.name.toLowerCase() === color.toLowerCase()) : undefined;
+  return bought?.images.find((url) => !isVideoUrl(url)) ?? product.image;
 }
 
 export const productColorNames = (value: unknown) => productColors(value).map((color) => color.name);

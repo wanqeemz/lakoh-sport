@@ -2,6 +2,7 @@
 import type { ProductionStage, StageHistory } from "@/lib/production";
 
 import type { TemplateDesign } from "@/lib/jersey-design";
+import type { ProductColor } from "@/lib/types/product";
 
 export type OrderStatus =
   | "PENDING"
@@ -31,6 +32,8 @@ export type OrderItem = {
     id: number;
     name: string;
     image: string | null;
+    /** The product's colours, each with its own pictures. */
+    colors?: ProductColor[] | null;
   } | null;
 
   // Old template-based custom jerseys (orders placed before customer uploads)
