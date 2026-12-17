@@ -427,8 +427,11 @@ export function CustomJersey3D({ captureRef, view, zoom, studio = "light", ...mo
         <StudioLights mode={studio} />
 
         <JerseyModel {...modelProps} />
+      </Suspense>
 
-        <Environment preset="studio" environmentIntensity={ENVIRONMENT_INTENSITY[studio]} />
+      {/* Own file and own Suspense: the jersey must never wait for the reflections. */}
+      <Suspense fallback={null}>
+        <Environment files="/hdri/studio_small_03_1k.hdr" environmentIntensity={ENVIRONMENT_INTENSITY[studio]} />
       </Suspense>
 
       <OrbitControls
