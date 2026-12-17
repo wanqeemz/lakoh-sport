@@ -13,6 +13,10 @@ const transporter =
         host: smtpHost,
         port: smtpPort,
         secure: smtpPort === 465,
+        // Customers wait for some emails (sign-up code): give up early if the mail server is stuck.
+        connectionTimeout: 10_000,
+        greetingTimeout: 10_000,
+        socketTimeout: 20_000,
         auth: {
           user: smtpUser,
           pass: smtpPassword,

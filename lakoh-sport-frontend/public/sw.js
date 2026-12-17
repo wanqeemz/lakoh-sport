@@ -13,7 +13,7 @@
  *
  * Bump VERSION to drop old caches after a change here.
  */
-const VERSION = "v3";
+const VERSION = "v4";
 const PAGES = `lakoh-pages-${VERSION}`;
 const STATIC = `lakoh-static-${VERSION}`;
 const ASSETS = `lakoh-assets-${VERSION}`;
@@ -23,7 +23,7 @@ const PRECACHE = [OFFLINE_URL, "/icons/icon-192.png", "/icons/icon-512.png", "/b
 const KEEP = new Set([...PRECACHE, START_URL]);
 
 const NO_CACHE_PAGES = /^\/(office|admin|print|payment|api)(\/|$)/;
-const ASSET_PATHS = /^\/(images|brand|icons|models|textures)\//;
+const ASSET_PATHS = /^\/(images|brand|icons|models|textures|hdri)\//;
 const MAX_ASSETS = 120;
 const MAX_PAGES = 40;
 
@@ -125,7 +125,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(cacheFirst(request));
     return;
   }
-  if (ASSET_PATHS.test(url.pathname) || /\.(woff2?|png|jpe?g|webp|svg|glb)$/.test(url.pathname)) {
+  if (ASSET_PATHS.test(url.pathname) || /\.(woff2?|png|jpe?g|webp|svg|glb|hdr)$/.test(url.pathname)) {
     event.respondWith(staleWhileRevalidate(request));
   }
 });

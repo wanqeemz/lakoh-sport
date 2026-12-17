@@ -29,13 +29,16 @@ export function socialConfig() {
 
 // --- Google ---------------------------------------------------------------------
 
+// Never leave the customer waiting on a provider that doesn't answer.
+const TIMEOUT_MS = 10_000;
+
 type Jwk = { kid?: string; [key: string]: unknown };
 let googleKeys: { keys: Jwk[]; until: number } | null = null;
 
 // Dapatkan kunci awam Google untuk menyemak tandatangan token.
 async function googleKey(kid: string) {
   if (!googleKeys || googleKeys.until < Date.now() || !googleKeys.keys.some((key) => key.kid === kid)) {
-    const response = await fetch("https://www.googleapis.com/oauth2/v3/certs");
+    const response = await fetch("https://www.googleapis.com/oauth2/v3/certs", { signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!response.ok) throw new SocialAuthError("Google sign-in is unavailable right now. Please try again.", 503);
     const maxAge = Number(/max-age=(\d+)/.exec(response.headers.get("cache-control") ?? "")?.[1] ?? 3600);
     googleKeys = { keys: ((await response.json()) as { keys: Jwk[] }).keys, until: Date.now() + maxAge * 1000 };
@@ -78,13 +81,13 @@ export async function verifyFacebookToken(accessToken: string): Promise<SocialPr
   const secret = process.env.FACEBOOK_APP_SECRET?.trim();
   if (!appId || !secret) throw new SocialAuthError("Facebook sign-in isn't set up.", 503);
 
-  const check = await fetch(`${GRAPH}/debug_token?input_token=${encodeURIComponent(accessToken)}&access_token=${encodeURIComponent(`${appId}|${secret}`)}`);
+  const check = await fetch(`${GRAPH}/debug_token?input_token=${encodeURIComponent(accessToken)}&access_token=${encodeURIComponent(`${appId}|${secret}`)}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   const info = (await check.json().catch(() => null)) as { data?: { is_valid?: boolean; app_id?: string; user_id?: string } } | null;
   if (!check.ok || !info?.data?.is_valid || info.data.app_id !== appId || !info.data.user_id) {
     throw new SocialAuthError("Facebook sign-in failed or expired. Please try again.");
   }
   const proof = crypto.createHmac("sha256", secret).update(accessToken).digest("hex");
-  const me = await fetch(`${GRAPH}/me?fields=id,name,email&access_token=${encodeURIComponent(accessToken)}&appsecret_proof=${proof}`);
+  const me = await fetch(`${GRAPH}/me?fields=id,name,email&access_token=${encodeURIComponent(accessToken)}&appsecret_proof=${proof}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   const profile = (await me.json().catch(() => null)) as { id?: string; name?: string; email?: string } | null;
   if (!me.ok || !profile?.id || profile.id !== info.data.user_id) throw new SocialAuthError("Facebook sign-in failed. Please try again.");
   if (!profile.email) throw new SocialAuthError("Your Facebook account didn't share an email address. Sign up with your email instead.", 400);

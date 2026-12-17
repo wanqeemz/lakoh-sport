@@ -4,7 +4,7 @@
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { ContactShadows, Environment, OrbitControls } from "@react-three/drei";
-import { Suspense, useEffect, useMemo, useRef, type MutableRefObject } from "react";
+import { Component, Suspense, useEffect, useMemo, useRef, type MutableRefObject, type ReactNode } from "react";
 import * as THREE from "three";
 
 import { pieceColor, type JerseyDesign, type JerseyPiece } from "@/lib/jersey-design";
@@ -51,6 +51,8 @@ type CustomJersey3DProps = {
   zoom?: { step: number; nonce: number };
   captureRef?: MutableRefObject<CaptureFn | null>;
   studio?: StudioMode;
+  /** The graphics card dropped the view and the browser didn't bring it back. */
+  onContextLost?: () => void;
 };
 
 /** Fine polyester-knit bump pattern, tiled over the whole shirt. */
@@ -414,8 +416,47 @@ function StudioLights({ mode }: { mode: StudioMode }) {
   );
 }
 
+/** Reflections are only polish: without them the shirt is still lit by StudioLights. */
+// Jika fail cahaya gagal dimuat, jersi tetap dipaparkan.
+class OptionalReflections extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
+/** Phones drop WebGL when memory is low. Usually it comes back by itself; if not, start the view again. */
+// Pulihkan paparan 3D jika pelayar melepaskan kad grafik.
+function ContextGuard({ onLost }: { onLost: () => void }) {
+  const canvas = useThree((state) => state.gl.domElement);
+  const callback = useRef(onLost);
+  useEffect(() => {
+    callback.current = onLost;
+  }, [onLost]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const lost = () => {
+      timer = setTimeout(() => canvas.isConnected && callback.current(), 3000);
+    };
+    const restored = () => clearTimeout(timer);
+    canvas.addEventListener("webglcontextlost", lost);
+    canvas.addEventListener("webglcontextrestored", restored);
+    return () => {
+      clearTimeout(timer);
+      canvas.removeEventListener("webglcontextlost", lost);
+      canvas.removeEventListener("webglcontextrestored", restored);
+    };
+  }, [canvas]);
+
+  return null;
+}
+
 // Komponen utama paparan 3D.
-export function CustomJersey3D({ captureRef, view, zoom, studio = "light", ...modelProps }: CustomJersey3DProps) {
+export function CustomJersey3D({ captureRef, view, zoom, studio = "light", onContextLost, ...modelProps }: CustomJersey3DProps) {
   return (
     <Canvas
       camera={{ position: [0, 0.2, 5], fov: 42 }}
@@ -430,9 +471,11 @@ export function CustomJersey3D({ captureRef, view, zoom, studio = "light", ...mo
       </Suspense>
 
       {/* Own file and own Suspense: the jersey must never wait for the reflections. */}
-      <Suspense fallback={null}>
-        <Environment files="/hdri/studio_small_03_1k.hdr" environmentIntensity={ENVIRONMENT_INTENSITY[studio]} />
-      </Suspense>
+      <OptionalReflections>
+        <Suspense fallback={null}>
+          <Environment files="/hdri/studio_small_03_1k.hdr" environmentIntensity={ENVIRONMENT_INTENSITY[studio]} />
+        </Suspense>
+      </OptionalReflections>
 
       <OrbitControls
         makeDefault
@@ -444,6 +487,7 @@ export function CustomJersey3D({ captureRef, view, zoom, studio = "light", ...mo
       />
       <ViewController view={view} />
       <ZoomController zoom={zoom} />
+      {onContextLost && <ContextGuard onLost={onContextLost} />}
       {captureRef && <CaptureBridge captureRef={captureRef} />}
     </Canvas>
   );

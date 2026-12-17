@@ -40,7 +40,8 @@ import { FolderOpen,
   ZoomOut,
 } from "lucide-react";
 
-import { CustomJersey3D, type CaptureFn, type StudioMode } from "@/components/jersey/custom-jersey-3d";
+import type { CaptureFn, StudioMode } from "@/components/jersey/custom-jersey-3d";
+import { JerseyPreview } from "@/components/jersey/jersey-preview";
 import { clearDraft, readDraft, writeDraft } from "@/components/jersey/designer-draft";
 import { duplicateNumbers, parsePlayerRows, rowProblems, rowToPlayer, type ImportRow } from "@/components/jersey/player-import";
 import { ColorField } from "@/components/jersey/color-field";
@@ -286,10 +287,16 @@ export function JerseyDesigner({
   const [draft] = useState(() => (mode.kind === "new" && !saved ? readDraft() : null));
   const initial = saved ?? (draft ? { design: draft.design, players: draft.players } : undefined);
   // Open on the saved design's style (older designs: round neck).
-  const state = useJerseyTemplate(initial ? designStyle(initial.design) : { collar: "ROUND", sleeves: "SHORT" });
+  const style: JerseyStyle = initial ? designStyle(initial.design) : { collar: "ROUND", sleeves: "SHORT" };
+  const state = useJerseyTemplate(style);
 
   if (state.status === "error") {
-    return <p className="mx-auto max-w-xl px-4 py-20 text-center text-destructive">{state.error}</p>;
+    return (
+      <main className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 text-center">
+        <p role="alert" className="max-w-md text-muted-foreground">{state.error}</p>
+        <Button onClick={() => void loadJerseyTemplate(style).catch(() => {})}>Try again</Button>
+      </main>
+    );
   }
   if (state.status !== "ready") {
     return (
@@ -1922,7 +1929,7 @@ function DesignerWorkspace({
                   />
                 </>
               )}
-              <CustomJersey3D
+              <JerseyPreview
                 template={template}
                 design={design}
                 images={images}

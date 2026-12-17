@@ -59,6 +59,8 @@ export type JerseyTemplate = {
 };
 
 const MODEL_HEIGHT_UNITS = 38;
+// A download that stalls counts as failed, so the customer gets "Try again" instead of an endless spinner.
+const LOAD_TIMEOUT_MS = 45_000;
 
 // ---------------------------------------------------------------------------
 // Building the template
@@ -327,7 +329,11 @@ function loadScene(collar: CollarStyle) {
   let promise = sceneCache.get(collar);
   if (!promise) {
     loader ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    promise = loader.loadAsync(STYLE_MODELS[collar]).then((gltf) => {
+    let timer: ReturnType<typeof setTimeout>;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${STYLE_MODELS[collar]} took too long to load`)), LOAD_TIMEOUT_MS);
+    });
+    promise = Promise.race([loader.loadAsync(STYLE_MODELS[collar]), timeout]).finally(() => clearTimeout(timer)).then((gltf) => {
       const extras = gltf.scene.userData as { sheet?: { width: number; height: number }; height?: number; cmPerUnit?: number; size?: string };
       if (!extras.sheet) throw new Error(`${STYLE_MODELS[collar]} is not a jersey asset (no sheet size)`);
       if (extras.height && Math.abs(extras.height - MODEL_HEIGHT_UNITS) > 0.01) console.warn("Unexpected jersey model height", extras.height);
@@ -345,7 +351,10 @@ export function loadJerseyTemplate(style: JerseyStyle): Promise<JerseyTemplate> 
   const key = styleKey(style);
   let promise = promises.get(key);
   if (!promise) {
+    // Trying again after an error: show the spinner.
+    const retrying = states.get(key)?.status === "error";
     states.set(key, LOADING);
+    if (retrying) listeners.forEach((listener) => listener());
     promise = loadScene(style.collar).then(({ scene, sheet }) => buildJerseyTemplate(scene, style, sheet));
     promises.set(key, promise);
     promise
@@ -353,7 +362,7 @@ export function loadJerseyTemplate(style: JerseyStyle): Promise<JerseyTemplate> 
       .catch((error: unknown) => {
         console.error("Unable to load jersey model:", error);
         promises.delete(key);
-        states.set(key, { status: "error", error: "Unable to load the jersey template. Please refresh the page." });
+        states.set(key, { status: "error", error: "We couldn't load the jersey. Check your connection and try again." });
       })
       .finally(() => listeners.forEach((listener) => listener()));
   }
@@ -372,7 +381,8 @@ export function useJerseyTemplate(style: JerseyStyle): TemplateState {
   return useSyncExternalStore(
     subscribe,
     () => {
-      if (!promises.has(key)) void loadJerseyTemplate(style).catch(() => {});
+      // After an error, wait for "Try again": loading here would repeat without end.
+      if (!promises.has(key) && states.get(key)?.status !== "error") void loadJerseyTemplate(style).catch(() => {});
       return states.get(key) ?? LOADING;
     },
     () => LOADING

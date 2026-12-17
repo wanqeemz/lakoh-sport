@@ -115,6 +115,10 @@ app.use("/api/facility-bookings", facilityBookingsRouter);
 app.use("/api", facilityPaymentsRouter);
 app.use("/api", orderPaymentsRouter);
 
+// A background task that fails (an email, a notification) must not stop the whole API.
+// Ralat tugas latar belakang direkodkan sahaja; API terus berjalan.
+process.on("unhandledRejection", (reason) => console.error("Unhandled rejection:", reason));
+
 // Mulakan pelayan pada port 5000.
 const PORT = 5000;
 
