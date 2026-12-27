@@ -3,8 +3,8 @@
 // atau ubah jersi dalam troli/pesanan.
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 
 import { JerseyDesigner, type DesignerInitial, type DesignerMode } from "@/components/jersey/jersey-designer";
@@ -21,8 +21,6 @@ import type { Order } from "@/lib/types/order";
  * /jersey-designer?order=<id>&item=<id> → edit a custom jersey in an order
  * /jersey-designer?design=<id>         → open a saved design (profile › My Designs)
  */
-
-const noopSubscribe = () => () => {};
 
 function Message({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
@@ -43,19 +41,27 @@ function Loading() {
 
 // Komponen utama: pilih mod designer berdasarkan parameter URL.
 export default function JerseyDesignerPage() {
-  // The query string only exists in the browser; render a loader on the server.
-  const search = useSyncExternalStore(noopSubscribe, () => window.location.search, () => null);
-  if (search === null) return <Loading />;
+  // The query string is only known in the browser: show the loader until then.
+  return (
+    <Suspense fallback={<Loading />}>
+      <DesignerForUrl />
+    </Suspense>
+  );
+}
 
-  const params = new URLSearchParams(search);
+// Re-reads the URL on every change, so opening another saved design (or "New design") from the
+// designer's own panel swaps the jersey instead of keeping the one already open.
+function DesignerForUrl() {
+  const params = useSearchParams();
   const cartItemId = params.get("edit");
   const orderId = Number(params.get("order"));
   const itemId = Number(params.get("item"));
   const savedId = Number(params.get("design"));
 
-  if (cartItemId) return <EditCartJersey cartItemId={cartItemId} />;
-  if (orderId > 0 && itemId > 0) return <EditOrderJersey orderId={orderId} itemId={itemId} />;
-  if (Number.isSafeInteger(savedId) && savedId > 0) return <OpenSavedDesign id={savedId} />;
+  // Keys: a different jersey starts from a clean designer, never from the previous one's state.
+  if (cartItemId) return <EditCartJersey key={cartItemId} cartItemId={cartItemId} />;
+  if (orderId > 0 && itemId > 0) return <EditOrderJersey key={`${orderId}:${itemId}`} orderId={orderId} itemId={itemId} />;
+  if (Number.isSafeInteger(savedId) && savedId > 0) return <OpenSavedDesign key={savedId} id={savedId} />;
   return <JerseyDesigner mode={{ kind: "new" }} />;
 }
 
