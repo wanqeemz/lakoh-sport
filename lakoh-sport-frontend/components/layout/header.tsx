@@ -16,7 +16,11 @@ interface AdminUser {
   id: number;
   name: string;
   email: string;
+  role?: "ADMIN" | "SALES_ADMIN";
 }
+
+// Label under the name; an older stored profile without a role shows nothing rather than a wrong one.
+const ROLE_LABEL = { ADMIN: "Administrator", SALES_ADMIN: "Sales Admin" } as const;
 
 // Komponen header.
 export function Header() {
@@ -78,9 +82,11 @@ export function Header() {
           <p className="text-sm font-medium">
             Welcome, {admin?.name || "Admin"}
           </p>
-          <p className="text-xs text-muted-foreground">
-            Administrator
-          </p>
+          {admin?.role && (
+            <p className="text-xs text-muted-foreground">
+              {ROLE_LABEL[admin.role]}
+            </p>
+          )}
         </div>
 
         <Separator orientation="vertical" className="h-8" />

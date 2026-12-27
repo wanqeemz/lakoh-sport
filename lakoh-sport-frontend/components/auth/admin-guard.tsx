@@ -109,6 +109,8 @@ export function AdminGuard({ children }: AdminGuardProps) {
         if (controller.signal.aborted) return;
 
         localStorage.setItem("admin", JSON.stringify(profile));
+        // The header shows the name and role from this fresh copy.
+        window.dispatchEvent(new Event("admin-profile-updated"));
         setAdmin(profile);
       } catch (error) {
         if (controller.signal.aborted) return;
