@@ -2,7 +2,7 @@
 // KAD AKAUN STAFF: senarai akaun Office dan tambah Sales Admin baru.
 
 import { useEffect, useState } from "react";
-import { Loader2, UserPlus, Users } from "lucide-react";
+import { Loader2, Trash2, UserPlus, Users } from "lucide-react";
 
 import { PasswordChecklist } from "@/components/account/password-checklist";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { addSalesAdmin, getStaffAccounts, type AdminProfile } from "@/lib/api/admin-settings";
+import { addSalesAdmin, getStaffAccounts, removeStaffAccount, type AdminProfile } from "@/lib/api/admin-settings";
 import { passwordProblem } from "@/lib/password-policy";
 
 const EMPTY = { name: "", email: "", password: "", confirm: "", currentPassword: "" };
@@ -22,6 +22,8 @@ export function StaffCard() {
   const [form, setForm] = useState(EMPTY);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [removing, setRemoving] = useState<number | null>(null);
+  const [listMessage, setListMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     getStaffAccounts()
@@ -38,6 +40,22 @@ export function StaffCard() {
     onChange: (event: React.ChangeEvent<HTMLInputElement>) => setForm((current) => ({ ...current, [key]: event.target.value })),
   });
 
+  // Buang akaun Sales Admin (dia tidak boleh log masuk lagi).
+  async function remove(person: AdminProfile) {
+    if (removing || !window.confirm(`Remove ${person.name}? They will be signed out and can no longer sign in to the Office.`)) return;
+    setRemoving(person.id);
+    setListMessage(null);
+    try {
+      const result = await removeStaffAccount(person.id);
+      setStaff((current) => (current ?? []).filter((item) => item.id !== person.id));
+      setListMessage({ ok: true, text: `${result.message}.` });
+    } catch (error) {
+      setListMessage({ ok: false, text: error instanceof Error ? error.message : "Unable to remove the staff account" });
+    } finally {
+      setRemoving(null);
+    }
+  }
+
   // Tambah akaun Sales Admin.
   async function add(event: React.FormEvent) {
     event.preventDefault();
@@ -51,7 +69,7 @@ export function StaffCard() {
       const result = await addSalesAdmin({ name: form.name, email: form.email, password: form.password, currentPassword: form.currentPassword });
       setStaff((current) => [...(current ?? []), result.data]);
       setForm(EMPTY);
-      setMessage({ ok: true, text: `${result.message}. Give them the email and password in person, not by chat or email.` });
+      setMessage({ ok: true, text: `${result.message}. Give them the email and password in person, not by chat or email. They can change the password in their own Settings.` });
     } catch (error) {
       setMessage({ ok: false, text: error instanceof Error ? error.message : "Unable to add the staff account" });
     } finally {
@@ -83,10 +101,22 @@ export function StaffCard() {
                   <span className="block font-medium">{person.name}</span>
                   <span className="block truncate text-xs text-muted-foreground">{person.email}</span>
                 </span>
-                <Badge variant={person.role === "ADMIN" ? "default" : "secondary"}>{ROLE_LABEL[person.role]}</Badge>
+                <span className="flex items-center gap-2">
+                  <Badge variant={person.role === "ADMIN" ? "default" : "secondary"}>{ROLE_LABEL[person.role]}</Badge>
+                  {person.role === "SALES_ADMIN" && (
+                    <Button type="button" size="sm" variant="ghost" disabled={removing !== null} aria-label={`Remove ${person.name}`} onClick={() => void remove(person)}>
+                      {removing === person.id ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
+                    </Button>
+                  )}
+                </span>
               </li>
             ))}
           </ul>
+        )}
+        {listMessage && (
+          <p role={listMessage.ok ? "status" : "alert"} className={listMessage.ok ? "rounded-md border bg-muted p-3 text-sm" : "rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"}>
+            {listMessage.text}
+          </p>
         )}
 
         <form className="space-y-4 border-t pt-5" onSubmit={add}>

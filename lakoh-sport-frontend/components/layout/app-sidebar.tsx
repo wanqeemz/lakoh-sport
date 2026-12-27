@@ -77,7 +77,8 @@ const menuItems = [
     title: "Settings",
     url: "/office/settings",
     icon: Settings,
-    roles: ["ADMIN"],
+    // A Sales Admin only sees their own profile and password there.
+    roles: ["ADMIN", "SALES_ADMIN"],
   },
 ] satisfies {
   title: string;

@@ -1,7 +1,8 @@
 // API OFFICE - TETAPAN: profil admin, kata laluan dan maklumat syarikat.
 import { API_URL } from "@/lib/config";
 export type AdminProfile = { id: number; name: string; email: string; role: "ADMIN" | "SALES_ADMIN"; createdAt: string };
-export type OfficeSettings = { profile: AdminProfile; connections: { stripe: { secretKeyConfigured: boolean; testMode: boolean; webhookConfigured: boolean; methods: string[] }; email: { hostConfigured: boolean; userConfigured: boolean; passwordConfigured: boolean } } };
+/** `connections` is null for a Sales Admin (only Admins see the service setup). */
+export type OfficeSettings = { profile: AdminProfile; connections: null | { stripe: { secretKeyConfigured: boolean; testMode: boolean; webhookConfigured: boolean; methods: string[] }; email: { hostConfigured: boolean; userConfigured: boolean; passwordConfigured: boolean } } };
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = localStorage.getItem("adminToken");
   if (!token) throw new Error("Please sign in again to manage settings.");
@@ -31,3 +32,4 @@ export const saveCompanyDetails = (data: CompanyDetails) => request<{ data: Comp
 export const getStaffAccounts = () => request<{ data: AdminProfile[] }>("/staff");
 export const addSalesAdmin = (data: { name: string; email: string; password: string; currentPassword: string }) =>
   request<{ data: AdminProfile; message: string }>("/staff", { method: "POST", body: JSON.stringify(data) });
+export const removeStaffAccount = (id: number) => request<{ message: string }>(`/staff/${id}`, { method: "DELETE" });

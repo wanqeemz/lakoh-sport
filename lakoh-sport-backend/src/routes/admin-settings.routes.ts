@@ -11,7 +11,9 @@ import { paymentMethods } from "../utils/stripe";
 import { getCompanySettings } from "../services/invoice";
 
 export const adminSettingsRouter = Router();
-adminSettingsRouter.use(authenticateAdmin, authorizeAdmin("ADMIN"));
+// Every Office account can see and change its own profile and password; the rest is for Admins only.
+adminSettingsRouter.use(authenticateAdmin);
+const adminOnly = authorizeAdmin("ADMIN");
 const select = { id: true, name: true, email: true, role: true, createdAt: true } as const;
 const profileSchema = z.object({
   name: z.string().trim().min(2).max(100),
@@ -42,7 +44,8 @@ adminSettingsRouter.get("/", async (req: AdminAuthRequest, res) => {
   try {
     const admin = await prisma.admin.findUnique({ where: { id: req.adminId! }, select });
     if (!admin) return res.status(404).json({ success: false, message: "Admin account not found" });
-    return res.json({ success: true, data: { profile: admin, connections: connectionStatus() } });
+    // Service connections are only for Admins (a Sales Admin sees just their own account).
+    return res.json({ success: true, data: { profile: admin, connections: admin.role === "ADMIN" ? connectionStatus() : null } });
   } catch { return res.status(500).json({ success: false, message: "Unable to load settings" }); }
 });
 // PATCH: kemas kini profil admin (nama, email).
@@ -85,14 +88,14 @@ const staffSchema = z.object({
   currentPassword: z.string().min(1, "Enter your current password").max(1000),
 }).strict();
 // GET: semua akaun Office (admin dan sales admin).
-adminSettingsRouter.get("/staff", async (_req, res) => {
+adminSettingsRouter.get("/staff", adminOnly, async (_req, res) => {
   try {
     const staff = await prisma.admin.findMany({ select, orderBy: [{ role: "asc" }, { createdAt: "asc" }] });
     return res.json({ success: true, data: staff });
   } catch { return res.status(500).json({ success: false, message: "Unable to load staff accounts" }); }
 });
 // POST: tambah akaun Sales Admin (admin perlu sahkan dengan kata laluan sendiri).
-adminSettingsRouter.post("/staff", async (req: AdminAuthRequest, res) => {
+adminSettingsRouter.post("/staff", adminOnly, async (req: AdminAuthRequest, res) => {
   const parsed = staffSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0]?.message || "Invalid staff account" });
   try {
@@ -106,6 +109,24 @@ adminSettingsRouter.post("/staff", async (req: AdminAuthRequest, res) => {
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return res.status(409).json({ success: false, message: "This email already has an Office account" });
     return res.status(500).json({ success: false, message: "Unable to add the staff account" });
+  }
+});
+
+// DELETE: buang akaun Sales Admin. Akaun Admin (termasuk diri sendiri) tidak boleh dibuang di sini.
+adminSettingsRouter.delete("/staff/:id", adminOnly, async (req: AdminAuthRequest, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ success: false, message: "Invalid staff account" });
+  if (id === req.adminId) return res.status(400).json({ success: false, message: "You can't remove your own account" });
+  try {
+    const staff = await prisma.admin.findUnique({ where: { id }, select });
+    if (!staff) return res.status(404).json({ success: false, message: "Staff account not found" });
+    if (staff.role !== "SALES_ADMIN") return res.status(400).json({ success: false, message: "Only Sales Admin accounts can be removed here" });
+    // Their sign-in stops at once (every request checks the account). Chat replies they sent stay, without their name.
+    await prisma.admin.delete({ where: { id } });
+    return res.json({ success: true, message: `${staff.name} can no longer sign in to the Office` });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") return res.status(409).json({ success: false, message: "This account made jersey templates, so it can't be removed" });
+    return res.status(500).json({ success: false, message: "Unable to remove the staff account" });
   }
 });
 
@@ -125,7 +146,7 @@ const companySchema = z
   .strict();
 
 // GET: maklumat syarikat (untuk invois dan laman web).
-adminSettingsRouter.get("/company", async (_req, res) => {
+adminSettingsRouter.get("/company", adminOnly, async (_req, res) => {
   try {
     return res.json({ success: true, data: await getCompanySettings() });
   } catch {
@@ -134,7 +155,7 @@ adminSettingsRouter.get("/company", async (_req, res) => {
 });
 
 // PUT: simpan maklumat syarikat.
-adminSettingsRouter.put("/company", async (req, res) => {
+adminSettingsRouter.put("/company", adminOnly, async (req, res) => {
   const parsed = companySchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0]?.message || "Invalid company details" });
   try {

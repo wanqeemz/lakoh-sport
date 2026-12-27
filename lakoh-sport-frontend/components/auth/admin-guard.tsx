@@ -28,6 +28,7 @@ const salesAdminRoutes = [
   "/office/chat",
   "/office/reviews",
   "/office/designs",
+  "/office/settings",
 ];
 
 // Semak sama ada peranan admin boleh membuka halaman ini.
