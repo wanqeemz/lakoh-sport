@@ -77,6 +77,38 @@ adminSettingsRouter.post("/password", async (req: AdminAuthRequest, res) => {
   } catch { return res.status(500).json({ success: false, message: "Unable to change password" }); }
 });
 
+// --- Staff accounts: who can sign in to the Office ---------------------------
+const staffSchema = z.object({
+  name: z.string().trim().min(2, "Name must be at least 2 characters").max(100),
+  email: z.string().trim().max(191).pipe(z.email("Enter a valid email address")).transform(value => value.toLowerCase()),
+  password: newPasswordSchema,
+  currentPassword: z.string().min(1, "Enter your current password").max(1000),
+}).strict();
+// GET: semua akaun Office (admin dan sales admin).
+adminSettingsRouter.get("/staff", async (_req, res) => {
+  try {
+    const staff = await prisma.admin.findMany({ select, orderBy: [{ role: "asc" }, { createdAt: "asc" }] });
+    return res.json({ success: true, data: staff });
+  } catch { return res.status(500).json({ success: false, message: "Unable to load staff accounts" }); }
+});
+// POST: tambah akaun Sales Admin (admin perlu sahkan dengan kata laluan sendiri).
+adminSettingsRouter.post("/staff", async (req: AdminAuthRequest, res) => {
+  const parsed = staffSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0]?.message || "Invalid staff account" });
+  try {
+    const me = await prisma.admin.findUnique({ where: { id: req.adminId! } });
+    if (!me) return res.status(404).json({ success: false, message: "Admin account not found" });
+    if (!await bcrypt.compare(parsed.data.currentPassword, me.passwordHash)) return res.status(400).json({ success: false, message: "Your current password is incorrect" });
+    const { name, email, password } = parsed.data;
+    // Only Sales Admins are added here; a full Admin can do everything, including adding staff.
+    const staff = await prisma.admin.create({ data: { name, email, passwordHash: await bcrypt.hash(password, 12), role: "SALES_ADMIN" }, select });
+    return res.status(201).json({ success: true, data: staff, message: `${staff.name} can now sign in to the Office as a Sales Admin` });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return res.status(409).json({ success: false, message: "This email already has an Office account" });
+    return res.status(500).json({ success: false, message: "Unable to add the staff account" });
+  }
+});
+
 // --- Company details printed on invoices ------------------------------------
 const optionalText = (max: number) =>
   z.string().trim().max(max, `Keep it under ${max} characters`).transform((value) => value || null).nullable().optional();

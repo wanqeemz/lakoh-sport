@@ -26,3 +26,8 @@ export type CompanyDetails = {
 };
 export const getCompanyDetails = () => request<{ data: CompanyDetails }>("/company");
 export const saveCompanyDetails = (data: CompanyDetails) => request<{ data: CompanyDetails; message: string }>("/company", { method: "PUT", body: JSON.stringify(data) });
+
+/** Staff accounts that can sign in to the Office. */
+export const getStaffAccounts = () => request<{ data: AdminProfile[] }>("/staff");
+export const addSalesAdmin = (data: { name: string; email: string; password: string; currentPassword: string }) =>
+  request<{ data: AdminProfile; message: string }>("/staff", { method: "POST", body: JSON.stringify(data) });
