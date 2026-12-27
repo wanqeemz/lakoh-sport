@@ -42,6 +42,8 @@ import { companyRouter } from "./routes/company.routes";
 
 // Cipta aplikasi Express.
 const app = express();
+// Don't advertise the framework in every API response.
+app.disable("x-powered-by");
 
 // Stripe signs the raw body: this must come before the JSON parser.
 app.use("/api/payments/stripe/webhook", stripeWebhookRouter);

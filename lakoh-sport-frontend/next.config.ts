@@ -4,6 +4,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // Docker: build a self-contained server (server.js) with only the files it needs.
   output: "standalone",
+  // Don't advertise the framework in every response.
+  poweredByHeader: false,
   // My Orders and My Bookings live in the account area now. The query string is kept,
   // so payment returns (/bookings?returned=1&bookingId=…) still verify the payment.
   // Halaman lama yang dialihkan ke halaman baru.
@@ -38,6 +40,11 @@ const nextConfig: NextConfig = {
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          // Other sites may not show these pages inside a frame (clickjacking).
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+          // Browsers that have seen the site once use HTTPS only (the site has no plain-HTTP pages).
+          { key: "Strict-Transport-Security", value: "max-age=31536000" },
         ],
       },
       {

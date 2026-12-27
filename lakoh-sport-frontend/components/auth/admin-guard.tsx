@@ -2,7 +2,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Loader2, ShieldAlert } from "lucide-react";
 
@@ -31,6 +31,16 @@ const salesAdminRoutes = [
   "/office/settings",
 ];
 
+/** The admin id inside a sign-in token (only to tell accounts apart; the server checks the token). */
+function tokenAdminId(token: string): number | null {
+  try {
+    const data = JSON.parse(atob((token.split(".")[1] ?? "").replace(/-/g, "+").replace(/_/g, "/"))) as { adminId?: unknown };
+    return typeof data.adminId === "number" ? data.adminId : null;
+  } catch {
+    return null;
+  }
+}
+
 // Semak sama ada peranan admin boleh membuka halaman ini.
 function canAccessRoute(
   role: AdminRole,
@@ -57,6 +67,11 @@ export function AdminGuard({ children }: AdminGuardProps) {
 
   // Another tab signed in as someone else, or signed out: this tab would keep showing the old
   // account while sending the new one's requests, so start again from the current sign-in.
+  // The same account signing in again (e.g. after its session ran out) leaves this tab and its unsaved work alone.
+  const shownId = useRef<number | null>(null);
+  useEffect(() => {
+    shownId.current = admin?.id ?? null;
+  }, [admin]);
   useEffect(() => {
     function onStorage(event: StorageEvent) {
       if (event.key !== null && event.key !== "adminToken") return;
@@ -65,8 +80,9 @@ export function AdminGuard({ children }: AdminGuardProps) {
       try {
         token = localStorage.getItem("adminToken");
       } catch {}
-      if (token) window.location.reload();
-      else router.replace("/admin/login");
+      if (!token) return router.replace("/admin/login");
+      if (shownId.current !== null && tokenAdminId(token) === shownId.current) return;
+      window.location.reload();
     }
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
