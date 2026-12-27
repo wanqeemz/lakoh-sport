@@ -36,13 +36,15 @@ export function ClosuresCard({ facilities }: { facilities: Facility[] }) {
   const [form, setForm] = useState(EMPTY);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
     facilityRequest<{ data: Closure[] }>("/admin/facilities/closures", { signal: controller.signal }, "admin")
-      .then((result) => setClosures(result.data))
+      .then((result) => { setClosures(result.data); setLoadFailed(false); })
       .catch((err) => {
+        if (!controller.signal.aborted) setLoadFailed(true);
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Unable to load closures");
       })
       .finally(() => {
@@ -189,6 +191,8 @@ export function ClosuresCard({ facilities }: { facilities: Facility[] }) {
           <p role="status" className="py-6 text-center text-sm text-muted-foreground">
             <Loader2 className="mr-2 inline size-4 animate-spin" />Loading closures...
           </p>
+        ) : loadFailed ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">The closures could not be loaded. See the message above.</p>
         ) : closures.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">No closures planned. Add public holidays and maintenance days here.</p>
         ) : (

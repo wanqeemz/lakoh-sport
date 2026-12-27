@@ -55,6 +55,23 @@ export function AdminGuard({ children }: AdminGuardProps) {
   const [admin, setAdmin] = useState<AdminProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // Another tab signed in as someone else, or signed out: this tab would keep showing the old
+  // account while sending the new one's requests, so start again from the current sign-in.
+  useEffect(() => {
+    function onStorage(event: StorageEvent) {
+      if (event.key !== null && event.key !== "adminToken") return;
+      if (event.key !== null && event.oldValue === event.newValue) return;
+      let token: string | null = null;
+      try {
+        token = localStorage.getItem("adminToken");
+      } catch {}
+      if (token) window.location.reload();
+      else router.replace("/admin/login");
+    }
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [router]);
+
   useEffect(() => {
     const controller = new AbortController();
 
