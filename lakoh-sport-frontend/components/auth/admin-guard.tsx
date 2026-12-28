@@ -32,6 +32,8 @@ const salesAdminRoutes = [
   "/office/reviews",
   "/office/designs",
   "/office/settings",
+  // Printing an order (the Print buttons on the order page).
+  "/print/orders",
 ];
 
 const AdminRoleContext = createContext<AdminRole | null>(null);
@@ -60,7 +62,7 @@ function tokenAdminId(token: string): number | null {
  * FUNGSI: canAccessRoute
  * APA: Tentukan sama ada peranan boleh membuka halaman Office tertentu.
  *   ADMIN: semua halaman. SALES_ADMIN: hanya halaman dalam salesAdminRoutes (dashboard, orders, payments, facility-bookings,
- *   products, chat, reviews, designs, settings) dan sub-halamannya.
+ *   products, chat, reviews, designs, settings, cetak pesanan) dan sub-halamannya.
  * NOTA: ini hanya untuk paparan. Server menyemak peranan sekali lagi pada setiap permintaan (authorizeAdmin).
  */
 function canAccessRoute(

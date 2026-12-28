@@ -38,7 +38,7 @@ import { sendShippedEmail } from "../services/order-notifications";
 import { invoicePdf } from "../services/invoice";
 import { productColorNames } from "../utils/product-colors";
 import { productionItemsWhere, type TeamArtwork, type TeamArtworkPlacement } from "../utils/team-artwork";
-import { PromoError, reapplyPromo, redeemPromo } from "../utils/promo";
+import { PromoError, lockPromo, reapplyPromo, redeemPromo } from "../utils/promo";
 import {
   notifyCustomerCancelled,
   notifyDesignEdited,
@@ -136,6 +136,10 @@ router.post(
 
       // Mula transaksi. timeout 15000 (di hujung) memberi masa 15 saat untuk semua langkah.
       const order = await prisma.$transaction(async (tx) => {
+        // Must be the first statement: it makes other orders with this code wait, so its limits are counted correctly.
+        // Kunci kod promo DAHULU (sebelum apa-apa bacaan), supaya had penggunaan dikira dengan data terkini.
+        if (promoCode) await lockPromo(tx, promoCode);
+
         // Asingkan barang mengikut jenis, kerana setiap jenis dikira dengan cara berbeza.
         const productItems = items.filter(
           (item): item is ProductRequestItem => item.type !== "CUSTOM_JERSEY" && item.type !== "TEAM_ORDER"
@@ -331,9 +335,9 @@ router.post(
         await reserveStock(tx, [...productOrderItems, ...teamOrderItems]);
 
         // LANGKAH 4: Gunakan kod promo (jika ada).
-        // Promo code: money off the items (not delivery), checked and locked here.
-        // Diskaun hanya ke atas harga BARANG, bukan penghantaran. lock: true mengunci kod promo semasa pesanan dibuat.
-        const redeemed = promoCode ? await redeemPromo(tx, { code: promoCode, customerId, subtotal: total, lock: true }) : null;
+        // Promo code: money off the items (not delivery). The code was locked at the start of the transaction.
+        // Diskaun hanya ke atas harga BARANG, bukan penghantaran. Kod promo sudah dikunci di permulaan transaksi.
+        const redeemed = promoCode ? await redeemPromo(tx, { code: promoCode, customerId, subtotal: total }) : null;
         const discount = redeemed?.discount ?? new Prisma.Decimal(0);
 
         // LANGKAH 5: Kira kos penghantaran.

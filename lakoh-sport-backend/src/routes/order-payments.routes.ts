@@ -4,6 +4,7 @@ import { Router } from "express";
 import prisma from "../config/prisma";
 import { authenticate, type AuthRequest } from "../middleware/auth";
 import { afterOrderPaid } from "../services/order-notifications";
+import { notifyAdmins } from "../services/notifications";
 import {
   StripeConfigurationError,
   amountInSen,
@@ -62,11 +63,12 @@ orderPaymentsRouter.get("/payments/stripe/config", (_req, res) => {
  *   hanya satu yang merekod, dan email/invois (afterOrderPaid) hanya dihantar sekali.
  */
 export async function recordOrderPayment(paymentId: number, orderId: number, session: CheckoutSession) {
+  let retired = false;
   const recorded = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`;
     const current = await tx.payment.findUniqueOrThrow({ where: { id: paymentId } });
     if (current.status !== "UNPAID") {
-      if (current.status === "FAILED") console.warn(`Stripe payment for retired record ${current.id} (order ${orderId}) needs a refund check`);
+      if (current.status === "FAILED") retired = true;
       return false;
     }
     await tx.payment.update({ where: { id: paymentId }, data: { status: "PAID", paidAt: new Date(), method: sessionMethod(session) } });
@@ -75,6 +77,18 @@ export async function recordOrderPayment(paymentId: number, orderId: number, ses
     return true;
   });
   if (recorded) void afterOrderPaid(orderId);
+  // Money arrived on a bill that was already closed (order cancelled or its total changed): the office must refund it.
+  // Wang masuk untuk bil yang sudah ditutup (pesanan dibatalkan atau jumlahnya berubah): beritahu Office supaya direfund.
+  if (retired) {
+    console.warn(`Stripe payment for retired record ${paymentId} (order ${orderId}) needs a refund check`);
+    void notifyAdmins({
+      type: "PAYMENT_NEEDS_REFUND",
+      title: `Refund needed · order #${orderId}`,
+      body: "A customer paid a bill that was already closed (the order was cancelled or its total changed). Check it in Stripe and refund it.",
+      link: `/office/orders/${orderId}`,
+      dedupeKey: `payment:${paymentId}:retired`,
+    });
+  }
   return recorded;
 }
 

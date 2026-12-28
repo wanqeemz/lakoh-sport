@@ -5,6 +5,7 @@ import prisma from "../config/prisma";
 import { Prisma } from "../generated/prisma/client";
 import { authenticateAdmin } from "../middleware/admin-auth";
 import { authorizeAdmin } from "../middleware/authorizeAdmin";
+import { SOLD_ORDER } from "../services/sales-report";
 
 export const adminCustomersRouter = Router();
 adminCustomersRouter.use(authenticateAdmin, authorizeAdmin("ADMIN"));
@@ -43,7 +44,7 @@ adminCustomersRouter.get("/:id", async (req, res) => {
     const [total, orders, paid] = await prisma.$transaction([
       prisma.order.count({ where }),
       prisma.order.findMany({ where, select: { id: true, orderNumber: true, total: true, paymentStatus: true, status: true, createdAt: true }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (page - 1) * pageSize, take: pageSize }),
-      prisma.order.aggregate({ where: { ...where, paymentStatus: "PAID" }, _sum: { total: true } }),
+      prisma.order.aggregate({ where: { ...where, ...SOLD_ORDER }, _sum: { total: true } }),
     ]);
     return res.json({ success: true, data: { ...customer, orders, paidTotal: paid._sum.total ?? "0", orderCount: total }, pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } });
   } catch {

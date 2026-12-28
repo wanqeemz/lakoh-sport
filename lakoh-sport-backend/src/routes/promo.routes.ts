@@ -58,7 +58,6 @@ promoRouter.post("/check", authenticate, checkLimit, async (req: AuthRequest, re
       code: body.data.code,
       customerId: req.customerId!,
       subtotal: new Prisma.Decimal(body.data.subtotal).toDecimalPlaces(2),
-      lock: false,
     });
     res.json({
       success: true,

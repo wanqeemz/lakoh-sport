@@ -61,12 +61,22 @@ const countedUse = (promoCodeId: number, extra: Prisma.OrderWhereInput = {}): Pr
 });
 
 // Semak kod promo untuk pelanggan ini dan kira diskaunnya.
-// Baris promo dikunci supaya dua pesanan tidak boleh mengambil penggunaan terakhir serentak.
+// Semasa memesan, baris promo dikunci dahulu (lockPromo) supaya dua pesanan tidak boleh mengambil penggunaan terakhir serentak.
 /**
  * Checks a promo code for this customer and items subtotal, and works out the
- * discount. Inside a transaction the promo row is locked, so two orders can't
- * both take the last use. Throws PromoError with a customer-facing message.
+ * discount. When ordering, call lockPromo first in the transaction, so two orders
+ * can't both take the last use. Throws PromoError with a customer-facing message.
  */
+/**
+ * FUNGSI: lockPromo
+ * APA: Kunci baris kod promo sehingga transaksi selesai, supaya pesanan lain dengan kod yang sama menunggu.
+ * PENTING: mesti menjadi arahan PERTAMA dalam transaksi pesanan. MySQL (REPEATABLE READ) mengambil "gambar" data
+ *   pada bacaan pertama; jika kunci diambil selepas itu, kiraan penggunaan sudah lapuk dan had kod boleh dilebihi.
+ */
+export async function lockPromo(tx: Tx, code: string) {
+  await tx.$queryRaw`SELECT id FROM promo_codes WHERE code = ${normalizePromoCode(code)} FOR UPDATE`;
+}
+
 /**
  * FUNGSI: redeemPromo
  * APA: Semak sama ada pelanggan BOLEH guna kod ini sekarang, dan kira diskaunnya.
@@ -75,7 +85,6 @@ const countedUse = (promoCodeId: number, extra: Prisma.OrderWhereInput = {}): Pr
  *   - code: kod yang ditaip pelanggan.
  *   - customerId: siapa yang guna.
  *   - subtotal: jumlah barang.
- *   - lock: true semasa membuat pesanan sebenar (kunci baris promo), false semasa sekadar menyemak.
  * OUTPUT: { promo, discount } jika sah. Jika tidak sah, baling PromoError dengan sebab yang jelas.
  * SEMAKAN, satu demi satu:
  *   1. Kod kosong -> "Enter a promo code."
@@ -85,16 +94,15 @@ const countedUse = (promoCodeId: number, extra: Prisma.OrderWhereInput = {}): Pr
  *   5. Had jumlah penggunaan untuk semua pelanggan (usageLimit) sudah penuh.
  *   6. Had setiap pelanggan (perCustomerLimit) sudah dicapai oleh pelanggan ini.
  *   7. Diskaun yang dikira mesti lebih daripada RM0.
- * KENAPA KUNCI (FOR UPDATE): jika kod hanya tinggal 1 penggunaan dan dua pelanggan membuat
+ * KENAPA KUNCI (lockPromo, dipanggil dahulu semasa membuat pesanan): jika kod hanya tinggal 1 penggunaan dan dua pelanggan membuat
  *   pesanan serentak, kunci memastikan seorang menunggu yang lain selesai. Jadi hanya seorang dapat.
  */
 export async function redeemPromo(
   tx: Tx,
-  { code, customerId, subtotal, lock }: { code: string; customerId: number; subtotal: Prisma.Decimal; lock: boolean }
+  { code, customerId, subtotal }: { code: string; customerId: number; subtotal: Prisma.Decimal }
 ): Promise<{ promo: PromoCode; discount: Prisma.Decimal }> {
   const wanted = normalizePromoCode(code);
   if (!wanted) throw new PromoError("Enter a promo code.");
-  if (lock) await tx.$queryRaw`SELECT id FROM promo_codes WHERE code = ${wanted} FOR UPDATE`;
 
   const promo = await tx.promoCode.findUnique({ where: { code: wanted } });
   if (!promo || !promo.isActive) throw new PromoError("This promo code isn't valid.");

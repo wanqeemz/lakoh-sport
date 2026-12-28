@@ -184,6 +184,13 @@ function ProductFormFields({ product, onSuccess, allSizes }: ProductFormProps & 
       }
       const offered = data.variants.filter((variant) => variant.offered);
 
+      // The stock this form was opened with, so sales made meanwhile are kept (the backend applies only the change).
+      // Stok semasa borang dibuka: jika ada jualan ketika borang terbuka, ia tidak ditimpa.
+      const seen = (color: string, size: string) => {
+        const seenStock = product?.variants?.find((variant) => (variant.color ?? "") === color && variant.size === size)?.stock;
+        return seenStock === undefined ? {} : { seenStock };
+      };
+
       const payload = {
         code: data.code.trim() || null,
         name: data.name,
@@ -198,8 +205,8 @@ function ProductFormFields({ product, onSuccess, allSizes }: ProductFormProps & 
         sizeChart: data.category === "JERSEY" || data.category === "PANTS" ? sizeChartPayload(sizeChart, offeredSizes) : null,
         // With colours: one line per colour and size.
         variants: savedColorList.length
-          ? savedColorList.flatMap((color) => offered.map(({ size }) => ({ color: color.name, size, stock: color.stock[size] ?? 0 })))
-          : offered.map(({ size, stock }) => ({ size, stock })),
+          ? savedColorList.flatMap((color) => offered.map(({ size }) => ({ color: color.name, size, stock: color.stock[size] ?? 0, ...seen(color.name, size) })))
+          : offered.map(({ size, stock }) => ({ size, stock, ...seen("", size) })),
       };
 
       if (product) {

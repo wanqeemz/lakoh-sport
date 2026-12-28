@@ -13,9 +13,9 @@ const allowedTransitions: Record<OrderStatus, OrderStatus[]> = {
     OrderStatus.CANCELLED,
   ],
 
-  PROCESSING: [
-    OrderStatus.COMPLETED,
-  ],
+  // COMPLETED tidak boleh ditetapkan terus oleh staf: pesanan selesai hanya selepas dibayar, dihantar dan
+  // disahkan diterima (pelanggan tekan "Order received", atau automatik). Lihat services/order-received.ts.
+  PROCESSING: [],
 
   COMPLETED: [],
 

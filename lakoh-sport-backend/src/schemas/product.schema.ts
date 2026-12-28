@@ -48,6 +48,9 @@ const productVariantSchema = z.object({
     .number()
     .int()
     .min(0, "Stock cannot be negative"),
+  // The stock shown when the edit form was opened, so sales made while editing aren't overwritten.
+  // Stok semasa borang ubah dibuka: jualan yang berlaku ketika borang terbuka tidak hilang.
+  seenStock: z.number().int().optional(),
 });
 
 // Semua medan produk yang dihantar dari borang Office.

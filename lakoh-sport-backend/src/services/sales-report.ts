@@ -5,6 +5,7 @@ import path from "path";
 import PDFDocument from "pdfkit";
 
 import prisma from "../config/prisma";
+import type { Prisma } from "../generated/prisma/client";
 import { getCompanySettings } from "./invoice";
 import { LOW_STOCK_LIMIT } from "./scheduler";
 
@@ -56,6 +57,12 @@ function myt(date: Date) {
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
+/** What counts as income: paid and not cancelled (a cancelled paid order or booking is owed a refund). */
+// Yang dikira sebagai jualan: sudah DIBAYAR dan TIDAK dibatalkan. Pesanan/tempahan yang dibayar tetapi batal
+// (atau tempahan yang tamat tempoh) perlu dipulangkan wangnya, jadi ia bukan hasil jualan.
+export const SOLD_ORDER = { paymentStatus: "PAID", status: { not: "CANCELLED" } } satisfies Prisma.OrderWhereInput;
+export const SOLD_BOOKING = { paymentStatus: "PAID", status: { notIn: ["CANCELLED", "EXPIRED"] } } satisfies Prisma.FacilityBookingWhereInput;
+
 // Kira jumlah jualan, bilangan pesanan dan tempahan dalam tempoh itu.
 /**
  * FUNGSI: totals
@@ -68,11 +75,11 @@ async function totals(period: ReportPeriod) {
   const placed = { gte: start, lt: end };
   const [orders, bookings, newCustomers, allOrders, cancelled] = await Promise.all([
     prisma.order.findMany({
-      where: { paymentStatus: "PAID", createdAt: placed },
+      where: { ...SOLD_ORDER, createdAt: placed },
       select: { id: true, total: true, discount: true, shippingFee: true, createdAt: true },
     }),
     prisma.facilityBooking.findMany({
-      where: { paymentStatus: "PAID", createdAt: placed },
+      where: { ...SOLD_BOOKING, createdAt: placed },
       select: { total: true, createdAt: true, startsAt: true, endsAt: true },
     }),
     prisma.customer.count({ where: { createdAt: placed } }),
@@ -143,7 +150,7 @@ export async function buildSalesReport(period: ReportPeriod) {
 
   // What sold: shop products by product, custom jerseys together.
   const items = await prisma.orderItem.findMany({
-    where: { order: { paymentStatus: "PAID", createdAt: { gte: start, lt: end } } },
+    where: { order: { ...SOLD_ORDER, createdAt: { gte: start, lt: end } } },
     select: { productId: true, itemName: true, quantity: true, price: true, previewImageUrl: true, customDesign: true, product: { select: { name: true } } },
   });
   const sold = new Map<string, { name: string; productId: number | null; quantity: number; revenue: number }>();
@@ -165,7 +172,7 @@ export async function buildSalesReport(period: ReportPeriod) {
 
   // How customers paid (orders).
   const payments = await prisma.payment.findMany({
-    where: { status: "PAID", order: { paymentStatus: "PAID", createdAt: { gte: start, lt: end } } },
+    where: { status: "PAID", order: { ...SOLD_ORDER, createdAt: { gte: start, lt: end } } },
     select: { provider: true, method: true, amount: true },
   });
   const methods = new Map<string, { label: string; count: number; amount: number }>();

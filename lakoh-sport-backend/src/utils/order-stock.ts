@@ -23,6 +23,8 @@ type StockLine = { productId: number | null; color?: string | null; size: string
  * KENAPA: supaya setiap varian stok dikemas kini SEKALI sahaja dengan jumlah penuh,
  *   dan semakan "stok cukup?" adalah tepat untuk jumlah keseluruhan.
  * CARA: guna Map dengan kunci "productId:warna:saiz".
+ * SUSUNAN: hasil sentiasa disusun ikut produk, warna, saiz. Jadi dua pesanan serentak dengan barang yang sama
+ *   mengunci stok dalam urutan yang sama, dan tidak saling menunggu (deadlock) walaupun susunan troli berbeza.
  */
 function groupLines(lines: StockLine[]) {
   const grouped = new Map<string, { productId: number; color: string; size: string; quantity: number }>();
@@ -34,7 +36,7 @@ function groupLines(lines: StockLine[]) {
     if (current) current.quantity += line.quantity;
     else grouped.set(key, { productId: line.productId, color, size: line.size, quantity: line.quantity });
   }
-  return [...grouped.values()];
+  return [...grouped.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, line]) => line);
 }
 
 // Tolak stok. Jika stok tidak cukup, batalkan dengan ralat OUT_OF_STOCK (tiada overselling).
@@ -118,9 +120,10 @@ export type ChangeStatusResult =
  *   1. "SELECT ... FOR UPDATE" mengunci baris pesanan, supaya dua perubahan serentak
  *      tidak boleh kedua-duanya lulus semakan.
  *   2. Cari pesanan (dan barangnya). Tiada -> NOT_FOUND.
- *   3. canUpdateOrderStatus() semak peralihan dibenarkan (contoh COMPLETED tidak boleh kembali ke PENDING).
+ *   3. canUpdateOrderStatus() semak peralihan dibenarkan (contoh COMPLETED tidak boleh kembali ke PENDING,
+ *      dan staf tidak boleh menetapkan COMPLETED terus).
  *   4. Pesanan yang sudah dihantar tidak boleh dibatalkan -> ALREADY_SHIPPED.
- *   5. Simpan status baru. Jika COMPLETED, tarikh penghantaran yang belum ada diisi sekali.
+ *   5. Simpan status baru.
  *   6. Simpan sejarah status (OrderStatusHistory) untuk jejak audit.
  *   7. Jika CANCELLED: pulangkan stok, tandakan bayaran yang belum dibayar sebagai FAILED,
  *      dan kumpul id sesi Stripe supaya pautan bayaran lama ditutup selepas transaksi selesai.
@@ -149,14 +152,7 @@ export async function changeOrderStatus(
     return { error: "ALREADY_SHIPPED" };
   }
 
-  const now = new Date();
-  const order = await tx.order.update({
-    where: { id: orderId },
-    data:
-      status === OrderStatus.COMPLETED
-        ? { status, shippingStatus: "DELIVERED", readyToShipAt: existing.readyToShipAt ?? now, shippedAt: existing.shippedAt ?? now, deliveredAt: existing.deliveredAt ?? now }
-        : { status },
-  });
+  const order = await tx.order.update({ where: { id: orderId }, data: { status } });
   await tx.orderStatusHistory.create({ data: { orderId, status } });
 
   let cancelledBills: string[] = [];

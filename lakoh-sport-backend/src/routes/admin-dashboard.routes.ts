@@ -2,6 +2,8 @@
 import { Router } from "express";
 import prisma from "../config/prisma";
 import { authenticateAdmin, type AdminAuthRequest } from "../middleware/admin-auth";
+import { LOW_STOCK_LIMIT } from "../services/scheduler";
+import { SOLD_ORDER } from "../services/sales-report";
 
 export const adminDashboardRouter = Router();
 // Semua staf yang log masuk boleh membuka dashboard, tetapi isinya berbeza ikut peranan (lihat di bawah).
@@ -31,7 +33,7 @@ export function dashboardMonths(now = new Date()) {
  * ROUTE: GET /api/admin/dashboard
  * SEMUA STAF: inventori (bilangan produk, jumlah jersi custom dipesan, varian stok rendah iaitu 5 unit atau kurang).
  * SALES ADMIN: berhenti di sini, hanya inventori.
- * ADMIN SAHAJA: jumlah pesanan, pelanggan, hasil jualan (pesanan DIBAYAR), pesanan belum dibayar, menunggu penghantaran,
+ * ADMIN SAHAJA: jumlah pesanan, pelanggan, hasil jualan (pesanan DIBAYAR dan tidak dibatalkan), pesanan belum dibayar, menunggu penghantaran,
  *   bilangan ikut status, 5 pesanan terbaru, dan jualan setiap bulan untuk graf.
  * Semua dikira dalam satu transaksi supaya angka konsisten antara satu sama lain.
  */
@@ -41,21 +43,24 @@ adminDashboardRouter.get("/", async (req: AdminAuthRequest, res) => {
     const data = await prisma.$transaction(async tx => {
       const products = await tx.product.count();
       const customJerseysOrdered = (await tx.orderItem.aggregate({ where: { previewImageUrl: { not: null }, order: { status: { not: "CANCELLED" } } }, _sum: { quantity: true } }))._sum.quantity ?? 0;
-      const lowStockCount = await tx.productVariant.count({ where: { stock: { lte: 5 } } });
-      const lowStock = await tx.productVariant.findMany({ where: { stock: { lte: 5 } }, select: { id: true, productId: true, color: true, size: true, stock: true, product: { select: { name: true } } }, orderBy: [{ stock: "asc" }, { id: "asc" }], take: 5 });
+      // Same rule as the low-stock alerts and the sales report: products hidden from the shop don't count.
+      // Peraturan sama seperti amaran stok dan laporan jualan: produk yang disembunyikan tidak dikira.
+      const lowStockWhere = { stock: { lte: LOW_STOCK_LIMIT }, product: { isActive: true } };
+      const lowStockCount = await tx.productVariant.count({ where: lowStockWhere });
+      const lowStock = await tx.productVariant.findMany({ where: lowStockWhere, select: { id: true, productId: true, color: true, size: true, stock: true, product: { select: { name: true } } }, orderBy: [{ stock: "asc" }, { id: "asc" }], take: 5 });
       const inventory = { products, customJerseysOrdered, lowStockCount, lowStock };
       if (req.adminRole === "SALES_ADMIN") return { role: "SALES_ADMIN" as const, inventory };
       if (req.adminRole !== "ADMIN") throw new Error("FORBIDDEN");
       const orders = await tx.order.count();
       const customers = await tx.customer.count();
-      const paid = await tx.order.aggregate({ where: { paymentStatus: "PAID" }, _sum: { total: true }, _count: true });
+      const paid = await tx.order.aggregate({ where: SOLD_ORDER, _sum: { total: true }, _count: true });
       const statusCounts = await tx.order.groupBy({ by: ["status"], _count: { _all: true } });
       const unpaid = await tx.order.count({ where: { paymentStatus: "UNPAID", status: { not: "CANCELLED" } } });
       const awaitingShipment = await tx.order.count({ where: { paymentStatus: "PAID", status: { not: "CANCELLED" }, shippingStatus: { in: ["NOT_SHIPPED", "READY_TO_SHIP"] } } });
       const recentOrders = await tx.order.findMany({ select: { id: true, orderNumber: true, total: true, status: true, paymentStatus: true, createdAt: true, customer: { select: { name: true } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 6 });
       const revenueTrend = [];
       for (const month of months) {
-        const result = await tx.order.aggregate({ where: { paymentStatus: "PAID", createdAt: { gte: month.start, lt: month.end } }, _sum: { total: true } });
+        const result = await tx.order.aggregate({ where: { ...SOLD_ORDER, createdAt: { gte: month.start, lt: month.end } }, _sum: { total: true } });
         revenueTrend.push({ label: month.label, total: result._sum.total?.toString() ?? "0" });
       }
       return { role: "ADMIN" as const, inventory, metrics: { orders, customers, revenue: paid._sum.total?.toString() ?? "0", paidOrders: paid._count, unpaid, awaitingShipment }, statusCounts: statusCounts.map(item => ({ status: item.status, count: item._count._all })), recentOrders, revenueTrend };

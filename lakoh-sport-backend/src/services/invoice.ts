@@ -45,7 +45,8 @@ const invoiceNumber = (id: number, issuedAt: Date) => `INV-${issuedAt.getFullYea
  *   2. Pesanan belum dibayar -> null (tiada invois).
  *   3. Cipta invois dengan SALINAN maklumat syarikat semasa, supaya invois lama tidak berubah walaupun
  *      maklumat syarikat ditukar kemudian. Nombor sementara TMP-..., kemudian nombor sebenar dari id invois.
- *   4. Jika dua permintaan mencipta serentak, kekangan unik (P2002) menolak yang kedua dan invois pertama dipulangkan.
+ *   4. Jika dua permintaan mencipta serentak (contoh bayaran direkod semasa pelanggan memuat turun), pesanan dikunci
+ *      supaya yang kedua menunggu dan menerima invois yang sama. Kekangan unik (P2002) ialah perlindungan terakhir.
  */
 export async function ensureInvoice(orderId: number) {
   const existing = await prisma.invoice.findUnique({ where: { orderId } });
@@ -55,6 +56,10 @@ export async function ensureInvoice(orderId: number) {
   const company = await getCompanySettings();
   try {
     return await prisma.$transaction(async (tx) => {
+      // One at a time per order: the payment itself and a download may ask for the invoice at the same moment.
+      await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`;
+      const issued = await tx.invoice.findUnique({ where: { orderId } });
+      if (issued) return issued;
       const issuedAt = new Date();
       const created = await tx.invoice.create({ data: { orderId, number: `TMP-${orderId}`, issuedAt, company } });
       return tx.invoice.update({ where: { id: created.id }, data: { number: invoiceNumber(created.id, issuedAt) } });

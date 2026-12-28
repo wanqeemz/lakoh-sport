@@ -36,6 +36,41 @@ async function rejectUnknownSizes(variants: { size: string }[], res: import("exp
   return true;
 }
 
+// VariantInput: satu saiz (dan warna) produk daripada borang Office, sudah disemak oleh Zod.
+type VariantInput = { color: string; size: string; stock: number; seenStock?: number };
+
+/**
+ * FUNGSI: saveVariants
+ * APA: Kemas kini saiz/warna dan stok sesuatu produk tanpa memadam baris yang sedia ada.
+ * CARA:
+ *   1. Kunci semua varian produk ini, supaya pesanan serentak menunggu.
+ *   2. Varian yang tiada lagi dalam borang dipadam; yang baru dicipta.
+ *   3. Varian sedia ada: jika borang menghantar seenStock (stok semasa borang dibuka), hanya PERUBAHAN yang
+ *      dibuat oleh staf digunakan ke atas stok semasa. Contoh: dibuka 10, 2 terjual, staf tidak ubah -> kekal 8.
+ * KENAPA TIDAK padam dan cipta semula: jualan semasa borang terbuka akan hilang, dan tanda amaran stok rendah
+ *   (lowStockNotifiedAt) hilang, lalu amaran yang sama dihantar berulang kali.
+ */
+async function saveVariants(tx: Prisma.TransactionClient, productId: number, variants: VariantInput[]) {
+  await tx.$queryRaw`SELECT id FROM product_variants WHERE productId = ${productId} ORDER BY color, size FOR UPDATE`;
+  const current = await tx.productVariant.findMany({ where: { productId } });
+  const keyOf = (variant: { color: string; size: string }) => `${variant.color}|${variant.size}`;
+  const left = new Map(current.map((variant) => [keyOf(variant), variant]));
+  const added: VariantInput[] = [];
+  for (const variant of variants) {
+    const existing = left.get(keyOf(variant));
+    if (!existing) {
+      added.push(variant);
+      continue;
+    }
+    left.delete(keyOf(variant));
+    const stock = variant.seenStock === undefined ? variant.stock : Math.max(0, existing.stock + variant.stock - variant.seenStock);
+    if (stock !== existing.stock) await tx.productVariant.update({ where: { id: existing.id }, data: { stock } });
+  }
+  // Delete first: a colour respelled in another case would clash with the old row.
+  if (left.size) await tx.productVariant.deleteMany({ where: { id: { in: [...left.values()].map((variant) => variant.id) } } });
+  if (added.length) await tx.productVariant.createMany({ data: added.map(({ color, size, stock }) => ({ productId, color, size, stock })) });
+}
+
 // router: route produk, dipasang di /api/products. Melihat produk adalah awam; menambah/mengubah perlu staf.
 const router = Router();
 
@@ -237,7 +272,7 @@ router.post(
         colors: colorsData(req.body.colors),
 
         variants: {
-          create: req.body.variants,
+          create: (req.body.variants as VariantInput[]).map(({ color, size, stock }) => ({ color, size, stock })),
         },
       },
 
@@ -340,7 +375,9 @@ router.put(
       }
 
       const product = await prisma.$transaction(async (tx) => {
-      const updatedProduct = await tx.product.update({
+      // Stock first: orders also lock the sizes before anything else on the product.
+      await saveVariants(tx, id, req.body.variants);
+      await tx.product.update({
         where: { id },
         data: {
           name: req.body.name,
@@ -357,27 +394,6 @@ router.put(
           // Left out of the request = keep the current colours (the variants must still match them).
           ...(req.body.colors === undefined ? {} : { colors: colorsData(req.body.colors) }),
         },
-      });
-
-      await tx.productVariant.deleteMany({
-        where: {
-          productId: id,
-        },
-      });
-
-      await tx.productVariant.createMany({
-        data: req.body.variants.map(
-          (variant: {
-            color: string;
-            size: string;
-            stock: number;
-          }) => ({
-            productId: id,
-            color: variant.color,
-            size: variant.size,
-            stock: variant.stock,
-          })
-        ),
       });
 
       return tx.product.findUnique({

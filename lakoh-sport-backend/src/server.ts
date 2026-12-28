@@ -44,6 +44,11 @@ import { companyRouter } from "./routes/company.routes";
 const app = express();
 // Don't advertise the framework in every API response.
 app.disable("x-powered-by");
+// Live, requests arrive through one reverse proxy (Caddy). Use the visitor address it adds, not the proxy's own,
+// or the rate limits (sign-in, codes, promo checks) would be shared by everyone.
+// Di server sebenar, semua permintaan masuk melalui SATU proksi (Caddy). Ambil IP pelawat yang ditambah oleh Caddy;
+// jika tidak, had cubaan (log masuk, kod email, promo) dikongsi oleh semua pelawat.
+app.set("trust proxy", 1);
 
 // Stripe signs the raw body: this must come before the JSON parser.
 /**
