@@ -347,9 +347,26 @@ model Admin {
   notifications     Notification[]
   pushSubscriptions PushSubscription[]
   chatMessages      ChatMessage[]
+  passwordResets    AdminPasswordReset[]
 
   @@index([role])
   @@map("admins")
+}
+
+// "Forgot password" links for office accounts; same rules as PasswordReset.
+// Token untuk set semula kata laluan staf Office.
+model AdminPasswordReset {
+  id        Int       @id @default(autoincrement())
+  adminId   Int
+  tokenHash String    @unique @db.Char(64)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  admin Admin @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+  @@map("admin_password_resets")
 }
 
 // STOK: bilangan stok bagi setiap gabungan produk + warna + saiz.

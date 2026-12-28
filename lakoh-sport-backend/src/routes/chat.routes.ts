@@ -7,7 +7,7 @@ import { authenticate, type AuthRequest } from "../middleware/auth";
 import { authenticateAdmin, type AdminAuthRequest } from "../middleware/admin-auth";
 import { authorizeAdmin } from "../middleware/authorizeAdmin";
 import { rateLimit } from "../middleware/rate-limit";
-import { notifyAdmins, notifyCustomer } from "../services/notifications";
+import { notifyAdmins, notifyCustomer, pushAdmins, pushCustomer } from "../services/notifications";
 import { readAttachment, removeAttachment, type StoredAttachment } from "../utils/chat-attachments";
 
 /**
@@ -28,18 +28,24 @@ import { readAttachment, removeAttachment, type StoredAttachment } from "../util
 export const chatRouter = Router();
 export const adminChatRouter = Router();
 
+// PAGE: paling banyak 100 mesej dihantar dalam satu permintaan.
 const PAGE = 100;
 const MAX_OPEN_THREADS = 5;
+// bodySchema: teks mesej, maksimum 1000 aksara (boleh kosong jika ada lampiran).
 const bodySchema = z.object({ body: z.string().trim().max(1000, "Messages can be up to 1000 characters").default("") }).strict();
+// newThreadSchema: perbualan baru (topik dan mesej pertama).
 const newThreadSchema = z
   .object({
     subject: z.string().trim().max(80, "Keep the topic under 80 characters").optional(),
     body: z.string().trim().max(1000, "Messages can be up to 1000 characters").optional(),
   })
   .strict();
+// statusSchema: status perbualan, OPEN (aktif) atau CLOSED (selesai).
 const statusSchema = z.object({ status: z.enum(["OPEN", "CLOSED"]) }).strict();
+// sendLimit: maksimum 15 mesej seminit bagi setiap pengguna (elak spam).
 const sendLimit = rateLimit({ name: "chat", windowMs: 60 * 1000, max: 15, message: "You're sending messages too quickly. Please wait a moment." });
 
+// messageSelect: medan mesej yang dihantar ke pelayar (pengirim, teks, lampiran, masa dibaca).
 const messageSelect = {
   id: true,
   sender: true,
@@ -67,6 +73,7 @@ type MessageRow = {
 };
 
 // Tetapan chat (waktu operasi, mesej sambutan).
+// FUNGSI: getSettings - tetapan chat (nombor WhatsApp, waktu operasi, ucapan alu-aluan); dicipta dengan nilai lalai jika belum ada.
 async function getSettings() {
   return (
     (await prisma.chatSettings.findUnique({ where: { id: 1 } })) ??
@@ -74,6 +81,7 @@ async function getSettings() {
   );
 }
 
+// FUNGSI: settingsJson - bentuk tetapan chat yang dihantar ke pelayar.
 function settingsJson(settings: Awaited<ReturnType<typeof getSettings>>) {
   return { whatsappNumber: settings.whatsappNumber, replyHours: settings.replyHours, welcome: settings.welcome };
 }
@@ -81,11 +89,17 @@ function settingsJson(settings: Awaited<ReturnType<typeof getSettings>>) {
 // An admin counts as online while the office has made a request in the last 2 minutes.
 const ONLINE_MS = 2 * 60 * 1000;
 // Semak sama ada ada admin yang 'online' sekarang.
+/**
+ * FUNGSI: officeOnline
+ * APA: true jika ada staf yang aktif di Office baru-baru ini (lastSeenAt, dikemas kini oleh admin-auth.ts).
+ * Kotak chat pelanggan menggunakannya untuk menunjukkan "online" atau "kami akan membalas secepat mungkin".
+ */
 async function officeOnline() {
   const admin = await prisma.admin.findFirst({ where: { lastSeenAt: { gte: new Date(Date.now() - ONLINE_MS) } }, select: { id: true } });
   return Boolean(admin);
 }
 
+// FUNGSI: messageJson - bentuk satu mesej untuk pelayar.
 function messageJson(message: MessageRow) {
   return {
     id: message.id,
@@ -102,6 +116,7 @@ function messageJson(message: MessageRow) {
 }
 
 /** Short text for previews and notifications. */
+// FUNGSI: preview - teks pendek mesej terakhir untuk senarai perbualan; jika hanya lampiran, tunjuk nama fail.
 function preview(body: string, attachment: { name: string; type: string } | null | undefined) {
   if (body) return body.slice(0, 200);
   if (!attachment) return "";
@@ -110,6 +125,7 @@ function preview(body: string, attachment: { name: string; type: string } | null
 
 /** Messages after `after` (or the latest page), oldest first. */
 // Dapatkan mesej dalam satu perbualan (hanya yang baru jika 'after' diberi).
+// FUNGSI: messagesOf - mesej satu perbualan, atau hanya mesej selepas id tertentu (untuk semakan mesej baru berkala).
 async function messagesOf(threadId: number, afterParam: unknown) {
   const after = Number(afterParam);
   if (Number.isSafeInteger(after) && after > 0) {
@@ -120,6 +136,7 @@ async function messagesOf(threadId: number, afterParam: unknown) {
   return rows.reverse().map(messageJson);
 }
 
+// threadSelect: medan perbualan untuk senarai (topik, status, mesej terakhir, pelanggan).
 const threadSelect = {
   id: true,
   subject: true,
@@ -140,6 +157,7 @@ type ThreadRow = {
   messages: { body: string; sender: string; createdAt: Date; attachmentName: string | null; attachmentType: string | null }[];
 };
 
+// FUNGSI: threadJson - bentuk satu perbualan bersama bilangan mesej belum dibaca.
 function threadJson(thread: ThreadRow, unread: number) {
   const last = thread.messages[0];
   return {
@@ -156,17 +174,20 @@ function threadJson(thread: ThreadRow, unread: number) {
   };
 }
 
+// FUNGSI: unreadByThread - kira mesej belum dibaca bagi setiap perbualan, daripada pihak lain (pelanggan atau staf).
 async function unreadByThread(threadIds: number[], sender: "CUSTOMER" | "ADMIN") {
   if (!threadIds.length) return new Map<number, number>();
   const rows = await prisma.chatMessage.groupBy({ by: ["threadId"], where: { threadId: { in: threadIds }, sender, readAt: null }, _count: { _all: true } });
   return new Map(rows.map((row) => [row.threadId, row._count._all]));
 }
 
+// FUNGSI: idParam - tukar id dalam URL kepada nombor yang sah.
 function idParam(param: unknown) {
   const id = Number(param);
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
+// FUNGSI: fail - catat ralat dalam log dan balas mesej umum kepada pengguna.
 function fail(res: Response, error: unknown, message: string) {
   console.error(message, error);
   return res.status(500).json({ success: false, message });
@@ -174,6 +195,11 @@ function fail(res: Response, error: unknown, message: string) {
 
 /** Body text and optional attachment of a new message; sends the 400 itself when invalid. */
 // Baca mesej yang dihantar (teks dan/atau lampiran) dari request.
+/**
+ * FUNGSI: readMessage
+ * APA: Baca mesej yang dihantar: lampiran (jika ada, disemak dan disimpan oleh readAttachment) dan teks.
+ * PERATURAN: mesti ada teks ATAU lampiran. Jika teks tidak sah, lampiran yang baru disimpan dipadam semula.
+ */
 async function readMessage(req: AuthRequest | AdminAuthRequest, res: Response) {
   const attachment = await readAttachment(req, res);
   if (attachment === undefined) return null;
@@ -190,12 +216,14 @@ async function readMessage(req: AuthRequest | AdminAuthRequest, res: Response) {
   return { body: parsed.data.body, attachment };
 }
 
+// attachmentData: medan lampiran untuk disimpan dalam mesej (URL, nama, jenis, saiz).
 const attachmentData = (attachment: StoredAttachment | null) =>
   attachment ? { attachmentUrl: attachment.url, attachmentName: attachment.name, attachmentType: attachment.type, attachmentSize: attachment.size } : {};
 
 /* ---------- Customer ---------- */
 
 // --- Route untuk PELANGGAN ---
+// ROUTE: GET /api/chat/settings (AWAM) - tetapan kotak chat dan sama ada Office sedang online.
 chatRouter.get("/settings", async (_req, res) => {
   try {
     const [settings, online] = await Promise.all([getSettings(), officeOnline()]);
@@ -205,6 +233,7 @@ chatRouter.get("/settings", async (_req, res) => {
   }
 });
 
+// ROUTE: GET /api/chat/unread - bilangan mesej belum dibaca untuk pelanggan (titik merah pada butang chat).
 chatRouter.get("/unread", authenticate, async (req: AuthRequest, res) => {
   try {
     const unread = await prisma.chatMessage.count({ where: { thread: { customerId: req.customerId! }, sender: "ADMIN", readAt: null } });
@@ -214,6 +243,7 @@ chatRouter.get("/unread", authenticate, async (req: AuthRequest, res) => {
   }
 });
 
+// ROUTE: GET /api/chat/threads - perbualan pelanggan ini.
 chatRouter.get("/threads", authenticate, async (req: AuthRequest, res) => {
   try {
     const threads = await prisma.chatThread.findMany({ where: { customerId: req.customerId! }, orderBy: { lastMessageAt: "desc" }, take: 50, select: threadSelect });
@@ -225,6 +255,7 @@ chatRouter.get("/threads", authenticate, async (req: AuthRequest, res) => {
 });
 
 // POST: pelanggan mulakan perbualan baru.
+// ROUTE: POST /api/chat/threads - mula perbualan baru dengan mesej pertama; Office dimaklumkan.
 chatRouter.post("/threads", authenticate, sendLimit, async (req: AuthRequest, res) => {
   const parsed = newThreadSchema.safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0]?.message });
@@ -250,6 +281,7 @@ chatRouter.post("/threads", authenticate, sendLimit, async (req: AuthRequest, re
 });
 
 /** The customer's own conversation, or null (404 sent). */
+// FUNGSI: ownThread - pastikan perbualan itu milik pelanggan yang log masuk (pelanggan lain mendapat 404).
 async function ownThread(req: AuthRequest, res: Response) {
   const id = idParam(req.params.id);
   const thread = id ? await prisma.chatThread.findFirst({ where: { id, customerId: req.customerId! }, select: threadSelect }) : null;
@@ -260,6 +292,7 @@ async function ownThread(req: AuthRequest, res: Response) {
   return thread;
 }
 
+// ROUTE: GET /api/chat/threads/:id - mesej satu perbualan milik pelanggan ini.
 chatRouter.get("/threads/:id", authenticate, async (req: AuthRequest, res) => {
   try {
     const thread = await ownThread(req, res);
@@ -274,9 +307,12 @@ chatRouter.get("/threads/:id", authenticate, async (req: AuthRequest, res) => {
   }
 });
 
-async function alertOffice(customerId: number, threadId: number, text: string) {
+// FUNGSI: alertOffice - hantar notifikasi kepada SEMUA staf, Admin dan Sales Admin, bila pelanggan menghantar mesej.
+// Setiap mesej naik di telefon; loceng hanya ditambah untuk mesej pertama yang belum dibaca (bell = true).
+async function alertOffice(customerId: number, threadId: number, text: string, bell = true) {
   const customer = await prisma.customer.findUnique({ where: { id: customerId }, select: { name: true } });
-  void notifyAdmins(
+  const alert = bell ? notifyAdmins : pushAdmins;
+  void alert(
     {
       type: "CHAT_MESSAGE",
       title: `New message from ${customer?.name ?? "a customer"}`,
@@ -288,6 +324,11 @@ async function alertOffice(customerId: number, threadId: number, text: string) {
 }
 
 // POST: pelanggan hantar mesej dalam perbualan.
+/**
+ * ROUTE: POST /api/chat/threads/:id/messages - pelanggan hantar mesej (teks dan/atau lampiran).
+ * Perbualan yang sudah DITUTUP tidak menerima mesej pelanggan (409: mula perbualan baru).
+ * Hanya balasan staf yang membuka semula perbualan yang ditutup.
+ */
 chatRouter.post("/threads/:id/messages", authenticate, sendLimit, async (req: AuthRequest, res) => {
   const customerId = req.customerId!;
   const id = idParam(req.params.id);
@@ -310,7 +351,7 @@ chatRouter.post("/threads/:id/messages", authenticate, sendLimit, async (req: Au
         ? res.status(404).json({ success: false, message: "Conversation not found" })
         : res.status(409).json({ success: false, message: "This conversation is closed. Start a new one to keep chatting." });
     }
-    if (result.startsUnreadRun) await alertOffice(customerId, id, preview(input.body, input.attachment));
+    await alertOffice(customerId, id, preview(input.body, input.attachment), result.startsUnreadRun);
     return res.status(201).json({ success: true, data: messageJson(result.message) });
   } catch (error) {
     await removeAttachment(input.attachment?.url);
@@ -318,6 +359,7 @@ chatRouter.post("/threads/:id/messages", authenticate, sendLimit, async (req: Au
   }
 });
 
+// ROUTE: POST /api/chat/threads/:id/read - tandakan mesej staf sebagai sudah dibaca oleh pelanggan.
 chatRouter.post("/threads/:id/read", authenticate, async (req: AuthRequest, res) => {
   try {
     const thread = await ownThread(req, res);
@@ -330,6 +372,7 @@ chatRouter.post("/threads/:id/read", authenticate, async (req: AuthRequest, res)
 });
 
 // POST: pelanggan tutup perbualan.
+// ROUTE: POST /api/chat/threads/:id/close - pelanggan tutup perbualan.
 chatRouter.post("/threads/:id/close", authenticate, async (req: AuthRequest, res) => {
   try {
     const thread = await ownThread(req, res);
@@ -343,8 +386,10 @@ chatRouter.post("/threads/:id/close", authenticate, async (req: AuthRequest, res
 
 /* ---------- Office ---------- */
 
+// Semua route chat Office: Admin dan Sales Admin (kecuali tukar tetapan, Admin sahaja).
 adminChatRouter.use(authenticateAdmin, authorizeAdmin("ADMIN", "SALES_ADMIN"));
 
+// settingsSchema: tetapan chat yang Office boleh ubah.
 const settingsSchema = z
   .object({
     whatsappNumber: z
@@ -360,6 +405,7 @@ const settingsSchema = z
   .strict();
 
 // --- Route untuk OFFICE (admin) ---
+// ROUTE OFFICE: GET /api/admin/chat/settings - tetapan chat semasa.
 adminChatRouter.get("/settings", async (_req, res) => {
   try {
     return res.json({ success: true, data: settingsJson(await getSettings()) });
@@ -368,6 +414,7 @@ adminChatRouter.get("/settings", async (_req, res) => {
   }
 });
 
+// ROUTE OFFICE: PUT /api/admin/chat/settings (ADMIN) - simpan nombor WhatsApp, waktu operasi dan ucapan.
 adminChatRouter.put("/settings", authorizeAdmin("ADMIN"), async (req, res) => {
   const parsed = settingsSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0]?.message });
@@ -380,6 +427,7 @@ adminChatRouter.put("/settings", authorizeAdmin("ADMIN"), async (req, res) => {
 });
 
 /** Number of conversations waiting for a reply (for the sidebar badge). */
+// ROUTE OFFICE: GET /api/admin/chat/unread - jumlah mesej pelanggan belum dibaca (lencana pada menu Messages).
 adminChatRouter.get("/unread", async (_req, res) => {
   try {
     const waiting = await prisma.chatThread.count({ where: { messages: { some: { sender: "CUSTOMER", readAt: null } } } });
@@ -389,9 +437,11 @@ adminChatRouter.get("/unread", async (_req, res) => {
   }
 });
 
+// customerSelect: maklumat pelanggan dipaparkan dalam peti mesej Office.
 const customerSelect = { id: true, name: true, email: true, phone: true, avatarUrl: true } as const;
 
 // GET: senarai semua perbualan pelanggan.
+// ROUTE OFFICE: GET /api/admin/chat - senarai perbualan (Open/Closed/All), boleh dicari ikut nama, email atau topik.
 adminChatRouter.get("/", async (req, res) => {
   const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
   const status = req.query.status === "OPEN" || req.query.status === "CLOSED" ? req.query.status : undefined;
@@ -417,6 +467,7 @@ adminChatRouter.get("/", async (req, res) => {
   }
 });
 
+// ROUTE OFFICE: GET /api/admin/chat/:id - satu perbualan bersama pelanggan dan mesejnya.
 adminChatRouter.get("/:id", async (req, res) => {
   const id = idParam(req.params.id);
   if (!id) return res.status(400).json({ success: false, message: "Invalid conversation" });
@@ -440,6 +491,7 @@ adminChatRouter.get("/:id", async (req, res) => {
 });
 
 // POST: admin balas mesej pelanggan.
+// ROUTE OFFICE: POST /api/admin/chat/:id - staf membalas; pelanggan menerima notifikasi. Pelanggan hanya nampak nama pertama staf.
 adminChatRouter.post("/:id", async (req: AdminAuthRequest, res) => {
   const id = idParam(req.params.id);
   if (!id) return res.status(400).json({ success: false, message: "Invalid conversation" });
@@ -463,14 +515,14 @@ adminChatRouter.post("/:id", async (req: AdminAuthRequest, res) => {
       await removeAttachment(input.attachment?.url);
       return res.status(404).json({ success: false, message: "Conversation not found" });
     }
-    if (result.startsUnreadRun) {
-      void notifyCustomer(result.customerId, {
-        type: "CHAT_REPLY",
-        title: "New reply from Lakoh Sport",
-        body: preview(input.body, input.attachment),
-        link: `/?chat=${id}`,
-      });
-    }
+    // Every reply reaches the phone; the bell gets one entry per run of unread replies.
+    const alert = result.startsUnreadRun ? notifyCustomer : pushCustomer;
+    void alert(result.customerId, {
+      type: "CHAT_REPLY",
+      title: "New reply from Lakoh Sport",
+      body: preview(input.body, input.attachment),
+      link: `/?chat=${id}`,
+    });
     return res.status(201).json({ success: true, data: messageJson(result.message) });
   } catch (error) {
     await removeAttachment(input.attachment?.url);
@@ -478,6 +530,7 @@ adminChatRouter.post("/:id", async (req: AdminAuthRequest, res) => {
   }
 });
 
+// ROUTE OFFICE: POST /api/admin/chat/:id/read - tandakan mesej pelanggan sebagai sudah dibaca.
 adminChatRouter.post("/:id/read", async (req, res) => {
   const id = idParam(req.params.id);
   if (!id) return res.status(400).json({ success: false, message: "Invalid conversation" });
@@ -489,6 +542,7 @@ adminChatRouter.post("/:id/read", async (req, res) => {
   }
 });
 
+// ROUTE OFFICE: PATCH /api/admin/chat/:id { status } - tutup atau buka semula perbualan.
 adminChatRouter.patch("/:id", async (req, res) => {
   const id = idParam(req.params.id);
   if (!id) return res.status(400).json({ success: false, message: "Invalid conversation" });

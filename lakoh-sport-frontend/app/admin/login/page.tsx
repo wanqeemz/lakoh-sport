@@ -1,14 +1,16 @@
 "use client";
 // HALAMAN LOG MASUK ADMIN (Office).
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { Eye, EyeOff, Loader2, ShieldCheck } from "lucide-react";
+import Link from "next/link";
+import { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { CheckCircle2, Eye, EyeOff, Loader2, ShieldCheck } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 
 import { loginAdmin } from "@/lib/api/admin-auth";
+import { LOGIN_NOTICES } from "@/lib/login-handoff";
 import { rememberTheme } from "@/lib/theme";
 
 import { Button } from "@/components/ui/button";
@@ -33,6 +35,20 @@ const loginSchema = z.object({
 });
 
 type LoginForm = z.infer<typeof loginSchema>;
+
+// Mesej hijau selepas kata laluan berjaya ditukar melalui pautan email.
+function ResetNotice() {
+  if (useSearchParams().get("notice") !== "reset") return null;
+  const { title, body } = LOGIN_NOTICES.reset;
+  return (
+    <div role="status" className="mb-5 flex gap-2 rounded-md border border-brand-strong/40 bg-brand/10 px-4 py-3 text-sm">
+      <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-brand-strong" />
+      <p>
+        <span className="font-semibold">{title}.</span> {body}
+      </p>
+    </div>
+  );
+}
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -97,6 +113,9 @@ export default function AdminLoginPage() {
         </CardHeader>
 
         <CardContent>
+          <Suspense>
+            <ResetNotice />
+          </Suspense>
           <form
             onSubmit={handleSubmit(onSubmit)}
             className="space-y-5"
@@ -130,7 +149,12 @@ export default function AdminLoginPage() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="password">Password</Label>
+                <Link href="/admin/forgot-password" className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+                  Forgot password?
+                </Link>
+              </div>
 
               <div className="relative">
                 <Input

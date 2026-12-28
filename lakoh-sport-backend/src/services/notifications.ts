@@ -22,12 +22,19 @@ export type NotificationInput = {
   dedupeKey?: string;
 };
 
+// frontendUrl: alamat laman web, untuk membina pautan penuh dalam email notifikasi.
 const frontendUrl = () => (process.env.FRONTEND_URL || "http://localhost:3000").replace(/\/$/, "");
 
+// clip: potong teks yang terlalu panjang dan tambah "…".
 const clip = (value: string, max: number) => (value.length > max ? `${value.slice(0, max - 1)}…` : value);
 
 /** True when created, false when the dedupe key was already used. */
 // Simpan notifikasi dalam pangkalan data (elak pendua menggunakan dedupe key).
+/**
+ * FUNGSI: insert
+ * APA: Simpan satu notifikasi loceng. Jika dedupeKey sudah wujud (P2002), notifikasi itu PERNAH dihantar,
+ *   jadi pulangkan false dan tidak menghantar lagi. Ini mengelak notifikasi berganda (contoh webhook diterima dua kali).
+ */
 async function insert(data: Prisma.NotificationUncheckedCreateInput): Promise<boolean> {
   try {
     await prisma.notification.create({ data });
@@ -39,10 +46,12 @@ async function insert(data: Prisma.NotificationUncheckedCreateInput): Promise<bo
 }
 
 /** The phone notification for a bell notification (same title, text and link). */
+// FUNGSI: pushMessage - versi notifikasi telefon (tajuk, teks dan pautan yang sama, dipendekkan).
 function pushMessage(input: NotificationInput) {
   return { title: clip(input.title, 120), body: clip(input.body, 240), link: input.link, tag: input.dedupeKey ?? undefined };
 }
 
+// FUNGSI: fields - medan notifikasi untuk disimpan (jenis, tajuk, teks, pautan), dipendekkan ke had pangkalan data.
 function fields(input: NotificationInput) {
   return {
     type: input.type,
@@ -53,6 +62,7 @@ function fields(input: NotificationInput) {
 }
 
 // Bina kandungan HTML email notifikasi.
+// FUNGSI: emailHtml - kandungan HTML email notifikasi; nama dan teks dilalukan escapeHtml supaya selamat.
 function emailHtml(name: string, input: NotificationInput, url: string | null, extraHtml = "") {
   return `
   <div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#111">
@@ -74,6 +84,14 @@ function emailHtml(name: string, input: NotificationInput, url: string | null, e
 /**
  * Notify one customer. With `email`, the customer also gets the message by
  * email (only the first time for a given dedupe key).
+ */
+/**
+ * FUNGSI: notifyCustomer
+ * APA: Hantar notifikasi kepada SEORANG pelanggan melalui hingga tiga saluran:
+ *   1. Loceng dalam laman (disimpan dalam jadual Notification).
+ *   2. Notifikasi telefon (Web Push), jika pelanggan menghidupkannya.
+ *   3. Email, jika options.email = true.
+ * TIDAK PERNAH membaling ralat: kegagalan notifikasi hanya dicatat, supaya tidak membatalkan kerja utama (contoh bayaran).
  */
 export async function notifyCustomer(
   customerId: number,
@@ -110,6 +128,12 @@ export async function notifyCustomer(
 
 // Hantar notifikasi kepada semua admin yang mempunyai peranan tertentu.
 /** Notify every office user with one of these roles (default: full admins). */
+/**
+ * FUNGSI: notifyAdmins
+ * APA: Hantar notifikasi loceng + telefon kepada semua staf dengan peranan tertentu (lalai: ADMIN sahaja).
+ * Contoh: mesej chat dihantar kepada ["ADMIN", "SALES_ADMIN"]; pesanan baru hanya kepada ADMIN.
+ * Setiap staf mendapat dedupeKey sendiri supaya tiada notifikasi berganda.
+ */
 export async function notifyAdmins(input: NotificationInput, roles: AdminRole[] = ["ADMIN"]): Promise<void> {
   try {
     const admins = await prisma.admin.findMany({ where: { role: { in: roles } }, select: { id: true } });
@@ -119,5 +143,24 @@ export async function notifyAdmins(input: NotificationInput, roles: AdminRole[] 
     }
   } catch (error) {
     console.error(`Admin notification "${input.type}" failed:`, error);
+  }
+}
+
+/**
+ * Phone notification only, without a new bell entry: for the next messages in a
+ * chat whose earlier ones are still unread (the bell already shows the first).
+ */
+// FUNGSI: pushCustomer - notifikasi telefon sahaja (tanpa loceng baru) kepada seorang pelanggan.
+export async function pushCustomer(customerId: number, input: NotificationInput): Promise<void> {
+  await sendPush({ customerId }, pushMessage(input));
+}
+
+// FUNGSI: pushAdmins - notifikasi telefon sahaja (tanpa loceng baru) kepada semua staf dengan peranan tertentu.
+export async function pushAdmins(input: NotificationInput, roles: AdminRole[] = ["ADMIN"]): Promise<void> {
+  try {
+    const admins = await prisma.admin.findMany({ where: { role: { in: roles } }, select: { id: true } });
+    await Promise.all(admins.map((admin) => sendPush({ adminId: admin.id }, pushMessage(input))));
+  } catch (error) {
+    console.error(`Admin push "${input.type}" failed:`, error);
   }
 }

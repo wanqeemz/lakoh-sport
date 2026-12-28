@@ -2,6 +2,7 @@
 // (senarai, butiran, tukar status, pengeluaran jersi, invois).
 import { Router } from "express";
 import bcrypt from "bcrypt";
+import crypto from "crypto";
 
 import prisma from "../config/prisma";
 import { validate } from "../middleware/validate";
@@ -13,7 +14,10 @@ import { generateAdminToken } from "../utils/jwt";
 import { authorizeAdmin } from "../middleware/authorizeAdmin";
 import { changeOrderStatus } from "../utils/order-stock";
 import { expireCheckoutSessions } from "../utils/stripe";
-import { adminLoginLimit } from "../middleware/rate-limit";
+import { accountLimit, adminLoginLimit } from "../middleware/rate-limit";
+import { sendEmail } from "../services/email.service";
+import { escapeHtml } from "../utils/html";
+import { newPasswordSchema } from "../utils/password-policy";
 import { fromTheme, themeBodySchema, toTheme, type Theme } from "../utils/theme";
 import { notifyReadyToShip, notifyShipped, notifyStageChanged, notifyStatusChanged, PRODUCTION_LOCKED, sendShippedEmail, STAGE_ORDER } from "../services/order-notifications";
 import { invoicePdf } from "../services/invoice";
@@ -32,9 +36,14 @@ import {
 } from "../middleware/admin-auth";
 import { productionItemsWhere } from "../utils/team-artwork";
 
+// router: route Office umum, dipasang di /api/admin (log masuk staf, profil, pesanan, pengeluaran, invois).
 const router = Router();
 
 // POST /register: daftar akaun admin baru.
+/**
+ * ROUTE: POST /api/admin/register (ADMIN) - cara lama mendaftar akaun staf melalui API.
+ * Kini Office menggunakan Settings > Staff (admin-settings.routes.ts), yang juga meminta kata laluan Admin.
+ */
 router.post(
   "/register",
   authenticateAdmin,
@@ -95,6 +104,10 @@ router.post(
 );
 
 // GET /me: maklumat admin yang sedang log masuk.
+/**
+ * ROUTE: GET /api/admin/me - profil staf yang sedang log masuk (id, nama, email, peranan).
+ * Dipanggil oleh AdminGuard di Office setiap kali halaman dibuka, untuk sahkan sesi dan peranan.
+ */
 router.get(
   "/me",
   authenticateAdmin,
@@ -142,6 +155,7 @@ router.get(
 );
 
 // GET / PUT /api/admin/me/theme — this admin's own light / dark theme for the office.
+// ROUTE: GET dan PUT /api/admin/me/theme - tema light/dark milik akaun staf ini.
 router.get("/me/theme", authenticateAdmin, async (req: AdminAuthRequest, res) => {
   if (typeof req.adminId !== "number") return res.status(401).json({ success: false, message: "Admin authentication required" });
   try {
@@ -167,7 +181,95 @@ router.put("/me/theme", authenticateAdmin, validate(themeBodySchema), async (req
   }
 });
 
+// --- Lupa kata laluan staf Office (peraturan sama seperti pelanggan) ---
+// RESET_MINUTES: pautan reset sah selama 30 minit.
+const RESET_MINUTES = 30;
+// hashToken: pangkalan data hanya menyimpan SHA-256 token, bukan token dalam pautan.
+const hashToken = (token: string) => crypto.createHash("sha256").update(token).digest("hex");
+const forgotSchema = z.object({ email: z.string().trim().toLowerCase().email("Enter a valid email address").max(191) }).strict();
+const resetSchema = z.object({
+  token: z.string().regex(/^[a-f0-9]{64}$/, "This reset link is invalid"),
+  password: newPasswordSchema,
+}).strict();
+
+/**
+ * ROUTE: POST /api/admin/forgot-password (AWAM) - email pautan reset kepada staf (Admin atau Sales Admin).
+ * Jawapan sentiasa sama dan tidak menunggu email dihantar, supaya tidak mendedahkan email mana yang milik staf.
+ */
+router.post("/forgot-password", accountLimit, async (req, res) => {
+  const body = forgotSchema.safeParse(req.body);
+  if (!body.success) return res.status(400).json({ success: false, message: body.error.issues[0]?.message });
+  const reply = { success: true, message: "If an Office account uses that email, we've sent a link to reset the password. Check your inbox." };
+  try {
+    const admin = await prisma.admin.findUnique({ where: { email: body.data.email }, select: { id: true, name: true, email: true } });
+    if (!admin) return res.json(reply);
+
+    const token = crypto.randomBytes(32).toString("hex");
+    // One live link at a time: requesting a new one retires the old ones.
+    await prisma.$transaction([
+      prisma.adminPasswordReset.deleteMany({ where: { adminId: admin.id } }),
+      prisma.adminPasswordReset.create({
+        data: { adminId: admin.id, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + RESET_MINUTES * 60_000) },
+      }),
+    ]);
+
+    const frontend = (process.env.FRONTEND_URL || "http://localhost:3000").replace(/\/$/, "");
+    const link = `${frontend}/admin/reset-password?token=${token}`;
+    const expiry = `The link works once and expires in ${RESET_MINUTES} minutes. If you didn't ask for this, you can ignore this email.`;
+    void sendEmail({
+      to: admin.email,
+      subject: "Reset your Lakoh Sport Office password",
+      text: [`Hi ${admin.name},`, "", "We received a request to reset your Lakoh Sport Office password. Open this link to choose a new one:", link, "", expiry].join("\n"),
+      html: `
+        <p>Hi ${escapeHtml(admin.name)},</p>
+        <p>We received a request to reset your Lakoh Sport Office password.</p>
+        <p><a href="${link}">Choose a new password</a></p>
+        <p>${expiry}</p>
+      `,
+    })
+      .then((sent) => {
+        if (!sent) console.error(`Password reset email failed for admin ${admin.id}`);
+      })
+      .catch((error) => console.error(`Password reset email failed for admin ${admin.id}:`, error));
+    return res.json(reply);
+  } catch (error) {
+    console.error("Admin forgot password failed:", error);
+    return res.status(500).json({ success: false, message: "Unable to send the reset link. Please try again." });
+  }
+});
+
+/**
+ * ROUTE: POST /api/admin/reset-password (AWAM, perlu token dari email) - tetapkan kata laluan baru staf.
+ * Pautan "dituntut" dahulu (usedAt) supaya tidak boleh dipakai dua kali.
+ */
+router.post("/reset-password", accountLimit, async (req, res) => {
+  const body = resetSchema.safeParse(req.body);
+  if (!body.success) return res.status(400).json({ success: false, message: body.error.issues[0]?.message });
+  try {
+    const passwordHash = await bcrypt.hash(body.data.password, 12);
+    const done = await prisma.$transaction(async (tx) => {
+      const reset = await tx.adminPasswordReset.findUnique({ where: { tokenHash: hashToken(body.data.token) } });
+      if (!reset || reset.usedAt || reset.expiresAt <= new Date()) return false;
+      const claimed = await tx.adminPasswordReset.updateMany({ where: { id: reset.id, usedAt: null }, data: { usedAt: new Date() } });
+      if (!claimed.count) return false;
+      await tx.admin.update({ where: { id: reset.adminId }, data: { passwordHash } });
+      return true;
+    });
+    if (!done) return res.status(400).json({ success: false, message: "This reset link has expired or was already used. Please request a new one." });
+    return res.json({ success: true, message: "Your password has been reset. You can sign in now." });
+  } catch (error) {
+    console.error("Admin reset password failed:", error);
+    return res.status(500).json({ success: false, message: "Unable to reset your password. Please try again." });
+  }
+});
+
 // POST /login: log masuk admin dan terima token JWT.
+/**
+ * ROUTE: POST /api/admin/login  (LOG MASUK OFFICE)
+ * PERLINDUNGAN: adminLoginLimit (10 cubaan / 15 minit).
+ * LANGKAH: cari staf ikut email -> bcrypt.compare kata laluan -> mesej sama untuk email/kata laluan salah
+ *   -> jana token admin (generateAdminToken, 7 hari) dan pulangkan bersama profil.
+ */
 router.post(
   "/login",
   adminLoginLimit,
@@ -231,6 +333,10 @@ router.post(
 );
 
 // GET /orders: senarai semua pesanan untuk Office (tapis, cari, halaman).
+/**
+ * ROUTE: GET /api/admin/orders (ADMIN) - senarai semua pesanan untuk halaman Orders.
+ * Boleh ditapis ikut status/bayaran, dicari ikut nombor pesanan atau pelanggan, dan dibahagikan kepada halaman.
+ */
 router.get(
   "/orders",
   authenticateAdmin,
@@ -400,6 +506,7 @@ router.get(
 );
 
 // GET /orders/:id: butiran penuh satu pesanan.
+// ROUTE: GET /api/admin/orders/:id (ADMIN) - butiran penuh satu pesanan: pelanggan, barang, pemain, reka bentuk, bayaran, sejarah status dan pengeluaran.
 router.get(
   "/orders/:id",
   authenticateAdmin,
@@ -465,6 +572,7 @@ router.get(
 
 
 // PATCH /orders/:id/status: tukar status pesanan (contoh: Confirmed -> Processing).
+// ROUTE: PATCH /api/admin/orders/:id/status (ADMIN) - tukar status pesanan terus (menggunakan changeOrderStatus, dengan semakan peralihan).
 router.patch(
   "/orders/:id/status",
   authenticateAdmin,
@@ -551,6 +659,17 @@ router.patch(
  * - READY marks an unshipped order "ready to ship".
  */
 // PATCH /orders/:id/production: kemas kini peringkat pengeluaran jersi custom.
+/**
+ * ROUTE: PATCH /api/admin/orders/:id/production (ADMIN)  { stage, note? }
+ * APA: Gerakkan jersi custom melalui peringkat reka bentuk dan pengeluaran:
+ *   DESIGN_SUBMITTED -> DESIGN_UNDER_REVIEW -> (REVISION_REQUESTED atau DESIGN_APPROVED)
+ *   -> SENT_TO_PRODUCTION -> IN_PRODUCTION -> PRODUCTION_COMPLETED -> READY.
+ * PERATURAN:
+ *   - REVISION_REQUESTED mesti ada nota (sekurang-kurangnya 5 aksara) supaya pelanggan tahu apa perlu diubah.
+ *   - Peringkat pengeluaran hanya selepas reka bentuk DILULUSKAN.
+ *   - Masuk pengeluaran menukar pesanan ke PROCESSING, dan pelanggan tidak boleh lagi mengubah reka bentuk.
+ *   - Setiap perubahan direkod dalam OrderStageHistory (garis masa) dan pelanggan dimaklumkan.
+ */
 router.patch(
   "/orders/:id/production",
   authenticateAdmin,
@@ -642,6 +761,7 @@ const progressSchema = z
   })
   .strict();
 
+// STATUS_CHAIN: urutan status pesanan biasa: PENDING -> CONFIRMED -> PROCESSING -> COMPLETED.
 const STATUS_CHAIN: OrderStatus[] = ["PENDING", "CONFIRMED", "PROCESSING", "COMPLETED"];
 
 /**
@@ -652,6 +772,13 @@ const STATUS_CHAIN: OrderStatus[] = ["PENDING", "CONFIRMED", "PROCESSING", "COMP
  * Sending the current step again only updates the courier / tracking number.
  */
 // PATCH /orders/:id/progress: gerakkan pesanan ke langkah seterusnya (termasuk penghantaran).
+/**
+ * ROUTE: PATCH /api/admin/orders/:id/progress (ADMIN)  { step, courierName?, trackingNumber? }
+ * APA: Butang "langkah seterusnya" di Office: Pending -> Confirmed -> Processing -> Ready to Ship -> Shipped -> Delivered.
+ * Status pesanan dan status penghantaran dikemas kini BERSAMA, sejarah direkod, dan pelanggan dimaklumkan.
+ * Shipped memerlukan nama kurier dan nombor tracking. Hantar langkah yang sama sekali lagi hanya mengemas kini tracking.
+ * Jersi custom mesti selesai pengeluaran sebelum boleh dihantar.
+ */
 router.patch("/orders/:id/progress", authenticateAdmin, authorizeAdmin("ADMIN"), async (req: AdminAuthRequest, res) => {
   const orderId = Number(req.params.id);
   if (!Number.isSafeInteger(orderId) || orderId <= 0) return res.status(400).json({ success: false, message: "Invalid order ID" });
@@ -749,6 +876,7 @@ router.patch("/orders/:id/progress", authenticateAdmin, authorizeAdmin("ADMIN"),
 
 // Office: the order's invoice as a PDF (issued automatically once paid).
 // GET /orders/:id/invoice: muat turun invois PDF pesanan.
+// ROUTE: GET /api/admin/orders/:id/invoice (ADMIN) - muat turun invois PDF (dikeluarkan automatik selepas bayaran).
 router.get("/orders/:id/invoice", authenticateAdmin, authorizeAdmin("ADMIN"), async (req: AdminAuthRequest, res) => {
   const orderId = Number(req.params.id);
   if (!Number.isSafeInteger(orderId) || orderId <= 0) return res.status(400).json({ success: false, message: "Invalid order ID" });
