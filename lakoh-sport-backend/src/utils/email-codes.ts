@@ -15,21 +15,37 @@ import { escapeHtml } from "./html";
  */
 
 // Kod sah 10 minit, maksimum 5 cubaan salah, boleh hantar semula selepas 60 saat.
+// Tempoh sah kod: 10 minit. Selepas itu pelanggan perlu minta kod baru.
 export const CODE_MINUTES = 10;
+// Bilangan maksimum cubaan salah untuk satu kod: 5. Selepas itu kod dianggap tamat (elak orang meneka 1,000,000 kombinasi).
 const MAX_ATTEMPTS = 5;
+// Masa menunggu sebelum boleh minta kod baru: 60 saat (elak email dihantar bertalu-talu).
 const RESEND_SECONDS = 60;
 
+// sha256: tukar teks kepada cap jari (hash) sehala. Digunakan untuk 'tiket' supaya tiket sebenar tidak disimpan.
 const sha256 = (value: string) => crypto.createHash("sha256").update(value).digest("hex");
+// secret: kunci rahsia untuk HMAC kod. Guna JWT_SECRET server; nilai sandaran hanya untuk pembangunan tempatan.
 const secret = () => process.env.JWT_SECRET || "lakoh-email-codes";
+/**
+ * codeHash: HMAC bagi "tiket:kod". Ini yang disimpan dalam pangkalan data, BUKAN kod 6 digit itu sendiri.
+ * Walaupun seseorang dapat membaca pangkalan data, dia tidak dapat tahu kodnya.
+ */
 const codeHash = (ticket: string, code: string) => crypto.createHmac("sha256", secret()).update(`${ticket}:${code}`).digest("hex");
+// newCode: jana kod 6 digit secara rawak yang selamat (crypto.randomInt), contoh 004219 (sifar di depan dikekalkan).
 const newCode = () => String(crypto.randomInt(0, 1_000_000)).padStart(6, "0");
 
 /** "wa***@gmail.com" for showing where the code went. */
+/**
+ * FUNGSI: maskEmail
+ * APA: Sembunyikan sebahagian email untuk dipaparkan, contoh "wa****@gmail.com".
+ * KENAPA: skrin "kami telah hantar kod ke ..." tidak mendedahkan email penuh kepada orang yang melihat skrin.
+ */
 export function maskEmail(email: string) {
   const [user = "", domain = ""] = email.split("@");
   return `${user.slice(0, 2)}${"*".repeat(Math.max(1, Math.min(6, user.length - 2)))}@${domain}`;
 }
 
+// SUBJECT dan REASON: tajuk dan ayat email ikut tujuan kod (SIGNUP = daftar akaun, LOGIN = log masuk dua langkah).
 const SUBJECT: Record<EmailCodePurpose, string> = {
   SIGNUP: "Your Lakoh Sport verification code",
   LOGIN: "Your Lakoh Sport sign-in code",
@@ -40,6 +56,15 @@ const REASON: Record<EmailCodePurpose, string> = {
 };
 
 // Hantar email yang mengandungi kod kepada pelanggan.
+/**
+ * FUNGSI: emailCode
+ * APA: Hantar email yang mengandungi kod kepada pelanggan (versi teks biasa dan HTML).
+ * INPUT: purpose (SIGNUP/LOGIN), email, nama pelanggan, kod.
+ * OUTPUT: true jika berjaya dihantar.
+ * NOTA KESELAMATAN: nama pelanggan dilalukan melalui escapeHtml supaya tiada kod HTML jahat dalam email.
+ * PEMBANGUNAN TEMPATAN: jika email belum disediakan, kod ditulis dalam log server supaya masih boleh diuji.
+ *   Di server sebenar (production) ini tidak berlaku.
+ */
 async function emailCode(purpose: EmailCodePurpose, email: string, name: string, code: string) {
   const sent = await sendEmail({
     to: email,
@@ -57,10 +82,30 @@ async function emailCode(purpose: EmailCodePurpose, email: string, name: string,
   return sent || process.env.NODE_ENV !== "production";
 }
 
+/**
+ * CodeTicket: apa yang dihantar balik ke pelayar selepas kod dihantar:
+ *   ticket (rahsia rawak yang dipegang pelayar), email bertopeng, masa tamat, dan masa boleh hantar semula.
+ */
 export type CodeTicket = { ticket: string; email: string; expiresAt: Date; resendAt: Date };
 
 // Cipta kod baru dan hantar ke email (kod lama untuk tujuan sama dibatalkan).
 /** Start a verification: replaces any earlier unused code for the same email and purpose. */
+/**
+ * FUNGSI: createEmailCode
+ * APA: Mula satu pengesahan email: cipta kod baru dan hantar ke email pelanggan.
+ * INPUT:
+ *   - purpose: SIGNUP atau LOGIN.
+ *   - email, name: penerima.
+ *   - payload (pilihan): data yang perlu disimpan sementara, contoh butiran pendaftaran
+ *     yang hanya disimpan sebagai akaun selepas kod disahkan.
+ *   - customerId (pilihan): untuk log masuk dua langkah akaun sedia ada.
+ * OUTPUT: CodeTicket, atau null jika email gagal dihantar.
+ * LANGKAH:
+ *   1. Jana tiket rawak 32 bait dan kod 6 digit.
+ *   2. Dalam satu transaksi: padam kod lama yang belum dipakai untuk email + tujuan yang sama,
+ *      kemudian simpan rekod baru (hash tiket, HMAC kod, masa tamat).
+ *   3. Hantar email. Tiket asal hanya diberi kepada pelayar; pangkalan data hanya ada hash-nya.
+ */
 export async function createEmailCode(input: {
   purpose: EmailCodePurpose;
   email: string;
@@ -91,12 +136,27 @@ export async function createEmailCode(input: {
   return { ticket, email: maskEmail(input.email), expiresAt, resendAt: new Date(now.getTime() + RESEND_SECONDS * 1000) };
 }
 
+// CheckResult: keputusan semakan kod. Berjaya (bersama rekod) atau gagal (bersama kod status HTTP dan mesej).
 type CheckResult =
   | { ok: true; record: { id: number; email: string; payload: Prisma.JsonValue; customerId: number | null } }
   | { ok: false; status: number; message: string };
 
 // Semak kod yang dimasukkan pelanggan; jika betul, kod itu terus dianggap digunakan.
 /** Check a code. On success the code is used up (it can't be used twice). */
+/**
+ * FUNGSI: verifyEmailCode
+ * APA: Semak kod 6 digit yang ditaip pelanggan.
+ * INPUT: ticket (dari pelayar), code (6 digit), purpose.
+ * OUTPUT: { ok: true, record } jika betul; jika salah, { ok: false, status, message }.
+ * LANGKAH:
+ *   1. Cari rekod melalui hash tiket. Tiada, tujuan berbeza, atau sudah dipakai -> "expired".
+ *   2. Sudah lepas 10 minit, atau sudah 5 cubaan salah -> "expired".
+ *   3. Bandingkan HMAC dengan timingSafeEqual. Fungsi ini mengambil masa yang sama sama ada
+ *      betul atau salah, jadi penyerang tidak boleh meneka kod dengan mengukur masa jawapan.
+ *   4. Salah: tambah bilangan cubaan dan beritahu baki cubaan.
+ *   5. Betul: tandakan "sudah dipakai" dengan syarat usedAt masih kosong. Jika dua permintaan
+ *      menghantar kod yang sama serentak, hanya satu berjaya (kod tidak boleh dipakai dua kali).
+ */
 export async function verifyEmailCode(ticket: string, code: string, purpose: EmailCodePurpose): Promise<CheckResult> {
   const record = await prisma.emailCode.findUnique({ where: { ticketHash: sha256(ticket) } });
   const expired = { ok: false as const, status: 410, message: "This code has expired. Request a new one." };
@@ -120,6 +180,16 @@ export async function verifyEmailCode(ticket: string, code: string, purpose: Ema
 
 // Hantar semula kod baru untuk pengesahan yang sama.
 /** Send a fresh code for the same verification (after the 60 s wait). */
+/**
+ * FUNGSI: resendEmailCode
+ * APA: Hantar kod BARU untuk pengesahan yang sama (butang "Resend code").
+ * INPUT: ticket.
+ * OUTPUT: CodeTicket baru, atau ralat (sudah tamat, perlu tunggu, atau email gagal).
+ * PERATURAN:
+ *   - Mesti tunggu 60 saat sejak kod terakhir dihantar (status 429 jika belum).
+ *   - Kod baru menggantikan kod lama, bilangan cubaan diset semula ke 0, dan masa tamat 10 minit dikira semula.
+ *   - Nama untuk email diambil dari data pendaftaran, atau dari akaun pelanggan, atau "there".
+ */
 export async function resendEmailCode(ticket: string): Promise<{ ok: true; data: CodeTicket } | { ok: false; status: number; message: string }> {
   const record = await prisma.emailCode.findUnique({ where: { ticketHash: sha256(ticket) } });
   if (!record || record.usedAt) return { ok: false, status: 410, message: "This verification has ended. Please start again." };

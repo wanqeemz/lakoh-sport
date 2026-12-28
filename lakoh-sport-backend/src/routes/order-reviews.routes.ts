@@ -35,17 +35,21 @@ export const orderReviewsRouter = Router();
 export const adminProductReviewsRouter = Router();
 
 const PAGE_SIZE = 10;
+// firstName: hanya nama pertama pelanggan dipaparkan pada ulasan awam, untuk privasi (contoh "Wan").
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || "Customer";
+// removeMedia: padam fail gambar/video ulasan dari server (hanya dalam folder ulasan).
 const removeMedia = (urls: string[]) => Promise.all(urls.map((url) => deleteMediaFile(url, "reviews")));
 
 export const REVIEW_MEDIA_MAX = 6;
 export const REVIEW_VIDEO_MAX = 2;
 
 /** Photos / videos stored on a review (always an array of upload urls). */
+// reviewMedia: baca senarai fail media ulasan dari pangkalan data dengan selamat (hanya teks yang sah).
 export function reviewMedia(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item.startsWith("/uploads/reviews/")) : [];
 }
 
+// idOf: tukar parameter URL kepada id nombor positif yang sah, atau null.
 function idOf(value: unknown) {
   const id = Number(value);
   return Number.isSafeInteger(id) && id > 0 ? id : null;
@@ -54,6 +58,11 @@ function idOf(value: unknown) {
 // --- Order received ------------------------------------------------------------
 
 // POST /orders/:id/received: pelanggan tekan 'Order received'.
+/**
+ * ROUTE: POST /api/orders/:id/received  (PELANGGAN SAHKAN BARANG DITERIMA)
+ * Pesanan ditanda DELIVERED dan COMPLETED (markOrderReceived). Selepas itu barang dalam pesanan boleh diulas.
+ * Jika pelanggan tidak sahkan, scheduler melakukannya secara automatik 7 hari selepas dihantar.
+ */
 orderReviewsRouter.post("/orders/:id/received", authenticate, async (req: AuthRequest, res) => {
   const orderId = idOf(req.params.id);
   if (!orderId) return res.status(400).json({ success: false, message: "Invalid order" });
@@ -71,9 +80,11 @@ orderReviewsRouter.post("/orders/:id/received", authenticate, async (req: AuthRe
 
 // Photos / videos are uploaded one by one first, then saved with the review.
 // A few files per review, but not an endless stream.
+// mediaLimit: maksimum 30 muat naik media ulasan sejam bagi setiap pelanggan.
 const mediaLimit = rateLimit({ name: "review-media", windowMs: 60 * 60 * 1000, max: 30, message: "Too many uploads. Please try again later." });
 
 // POST: muat naik gambar/video untuk ulasan.
+// ROUTE: POST /api/product-reviews/media - muat naik satu gambar/video ulasan. Nama fail bermula dengan id pelanggan (c<id>-...).
 orderReviewsRouter.post("/product-reviews/media", authenticate, mediaLimit, async (req: AuthRequest, res) => {
   const media = await readMediaUpload(req, res, "reviews", `c${req.customerId!}-`);
   if (!media) return;
@@ -83,6 +94,12 @@ orderReviewsRouter.post("/product-reviews/media", authenticate, mediaLimit, asyn
 type OrderLine = { productId: number | null; size: string; color: string | null; product: { id: number; name: string; image: string | null; colors?: unknown } | null };
 
 /** One entry per product in the order (team orders have one line per size), with what was bought. */
+/**
+ * FUNGSI: orderProducts
+ * APA: Satu entri bagi setiap PRODUK dalam pesanan (pesanan pasukan mungkin ada banyak baris, satu bagi setiap saiz),
+ *   bersama warna dan saiz yang dibeli, contoh "RD06 · M, L". Gambar mengikut warna yang dibeli (colorPhoto).
+ * Digunakan untuk senarai "barang yang boleh diulas".
+ */
 function orderProducts(items: OrderLine[]) {
   const byProduct = new Map<number, { productId: number; name: string; image: string | null; colors: Set<string>; sizes: Set<string> }>();
   for (const item of items) {
@@ -101,11 +118,13 @@ function orderProducts(items: OrderLine[]) {
 }
 
 /** The reviewed product with the picture of the colour bought ("RD06 · M": the first colour named in `variant`). */
+// reviewedProduct: produk bagi satu ulasan, dengan gambar warna yang dibeli (dibaca daripada teks variant, contoh "RD06 · M").
 function reviewedProduct({ product, variant }: { product: { id: number; name: string; image: string | null; colors: unknown }; variant: string | null }) {
   const color = variant?.split(" · ")[0]?.split(", ")[0];
   return { id: product.id, name: product.name, image: colorPhoto(product, color) };
 }
 
+// reviewJson: bentuk ulasan yang dihantar ke pelayar (bintang, komen, media, tersembunyi, tarikh).
 const reviewJson = (review: { id: number; rating: number; comment: string; media: unknown; hidden: boolean; createdAt: Date; updatedAt: Date }) => ({
   id: review.id,
   rating: review.rating,
@@ -117,6 +136,11 @@ const reviewJson = (review: { id: number; rating: number; comment: string; media
 });
 
 // Pastikan pesanan milik pelanggan ini dan sudah diterima (baru boleh diulas).
+/**
+ * FUNGSI: receivedOrder
+ * APA: Pastikan pesanan ialah milik pelanggan ini DAN sudah diterima, sebelum ulasan dibenarkan.
+ * KENAPA: hanya pembeli sebenar yang menerima barang boleh mengulas (ulasan "Verified purchase").
+ */
 async function receivedOrder(orderId: number, customerId: number) {
   const order = await prisma.order.findFirst({
     where: { id: orderId, customerId },
@@ -133,6 +157,7 @@ async function receivedOrder(orderId: number, customerId: number) {
 }
 
 // GET: ulasan bagi setiap produk dalam satu pesanan.
+// ROUTE: GET /api/orders/:id/reviews - barang dalam pesanan ini dan ulasan pelanggan untuk setiap satu (jika ada).
 orderReviewsRouter.get("/orders/:id/reviews", authenticate, async (req: AuthRequest, res) => {
   const orderId = idOf(req.params.id);
   if (!orderId) return res.status(400).json({ success: false, message: "Invalid order" });
@@ -172,9 +197,15 @@ const productReviewSchema = z
   })
   .strict();
 
+// reviewLimit: maksimum 20 simpanan ulasan setiap 15 minit.
 const reviewLimit = rateLimit({ name: "product-review", windowMs: 15 * 60 * 1000, max: 20, message: "Too many review updates. Please try again later." });
 
 // PUT: tulis atau kemas kini ulasan untuk satu produk.
+/**
+ * ROUTE: PUT /api/orders/:id/reviews/:productId  (TULIS ATAU UBAH ULASAN)
+ * Satu ulasan bagi setiap produk dalam setiap pesanan (upsert: cipta jika belum ada, kemas kini jika sudah).
+ * Setiap fail media mesti milik pelanggan ini dan benar-benar wujud di server. Office dimaklumkan tentang ulasan baru.
+ */
 orderReviewsRouter.put("/orders/:id/reviews/:productId", authenticate, reviewLimit, async (req: AuthRequest, res) => {
   const orderId = idOf(req.params.id);
   const productId = idOf(req.params.productId);
@@ -222,6 +253,7 @@ orderReviewsRouter.put("/orders/:id/reviews/:productId", authenticate, reviewLim
 });
 
 // DELETE: padam ulasan sendiri.
+// ROUTE: DELETE /api/orders/:id/reviews/:productId - pelanggan padam ulasannya sendiri (berserta fail media).
 orderReviewsRouter.delete("/orders/:id/reviews/:productId", authenticate, async (req: AuthRequest, res) => {
   const orderId = idOf(req.params.id);
   const productId = idOf(req.params.productId);
@@ -241,6 +273,7 @@ orderReviewsRouter.delete("/orders/:id/reviews/:productId", authenticate, async 
 // --- Customer: all their product reviews (Profile › My Review) ------------------------
 
 // GET: semua ulasan yang ditulis oleh pelanggan ini.
+// ROUTE: GET /api/product-reviews/me - semua ulasan pelanggan ini, dan barang daripada pesanan diterima yang belum diulas.
 orderReviewsRouter.get("/product-reviews/me", authenticate, async (req: AuthRequest, res) => {
   const customerId = req.customerId!;
   try {
@@ -284,9 +317,11 @@ orderReviewsRouter.get("/product-reviews/me", authenticate, async (req: AuthRequ
 
 // --- Home page: the best product reviews ----------------------------------------------
 
+// HIGHLIGHTS: bilangan ulasan terbaik yang dipaparkan di laman utama.
 const HIGHLIGHTS = 6;
 
 // GET: ulasan terbaik untuk dipaparkan di laman utama.
+// ROUTE: GET /api/product-reviews/highlights (AWAM) - purata bintang keseluruhan dan ulasan 4 hingga 5 bintang terbaik untuk laman utama.
 orderReviewsRouter.get("/product-reviews/highlights", async (_req, res) => {
   try {
     const visible = { hidden: false };
@@ -328,6 +363,7 @@ orderReviewsRouter.get("/product-reviews/highlights", async (_req, res) => {
 
 /** Average and count of a product's visible reviews (also used by the product API). */
 // Purata bintang dan bilangan ulasan bagi satu produk.
+// FUNGSI: productReviewSummary - purata bintang dan bilangan ulasan yang dipaparkan bagi satu produk (untuk halaman produk).
 export async function productReviewSummary(productId: number) {
   const [summary, groups] = await Promise.all([
     prisma.productReview.aggregate({ where: { productId, hidden: false }, _avg: { rating: true }, _count: { _all: true } }),
@@ -343,6 +379,7 @@ export async function productReviewSummary(productId: number) {
 }
 
 // GET: ulasan yang dipaparkan di halaman produk.
+// ROUTE: GET /api/products/:id/reviews (AWAM) - ulasan yang tidak disembunyikan bagi satu produk, dengan halaman.
 orderReviewsRouter.get("/products/:id/reviews", async (req, res) => {
   const productId = idOf(req.params.id);
   if (!productId) return res.status(400).json({ success: false, message: "Invalid product" });
@@ -391,6 +428,7 @@ const adminQuery = z.object({
 });
 
 // --- Route Office: semak, sembunyi dan padam ulasan ---
+// ROUTE OFFICE: GET /api/admin/product-reviews - semua ulasan, ditapis ikut dipaparkan/disembunyikan (Admin dan Sales Admin).
 adminProductReviewsRouter.get("/", async (req, res) => {
   const query = adminQuery.safeParse(req.query);
   if (!query.success) return res.status(400).json({ success: false, message: "Invalid filter" });
@@ -427,6 +465,7 @@ adminProductReviewsRouter.get("/", async (req, res) => {
 
 const hideSchema = z.object({ hidden: z.boolean() }).strict();
 
+// ROUTE OFFICE: PATCH /api/admin/product-reviews/:id { hidden } - sembunyikan atau paparkan semula ulasan.
 adminProductReviewsRouter.patch("/:id", async (req, res) => {
   const id = idOf(req.params.id);
   const body = hideSchema.safeParse(req.body);
@@ -443,6 +482,7 @@ adminProductReviewsRouter.patch("/:id", async (req, res) => {
   }
 });
 
+// ROUTE OFFICE: DELETE /api/admin/product-reviews/:id - padam ulasan berserta fail medianya.
 adminProductReviewsRouter.delete("/:id", async (req, res: Response) => {
   const id = idOf(req.params.id);
   if (!id) return res.status(400).json({ success: false, message: "Invalid review" });

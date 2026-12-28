@@ -4,9 +4,17 @@ import prisma from "../config/prisma";
 import { authenticateAdmin, type AdminAuthRequest } from "../middleware/admin-auth";
 
 export const adminDashboardRouter = Router();
+// Semua staf yang log masuk boleh membuka dashboard, tetapi isinya berbeza ikut peranan (lihat di bawah).
 adminDashboardRouter.use(authenticateAdmin);
 
 // Senarai bulan untuk graf jualan di dashboard.
+/**
+ * FUNGSI: dashboardMonths
+ * APA: Senarai 6 bulan terakhir (termasuk bulan ini) untuk graf jualan.
+ * CARA: tambah 8 jam untuk masuk ke waktu Malaysia (UTC+8), kira awal dan akhir setiap bulan, kemudian tukar balik ke UTC
+ *   untuk carian pangkalan data. Jadi "Disember" bermula pada 1 Dis 12:00 tengah malam waktu Malaysia.
+ * OUTPUT: [{ label: "Dec 26", start, end }, ...].
+ */
 export function dashboardMonths(now = new Date()) {
   const local = new Date(now.getTime() + 8 * 60 * 60 * 1000);
   return Array.from({ length: 6 }, (_, index) => {
@@ -19,6 +27,14 @@ export function dashboardMonths(now = new Date()) {
 }
 
 // GET: jumlah jualan, pesanan, tempahan dan perkara yang perlu diberi perhatian.
+/**
+ * ROUTE: GET /api/admin/dashboard
+ * SEMUA STAF: inventori (bilangan produk, jumlah jersi custom dipesan, varian stok rendah iaitu 5 unit atau kurang).
+ * SALES ADMIN: berhenti di sini, hanya inventori.
+ * ADMIN SAHAJA: jumlah pesanan, pelanggan, hasil jualan (pesanan DIBAYAR), pesanan belum dibayar, menunggu penghantaran,
+ *   bilangan ikut status, 5 pesanan terbaru, dan jualan setiap bulan untuk graf.
+ * Semua dikira dalam satu transaksi supaya angka konsisten antara satu sama lain.
+ */
 adminDashboardRouter.get("/", async (req: AdminAuthRequest, res) => {
   try {
     const months = dashboardMonths();

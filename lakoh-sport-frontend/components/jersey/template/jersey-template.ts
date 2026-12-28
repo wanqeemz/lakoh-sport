@@ -29,8 +29,10 @@ export const STYLE_MODELS: Record<CollarStyle, string> = {
   RETRO: "/models/jerseys/style-retro.glb",
 };
 
+// Point: satu titik [x, y] pada corak rata (dalam unit templat; 1 unit lebih kurang 2 cm pada jersi saiz M).
 export type Point = [number, number];
 
+// TemplatePiece: satu bahagian jersi pada corak rata (contoh FRONT, BACK, SLEEVE_LEFT): garis bentuknya, kotak sempadan dan titik tengah.
 export type TemplatePiece = {
   key: JerseyPiece;
   /** Outline polygon of each island of this piece. */
@@ -39,6 +41,7 @@ export type TemplatePiece = {
   center: { x: number; y: number };
 };
 
+// JerseyTemplate: seluruh corak rata satu gaya jersi: semua bahagian, saiz kertas corak, dan skala cm setiap unit.
 export type JerseyTemplate = {
   style: JerseyStyle;
   /** The pieces this style has, in sheet order. */
@@ -66,6 +69,7 @@ const LOAD_TIMEOUT_MS = 45_000;
 // Building the template
 // ---------------------------------------------------------------------------
 
+// FUNGSI: polygonArea - luas poligon (rumus shoelace); digunakan untuk membuang serpihan kecil yang tidak penting.
 function polygonArea(points: Point[]) {
   let area = 0;
   for (let i = 0; i < points.length; i++) {
@@ -86,6 +90,16 @@ function polygonArea(points: Point[]) {
 const OUTLINE_PX_PER_UNIT = 16;
 
 // Dapatkan garis luar setiap bahagian dari peta UV model 3D.
+/**
+ * FUNGSI: pieceOutlines (inti designer 3D)
+ * APA: Dapatkan garis bentuk satu bahagian jersi pada corak rata, terus daripada model 3D.
+ * CARA:
+ *   1. Setiap bucu model 3D ada koordinat UV (u, v) antara 0 dan 1, iaitu kedudukannya pada "kain rata".
+ *   2. Tukar UV kepada koordinat templat: x = u x lebar, y = (1 - v) x tinggi.
+ *   3. Lukis semua segi tiga bahagian itu pada grid kecil, kemudian jejaki tepinya untuk mendapatkan garis bentuk.
+ * KENAPA PENTING: kerana templat dibina daripada UV model yang SAMA, apa yang dilukis pada corak rata akan
+ *   muncul tepat di tempat yang sama pada jersi 3D.
+ */
 export function pieceOutlines(geometry: THREE.BufferGeometry, width: number, height: number): Point[][] {
   const uv = geometry.getAttribute("uv");
   const ids = geometry.getIndex()!.array;
@@ -177,6 +191,7 @@ export function pieceOutlines(geometry: THREE.BufferGeometry, width: number, hei
 }
 
 /** Douglas–Peucker on a closed loop (tolerance in pixels). */
+// FUNGSI: simplifyLoop - kurangkan bilangan titik pada garis bentuk tanpa mengubah rupanya (lebih ringan untuk dilukis).
 function simplifyLoop(points: [number, number][], tolerance: number): [number, number][] {
   if (points.length < 4) return points;
   const simplify = (list: [number, number][]): [number, number][] => {
@@ -198,6 +213,7 @@ function simplifyLoop(points: [number, number][], tolerance: number): [number, n
   return [...first.slice(0, -1), ...second.slice(0, -1)];
 }
 
+// FUNGSI: makePiece - bina TemplatePiece (garis bentuk, kotak sempadan, titik tengah) daripada pulau-pulau garis bentuk.
 function makePiece(key: JerseyPiece, islands: Point[][]): TemplatePiece {
   const xs = islands.flat().map((p) => p[0]);
   const ys = islands.flat().map((p) => p[1]);
@@ -206,6 +222,7 @@ function makePiece(key: JerseyPiece, islands: Point[][]): TemplatePiece {
 }
 
 /** Plain float geometry in model units (the files are quantised). */
+// FUNGSI: bakedGeometry - salin geometri mesh bersama kedudukan/putarannya dalam model, supaya semua bahagian berada dalam ruang yang sama.
 function bakedGeometry(mesh: THREE.Mesh) {
   const source = mesh.geometry;
   const geometry = new THREE.BufferGeometry();
@@ -231,6 +248,12 @@ function bakedGeometry(mesh: THREE.Mesh) {
 type SheetInfo = { width: number; height: number; cmPerUnit: number; size: string };
 
 // Bina templat lengkap bagi satu gaya jersi.
+/**
+ * FUNGSI: buildJerseyTemplate
+ * APA: Bina templat corak rata lengkap bagi satu gaya jersi daripada model 3D yang dimuat.
+ * CARA: cari setiap mesh yang dinamakan ikut bahagian (FRONT, BACK, ...), ambil bahagian yang wujud untuk gaya itu
+ *   (contoh tanpa lengan untuk sleeveless), dan jalankan pieceOutlines bagi setiap satu.
+ */
 export function buildJerseyTemplate(scene: THREE.Object3D, style: JerseyStyle, sheet: SheetInfo): JerseyTemplate {
   const meshes = new Map<string, THREE.Mesh>();
   scene.traverse((object) => {
@@ -279,6 +302,7 @@ export function buildJerseyTemplate(scene: THREE.Object3D, style: JerseyStyle, s
 // Geometry helpers
 // ---------------------------------------------------------------------------
 
+// FUNGSI: pointInPolygon - adakah titik berada di dalam poligon (kaedah ray casting).
 function pointInPolygon(x: number, y: number, polygon: Point[]) {
   let inside = false;
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
@@ -289,12 +313,14 @@ function pointInPolygon(x: number, y: number, polygon: Point[]) {
   return inside;
 }
 
+// FUNGSI: pointInPiece - adakah titik berada di dalam satu bahagian jersi.
 export function pointInPiece(piece: TemplatePiece, x: number, y: number) {
   return piece.islands.some((island) => pointInPolygon(x, y, island));
 }
 
 /** The piece under a template point, if any. */
 // Cari bahagian jersi di bawah titik tetikus.
+// FUNGSI: pieceAt - bahagian jersi mana yang diklik pada corak rata (null jika di luar).
 export function pieceAt(template: JerseyTemplate, x: number, y: number): JerseyPiece | null {
   for (const key of template.pieceKeys) {
     if (pointInPiece(template.pieces[key]!, x, y)) return key;
@@ -303,6 +329,7 @@ export function pieceAt(template: JerseyTemplate, x: number, y: number): JerseyP
 }
 
 /** A piece of the template (falls back to the front for pieces this style doesn't have). */
+// FUNGSI: templatePiece - ambil satu bahagian daripada templat ikut namanya.
 export function templatePiece(template: JerseyTemplate, piece: JerseyPiece): TemplatePiece {
   return template.pieces[piece] ?? template.pieces.FRONT!;
 }
@@ -311,11 +338,13 @@ export function templatePiece(template: JerseyTemplate, piece: JerseyPiece): Tem
 // Loading (once per style) + React hook
 // ---------------------------------------------------------------------------
 
+// TemplateState: status memuat templat: loading, ready (bersama templat), atau error (bersama mesej).
 export type TemplateState =
   | { status: "loading" }
   | { status: "ready"; template: JerseyTemplate }
   | { status: "error"; error: string };
 
+// styleKey: kunci cache bagi satu gaya, contoh "RETRO/SHORT".
 const styleKey = (style: JerseyStyle) => `${style.collar}/${style.sleeves}`;
 const states = new Map<string, TemplateState>();
 const promises = new Map<string, Promise<JerseyTemplate>>();
@@ -325,6 +354,13 @@ const LOADING: TemplateState = { status: "loading" };
 let loader: GLTFLoader | null = null;
 const sceneCache = new Map<CollarStyle, Promise<{ scene: THREE.Object3D; sheet: SheetInfo }>>();
 
+/**
+ * FUNGSI: loadScene
+ * APA: Muat fail model 3D (.glb) bagi satu jenis kolar, SEKALI sahaja (disimpan dalam sceneCache).
+ * CARA: GLTFLoader dengan penyahmampat Meshopt (model dimampatkan supaya lebih kecil untuk dimuat turun).
+ *   Ada had masa; jika terlalu lama, ia gagal dengan mesej yang jelas dan boleh dicuba semula.
+ *   Model mesti ada maklumat "sheet" (saiz kertas corak), jika tidak ia ditolak.
+ */
 function loadScene(collar: CollarStyle) {
   let promise = sceneCache.get(collar);
   if (!promise) {
@@ -347,6 +383,7 @@ function loadScene(collar: CollarStyle) {
 
 /** Load (once) the template of a style. */
 // Muat model 3D dan bina templat (disimpan dalam cache).
+// FUNGSI: loadJerseyTemplate - muat model dan bina templat bagi satu gaya (sekali sahaja, disimpan), dan maklumkan komponen bila siap atau gagal.
 export function loadJerseyTemplate(style: JerseyStyle): Promise<JerseyTemplate> {
   const key = styleKey(style);
   let promise = promises.get(key);
@@ -369,6 +406,7 @@ export function loadJerseyTemplate(style: JerseyStyle): Promise<JerseyTemplate> 
   return promise;
 }
 
+// FUNGSI: subscribe - daftar pendengar supaya komponen dilukis semula bila status templat berubah.
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);
@@ -376,6 +414,7 @@ function subscribe(listener: () => void) {
 
 /** The template of a style (starts loading it if needed). */
 // Hook React untuk menggunakan templat dalam komponen.
+// HOOK: useJerseyTemplate - digunakan oleh designer untuk mendapatkan templat gaya semasa (dan status memuat).
 export function useJerseyTemplate(style: JerseyStyle): TemplateState {
   const key = styleKey(style);
   return useSyncExternalStore(

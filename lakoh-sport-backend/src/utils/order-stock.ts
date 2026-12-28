@@ -3,10 +3,27 @@ import { Prisma, OrderStatus } from "../generated/prisma/client";
 import { canUpdateOrderStatus } from "./order-status";
 
 // color: the product colour (null / "" = a product without colours).
+/**
+ * StockLine: satu baris barang dalam pesanan untuk tujuan stok.
+ *   productId: id produk (null untuk jersi custom, kerana ia dibuat ikut tempahan, tiada stok).
+ *   color: warna produk ("" atau null jika produk tiada pilihan warna).
+ *   size: saiz, contoh "M".
+ *   quantity: berapa unit.
+ */
 type StockLine = { productId: number | null; color?: string | null; size: string; quantity: number };
 
 /** Combine lines for the same product, colour and size so each variant is updated once. */
 // Gabungkan baris yang sama (produk + warna + saiz) supaya setiap varian dikemas kini sekali.
+/**
+ * FUNGSI: groupLines
+ * APA: Gabungkan baris yang sama (produk + warna + saiz) menjadi satu, dengan kuantiti dijumlahkan.
+ * CONTOH: dua baris "Jersey RD06 saiz M x1" menjadi satu baris "RD06 M x2".
+ * INPUT: lines = senarai StockLine daripada pesanan.
+ * OUTPUT: senarai baru tanpa pendua, dan tanpa jersi custom (productId null dilangkau).
+ * KENAPA: supaya setiap varian stok dikemas kini SEKALI sahaja dengan jumlah penuh,
+ *   dan semakan "stok cukup?" adalah tepat untuk jumlah keseluruhan.
+ * CARA: guna Map dengan kunci "productId:warna:saiz".
+ */
 function groupLines(lines: StockLine[]) {
   const grouped = new Map<string, { productId: number; color: string; size: string; quantity: number }>();
   for (const line of lines) {
@@ -22,6 +39,21 @@ function groupLines(lines: StockLine[]) {
 
 // Tolak stok. Jika stok tidak cukup, batalkan dengan ralat OUT_OF_STOCK (tiada overselling).
 /** Take stock for product lines. Throws OUT_OF_STOCK if any size cannot cover the quantity. */
+/**
+ * FUNGSI: reserveStock (tolak stok)
+ * APA: Kurangkan stok setiap produk dalam pesanan. Dipanggil semasa pesanan dibuat.
+ * INPUT:
+ *   - tx: transaksi pangkalan data yang sedang berjalan (pesanan disimpan dalam transaksi yang sama).
+ *   - lines: barang-barang dalam pesanan.
+ * OUTPUT: tiada. Jika mana-mana saiz tidak cukup stok, ia membaling ralat "OUT_OF_STOCK".
+ * CARA (penting untuk panel):
+ *   updateMany dengan syarat "stock >= kuantiti" dan "decrement kuantiti" dijalankan sebagai
+ *   SATU arahan SQL. Pangkalan data menyemak dan menolak serentak (atomic), jadi dua pelanggan
+ *   yang membeli unit terakhir pada saat yang sama tidak boleh kedua-duanya berjaya.
+ *   result.count === 0 bermakna syarat gagal (stok tidak cukup).
+ * KESAN RALAT: kerana ia dalam transaksi, ralat membatalkan SELURUH pesanan, termasuk stok
+ *   yang sudah ditolak untuk barang lain. Tiada separuh pesanan tersimpan. Ini mengelak overselling.
+ */
 export async function reserveStock(tx: Prisma.TransactionClient, lines: StockLine[]) {
   for (const line of groupLines(lines)) {
     // The conditional update is atomic, so two concurrent orders cannot oversell.
@@ -35,6 +67,13 @@ export async function reserveStock(tx: Prisma.TransactionClient, lines: StockLin
 
 // Pulangkan stok, contohnya apabila pesanan dibatalkan.
 /** Return stock for product lines, e.g. when an order is cancelled. */
+/**
+ * FUNGSI: restoreStock (pulangkan stok)
+ * APA: Tambah semula stok, contohnya bila pesanan dibatalkan sebelum dihantar.
+ * INPUT: tx (transaksi) dan lines (barang dalam pesanan).
+ * OUTPUT: tiada.
+ * CARA: updateMany dengan "increment kuantiti" untuk setiap varian (selepas digabung oleh groupLines).
+ */
 export async function restoreStock(tx: Prisma.TransactionClient, lines: StockLine[]) {
   for (const line of groupLines(lines)) {
     await tx.productVariant.updateMany({
@@ -44,6 +83,11 @@ export async function restoreStock(tx: Prisma.TransactionClient, lines: StockLin
   }
 }
 
+/**
+ * ChangeStatusResult: jawapan daripada changeOrderStatus. Sama ada satu ralat
+ * (NOT_FOUND, INVALID_STATUS, ALREADY_SHIPPED) atau pesanan yang sudah dikemas kini
+ * bersama senarai sesi bayaran Stripe yang perlu ditutup.
+ */
 export type ChangeStatusResult =
   | { error: "NOT_FOUND" }
   | { error: "INVALID_STATUS"; currentStatus: OrderStatus }
@@ -59,6 +103,27 @@ export type ChangeStatusResult =
  * transition, records history, and on cancellation returns stock and retires
  * every unpaid bill (so an old payment link can no longer pay a cancelled order).
  * Pass customerId to restrict the change to that customer's own order.
+ */
+/**
+ * FUNGSI: changeOrderStatus
+ * APA: Tukar status pesanan (contoh CONFIRMED -> PROCESSING, atau -> CANCELLED) dengan selamat.
+ * INPUT:
+ *   - tx: transaksi pangkalan data.
+ *   - orderId: pesanan yang hendak ditukar.
+ *   - status: status baru.
+ *   - customerId (pilihan): jika diberi, hanya pesanan milik pelanggan ini boleh ditukar
+ *     (digunakan bila pelanggan sendiri membatalkan pesanannya).
+ * OUTPUT: ChangeStatusResult (lihat di atas).
+ * LANGKAH:
+ *   1. "SELECT ... FOR UPDATE" mengunci baris pesanan, supaya dua perubahan serentak
+ *      tidak boleh kedua-duanya lulus semakan.
+ *   2. Cari pesanan (dan barangnya). Tiada -> NOT_FOUND.
+ *   3. canUpdateOrderStatus() semak peralihan dibenarkan (contoh COMPLETED tidak boleh kembali ke PENDING).
+ *   4. Pesanan yang sudah dihantar tidak boleh dibatalkan -> ALREADY_SHIPPED.
+ *   5. Simpan status baru. Jika COMPLETED, tarikh penghantaran yang belum ada diisi sekali.
+ *   6. Simpan sejarah status (OrderStatusHistory) untuk jejak audit.
+ *   7. Jika CANCELLED: pulangkan stok, tandakan bayaran yang belum dibayar sebagai FAILED,
+ *      dan kumpul id sesi Stripe supaya pautan bayaran lama ditutup selepas transaksi selesai.
  */
 export async function changeOrderStatus(
   tx: Prisma.TransactionClient,

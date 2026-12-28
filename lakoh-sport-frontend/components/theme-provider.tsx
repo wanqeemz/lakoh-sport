@@ -29,11 +29,13 @@ const ThemeContext = createContext<ThemeContextValue>({
   setTheme: () => {},
 });
 
+// useTheme: cara komponen lain membaca dan menukar tema, contoh const { resolvedTheme, setTheme } = useTheme().
 export const useTheme = () => useContext(ThemeContext);
 
 const THEME_EVENT = "lakoh-theme-changed";
 const LEGACY_KEY = "lakoh-theme"; // one theme for everyone on the browser (before per-account themes)
 
+// FUNGSI: subscribeStorage - dengar perubahan tema (dari tab lain melalui event storage, atau dari tab ini melalui THEME_EVENT).
 function subscribeStorage(onChange: () => void) {
   window.addEventListener("storage", onChange);
   window.addEventListener(THEME_EVENT, onChange);
@@ -44,6 +46,7 @@ function subscribeStorage(onChange: () => void) {
 }
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
+// FUNGSI: subscribeSystem - dengar perubahan tema sistem peranti (gelap/cerah), untuk pilihan "system".
 function subscribeSystem(onChange: () => void) {
   const query = window.matchMedia(DARK_QUERY);
   query.addEventListener("change", onChange);
@@ -52,6 +55,7 @@ function subscribeSystem(onChange: () => void) {
 
 const subscribeNothing = () => () => {};
 
+// FUNGSI: readStored - baca tema yang disimpan dalam pelayar bagi akaun ini; null jika tiada atau localStorage disekat.
 function readStored(key: string | null): string | null {
   if (!key) return null;
   try {
@@ -61,6 +65,7 @@ function readStored(key: string | null): string | null {
   }
 }
 
+// FUNGSI: writeStored - simpan tema dalam pelayar dan maklumkan semua pendengar dalam tab ini.
 function writeStored(key: string, theme: Theme) {
   try {
     localStorage.setItem(key, theme);
@@ -69,6 +74,11 @@ function writeStored(key: string, theme: Theme) {
 }
 
 // Tukar kelas tema pada <html>.
+/**
+ * FUNGSI: applyTheme
+ * APA: Tukar kelas "dark" pada <html>. Semua warna CSS (Tailwind dark:) mengikut kelas ini.
+ * Semasa menukar, animasi warna dimatikan seketika supaya seluruh halaman bertukar sekaligus tanpa kelipan.
+ */
 function applyTheme(resolved: ResolvedTheme, animate: boolean) {
   const root = document.documentElement;
   if (root.classList.contains("dark") === (resolved === "dark") && root.style.colorScheme === resolved) return;
@@ -88,6 +98,14 @@ function applyTheme(resolved: ResolvedTheme, animate: boolean) {
 }
 
 // Komponen penyedia tema.
+/**
+ * KOMPONEN: ThemeProvider
+ * APA: Urus tema light/dark/system bagi SETIAP AKAUN.
+ *   - Halaman kedai guna tema pelanggan; halaman Office guna tema staf (themeScope).
+ *   - Pilihan disimpan di server pada akaun DAN disalin ke pelayar, supaya ia sama di semua peranti.
+ *   - Bila pilihan di server berbeza (ditukar di peranti lain), pilihan server digunakan.
+ * useSyncExternalStore: cara React yang selamat untuk membaca nilai dari luar React (localStorage, tema sistem).
+ */
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const scope = themeScope(pathname);

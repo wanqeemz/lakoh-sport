@@ -51,6 +51,15 @@ type Upload = Prisma.CustomJerseyUploadGetPayload<object>;
  * Load every image the designs refer to. All of them must belong to this
  * customer, otherwise throws INVALID_UPLOADS.
  */
+/**
+ * FUNGSI: loadCustomerUploads
+ * APA: Kumpul semua gambar yang digunakan dalam reka bentuk jersi (gambar pratonton + setiap lapisan gambar/logo),
+ *   dan pastikan SETIAP SATU dimuat naik oleh pelanggan ini.
+ * INPUT: tx (sambungan pangkalan data), customerId, items (reka bentuk).
+ * OUTPUT: Map { idUpload -> maklumat fail }.
+ * RALAT: jika ada id yang bukan milik pelanggan ini (atau tidak wujud) -> INVALID_UPLOADS.
+ * KENAPA: menghalang pelanggan menggunakan gambar pelanggan lain dengan meneka id fail.
+ */
 export async function loadCustomerUploads(
   tx: Prisma.TransactionClient,
   customerId: number,
@@ -81,6 +90,16 @@ export async function loadCustomerUploads(
 /**
  * Order-item fields for a custom jersey: design snapshot, preview, size summary
  * and players. Price is set by the caller (it depends on the whole order).
+ */
+/**
+ * FUNGSI: customJerseyItemFields
+ * APA: Tukar reka bentuk dari designer kepada medan baris pesanan (atau reka bentuk tersimpan).
+ * LANGKAH:
+ *   1. Gambar pratonton mesti jenis PREVIEW; setiap gambar dalam reka bentuk mesti jenis ARTWORK.
+ *   2. Setiap lapisan gambar diberi URL fail yang sebenar dari pangkalan data (bukan dari pelayar).
+ *   3. quantity = bilangan pemain; size = ringkasan saiz, contoh "M×3, L×2".
+ *   4. Senarai pemain (nama, nombor, saiz) disediakan untuk jadual OrderItemPlayer.
+ * NOTA: harga TIDAK ditetapkan di sini kerana ia bergantung pada keseluruhan pesanan (harga pukal).
  */
 export function customJerseyItemFields(item: CustomJerseyDesignInput, uploads: Map<number, Upload>) {
   const preview = uploads.get(item.previewUploadId);

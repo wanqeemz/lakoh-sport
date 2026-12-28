@@ -21,9 +21,11 @@ import { PasswordChecklist } from "@/components/account/password-checklist";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PushToggle } from "@/components/pwa/push-toggle";
 
+// KOMPONEN: Feedback - kotak mesej ralat (merah) atau berjaya.
 function Feedback({ error, success }: { error: string; success: string }) {
   return error ? <div role="alert" className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"><AlertCircle className="mt-0.5 size-4 shrink-0" />{error}</div> : success ? <p role="status" className="rounded-md border bg-muted p-3 text-sm">{success}</p> : null;
 }
+// KOMPONEN: Status - satu baris "Configured / Not set" dalam tab Connections.
 function Status({ label, ready }: { label: string; ready: boolean }) {
   return <div className="flex items-center justify-between gap-3"><span className="text-sm">{label}</span><Badge variant={ready ? "default" : "secondary"}>{ready ? "Configured" : "Needs setup"}</Badge></div>;
 }
@@ -37,8 +39,15 @@ const TABS = [
   { id: "connections", label: "Connections", icon: Plug },
 ] as const;
 type SettingsTab = (typeof TABS)[number]["id"];
+// isSettingsTab: semak sama ada nama tab dalam alamat (#store) adalah sah.
 const isSettingsTab = (value: string): value is SettingsTab => TABS.some((item) => item.id === value);
 
+/**
+ * HALAMAN OFFICE /office/settings
+ * Lima tab untuk Admin: My account, Staff, Store & delivery, Products & designer, Connections.
+ * Sales Admin hanya nampak akaunnya sendiri (profil, kata laluan, notifikasi telefon), tanpa bar tab.
+ * Tab yang tersembunyi kekal dimuat (hanya disembunyikan), jadi perubahan yang belum disimpan tidak hilang bila menukar tab.
+ */
 export default function SettingsPage() {
   // The open tab follows the address (#store), so a refresh or a shared link opens the same one.
   const [tab, setTab] = useState<SettingsTab>("account");
@@ -48,6 +57,7 @@ export default function SettingsPage() {
     window.addEventListener("hashchange", fromHash);
     return () => window.removeEventListener("hashchange", fromHash);
   }, []);
+  // FUNGSI: chooseTab - tukar tab dan simpan nama tab dalam alamat (#staff), supaya refresh membuka tab yang sama.
   function chooseTab(next: SettingsTab) {
     setTab(next);
     window.history.replaceState(null, "", next === "account" ? window.location.pathname : `#${next}`);
@@ -79,6 +89,7 @@ export default function SettingsPage() {
     void load(); return () => controller.abort();
   }, [refresh]);
   // Simpan profil admin.
+  // FUNGSI: saveProfile - simpan nama/email staf; tukar email memerlukan kata laluan semasa.
   async function saveProfile(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (savingProfile) return;
     setSavingProfile(true); setProfileError(""); setProfileSuccess("");
@@ -93,6 +104,7 @@ export default function SettingsPage() {
     finally { setSavingProfile(false); }
   }
   // Tukar kata laluan admin.
+  // FUNGSI: savePassword - semak dua kata laluan baru sama dan ikut peraturan, kemudian hantar ke server bersama kata laluan semasa.
   async function savePassword(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (savingPassword) return;
     setPasswordError(""); setPasswordSuccess("");

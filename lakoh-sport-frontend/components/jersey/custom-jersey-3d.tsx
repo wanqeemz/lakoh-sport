@@ -32,9 +32,11 @@ const MODEL_HEIGHT = 2.5; // world units on screen
 const MODEL_UNITS_HEIGHT = 38; // jersey models are normalised to 38 units tall
 const TEXTURE_SIZE = 2048;
 
+// CaptureFn: fungsi yang mengambil gambar pratonton jersi (depan dan belakang) sebagai fail PNG.
 export type CaptureFn = () => Promise<Blob>;
 
 /** "light": bright product shot. "dark": charcoal studio with a top spotlight and rim lights. */
+// StudioMode: dua suasana cahaya: light (latar terang) dan dark (studio gelap dengan lampu sorot).
 export type StudioMode = "light" | "dark";
 const ENVIRONMENT_INTENSITY: Record<StudioMode, number> = { light: 0.55, dark: 0.2 };
 
@@ -57,6 +59,7 @@ type CustomJersey3DProps = {
 
 /** Fine polyester-knit bump pattern, tiled over the whole shirt. */
 // Tekstur 'kain rajut' supaya permukaan jersi nampak seperti fabrik sebenar.
+// FUNGSI: makeKnitBumpTexture - jana tekstur 'kain rajut' halus secara prosedural (tanpa fail gambar), supaya permukaan jersi nampak seperti fabrik sebenar.
 function makeKnitBumpTexture(repeatU: number, repeatV: number) {
   const size = 128;
   const cells = 8;
@@ -95,6 +98,11 @@ function makeKnitBumpTexture(repeatU: number, repeatV: number) {
 
 /** Draw the template into the shirt texture. */
 // Lukis reka bentuk 2D ke tekstur yang dibalut pada model 3D.
+/**
+ * FUNGSI: paintTexture
+ * APA: Lukis reka bentuk semasa pada kanvas tekstur, menggunakan renderTemplate dalam mod "texture",
+ *   kemudian beritahu Three.js bahawa tekstur sudah berubah (needsUpdate) supaya model 3D dikemas kini.
+ */
 function paintTexture(
   canvas: HTMLCanvasElement,
   texture: THREE.CanvasTexture,
@@ -117,6 +125,12 @@ function paintTexture(
 }
 
 // Model jersi 3D dengan tekstur reka bentuk.
+/**
+ * KOMPONEN: JerseyModel
+ * APA: Model jersi 3D. Kanvas 2D (TEXTURE_SIZE x TEXTURE_SIZE) dijadikan CanvasTexture dan dibalut pada model
+ *   melalui koordinat UV. Setiap kali reka bentuk berubah, paintTexture melukis semula, jadi 3D berubah serta-merta.
+ *   flipY = false kerana UV fail glTF bermula dari atas.
+ */
 function JerseyModel({ template, design, images, assetsVersion, player }: Omit<CustomJersey3DProps, "view" | "captureRef">) {
   // --- Shirt texture drawn from the template -------------------------------
   const canvas = useMemo(() => {
@@ -203,12 +217,14 @@ const PART_VIEWS: Record<JerseyPiece, { azimuth: number; elevation: number; targ
 
 /** Glide the camera to the part the page asks for. */
 // How close / far the camera may go (the whole shirt fits at about 5).
+// MIN/MAX_CAMERA_DISTANCE: had zum kamera, supaya pengguna tidak masuk ke dalam jersi atau terlalu jauh.
 export const MIN_CAMERA_DISTANCE = 2.4;
 export const MAX_CAMERA_DISTANCE = 14;
 const ZOOM_FACTOR = 1.35;
 
 /** Glides the camera closer or further along its current line of sight. */
 // Kawal zum kamera.
+// KOMPONEN: ZoomController - butang zum + / - menggerakkan kamera mendekat atau menjauh dengan lancar.
 function ZoomController({ zoom }: { zoom?: CustomJersey3DProps["zoom"] }) {
   const camera = useThree((state) => state.camera);
   const controls = useThree((state) => state.controls) as unknown as { update?: () => void; target?: THREE.Vector3 } | null;
@@ -240,6 +256,7 @@ function ZoomController({ zoom }: { zoom?: CustomJersey3DProps["zoom"] }) {
 }
 
 // Pusing kamera ke pandangan depan/belakang/sisi.
+// KOMPONEN: ViewController - putar kamera ke bahagian yang dipilih (depan, belakang, lengan) bila butang ditekan.
 function ViewController({ view }: { view: CustomJersey3DProps["view"] }) {
   const camera = useThree((state) => state.camera);
   const controls = useThree((state) => state.controls) as unknown as {
@@ -287,6 +304,12 @@ function ViewController({ view }: { view: CustomJersey3DProps["view"] }) {
  * returns one PNG with both views side by side (used as the order preview).
  */
 // Tangkap gambar pratonton 3D (disimpan bersama pesanan).
+/**
+ * KOMPONEN: CaptureBridge
+ * APA: Sediakan fungsi tangkap gambar pratonton: kamera dipusing ke depan dan belakang, setiap satu dilukis dengan
+ *   studio cerah (walaupun pelanggan sedang melihat studio gelap), digabung menjadi satu PNG, kemudian kamera dikembalikan.
+ *   Gambar ini dimuat naik sebagai PREVIEW dan dipaparkan dalam troli, pesanan dan My Designs.
+ */
 function CaptureBridge({ captureRef }: { captureRef: MutableRefObject<CaptureFn | null> }) {
   const { gl, scene, camera, controls } = useThree();
 
@@ -355,6 +378,7 @@ function CaptureBridge({ captureRef }: { captureRef: MutableRefObject<CaptureFn 
  * instant, and the preview capture can borrow the light rig).
  */
 // Lampu studio (terang atau gelap).
+// KOMPONEN: StudioLights - susunan lampu dan latar bagi studio cerah atau gelap.
 function StudioLights({ mode }: { mode: StudioMode }) {
   const scene = useThree((state) => state.scene);
   const spot = useRef<THREE.SpotLight>(null);
@@ -430,6 +454,11 @@ class OptionalReflections extends Component<{ children: ReactNode }, { failed: b
 
 /** Phones drop WebGL when memory is low. Usually it comes back by itself; if not, start the view again. */
 // Pulihkan paparan 3D jika pelayar melepaskan kad grafik.
+/**
+ * KOMPONEN: ContextGuard
+ * APA: Jika kad grafik "kehilangan" paparan 3D (WebGL context lost) dan pelayar tidak memulihkannya dalam 3 saat,
+ *   beritahu designer supaya ia menunjukkan pratonton 2D. Halaman kekal boleh digunakan.
+ */
 function ContextGuard({ onLost }: { onLost: () => void }) {
   const canvas = useThree((state) => state.gl.domElement);
   const callback = useRef(onLost);
@@ -456,6 +485,12 @@ function ContextGuard({ onLost }: { onLost: () => void }) {
 }
 
 // Komponen utama paparan 3D.
+/**
+ * KOMPONEN: CustomJersey3D (paparan 3D utama)
+ * APA: Kanvas React Three Fiber yang mengandungi model jersi, lampu studio, bayang, dan OrbitControls
+ *   (seret untuk pusing, skrol untuk zum).
+ * React Three Fiber membolehkan Three.js ditulis sebagai komponen React: <Canvas>, <mesh>, dan lain-lain.
+ */
 export function CustomJersey3D({ captureRef, view, zoom, studio = "light", onContextLost, ...modelProps }: CustomJersey3DProps) {
   return (
     <Canvas

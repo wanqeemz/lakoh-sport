@@ -32,6 +32,11 @@ const salesAdminRoutes = [
 ];
 
 /** The admin id inside a sign-in token (only to tell accounts apart; the server checks the token). */
+/**
+ * FUNGSI: tokenAdminId
+ * APA: Baca adminId daripada token log masuk (bahagian tengah JWT, dikodkan base64).
+ * KEGUNAAN: hanya untuk membezakan akaun antara tab; server tetap menyemak token sebenar.
+ */
 function tokenAdminId(token: string): number | null {
   try {
     const data = JSON.parse(atob((token.split(".")[1] ?? "").replace(/-/g, "+").replace(/_/g, "/"))) as { adminId?: unknown };
@@ -42,6 +47,13 @@ function tokenAdminId(token: string): number | null {
 }
 
 // Semak sama ada peranan admin boleh membuka halaman ini.
+/**
+ * FUNGSI: canAccessRoute
+ * APA: Tentukan sama ada peranan boleh membuka halaman Office tertentu.
+ *   ADMIN: semua halaman. SALES_ADMIN: hanya halaman dalam salesAdminRoutes (dashboard, products, chat, reviews,
+ *   designs, settings) dan sub-halamannya.
+ * NOTA: ini hanya untuk paparan. Server menyemak peranan sekali lagi pada setiap permintaan (authorizeAdmin).
+ */
 function canAccessRoute(
   role: AdminRole,
   pathname: string
@@ -58,6 +70,17 @@ function canAccessRoute(
 }
 
 // Jika token tiada / tidak sah, hantar ke halaman log masuk admin.
+/**
+ * KOMPONEN: AdminGuard
+ * APA: Pembungkus untuk SEMUA halaman Office. Ia memaparkan halaman hanya selepas sesi staf disahkan.
+ * LANGKAH:
+ *   1. Tiada adminToken dalam localStorage -> terus ke /admin/login.
+ *   2. Tanya server GET /api/admin/me. 401 -> token tamat atau akaun dibuang -> buang token, ke halaman log masuk.
+ *   3. Simpan profil terkini (termasuk peranan) dan maklumkan header (event admin-profile-updated).
+ *   4. Peranan tidak dibenarkan untuk halaman ini -> paparkan "Access Denied".
+ * JUGA: jika tab lain log masuk sebagai AKAUN LAIN, tab ini dimuat semula; jika tab lain log keluar,
+ *   tab ini ke halaman log masuk. Log masuk semula dengan akaun yang sama tidak mengganggu tab ini.
+ */
 export function AdminGuard({ children }: AdminGuardProps) {
   const router = useRouter();
   const pathname = usePathname();

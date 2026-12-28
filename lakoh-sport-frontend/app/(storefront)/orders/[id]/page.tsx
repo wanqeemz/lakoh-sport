@@ -44,6 +44,12 @@ const STEP_CLASS: Record<string, string> = {
 
 
 // Komponen utama halaman butiran pesanan.
+/**
+ * HALAMAN /orders/:id (BUTIRAN PESANAN PELANGGAN)
+ * Memaparkan: garis masa status (OrderStepper), kurier dan tracking, peringkat pengeluaran jersi custom,
+ *   barang (dengan gambar warna yang dibeli), butiran penghantaran, ringkasan bayaran (diskaun, penghantaran),
+ *   butang "Order received", ulasan, invois, dan pautan untuk mengubah reka bentuk jersi jika masih dibenarkan.
+ */
 export default function OrderDetailsPage() {
   const params = useParams();
 
@@ -56,6 +62,7 @@ export default function OrderDetailsPage() {
 
   /** Load the order again (after "Order received"). */
   // Muat semula pesanan selepas ada perubahan.
+  // FUNGSI: reloadOrder - muat semula pesanan dari server (contoh selepas membatalkan atau mengesahkan penerimaan).
   async function reloadOrder() {
     const token = localStorage.getItem("customerToken");
     if (!token || !orderId) return;
@@ -67,6 +74,7 @@ export default function OrderDetailsPage() {
   }
 
   // Muat turun invois PDF.
+  // FUNGSI: saveInvoice - muat turun invois PDF (hanya untuk pesanan yang dibayar).
   async function saveInvoice() {
     if (!order || downloading) return;
     setDownloading(true);

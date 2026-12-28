@@ -18,11 +18,18 @@ import {
 import { idSchema } from "../utils/booking";
 import { notifyAdmins, notifyCustomer } from "../services/notifications";
 
+// bookingTime: format masa tempahan dalam waktu Malaysia untuk mesej, contoh "Sat, 19 Dec, 8:00 pm".
 const bookingTime = (date: Date) =>
   new Intl.DateTimeFormat("en-MY", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kuala_Lumpur" }).format(date);
 
 /** Bell (and email) once a booking is paid and confirmed. Never throws. */
 // Maklumkan pelanggan dan Office bahawa tempahan telah disahkan.
+/**
+ * FUNGSI: notifyBookingConfirmed
+ * APA: Selepas tempahan dibayar dan disahkan, hantar notifikasi (loceng + email) kepada pelanggan, dan notifikasi kepada Office.
+ * dedupeKey: kunci unik supaya notifikasi yang sama tidak dihantar dua kali.
+ * Tidak membaling ralat: kegagalan notifikasi tidak boleh membatalkan bayaran.
+ */
 async function notifyBookingConfirmed(bookingId: number) {
   try {
     const booking = await prisma.facilityBooking.findUnique({ where: { id: bookingId }, include: { customer: { select: { name: true } } } });
@@ -50,10 +57,26 @@ async function notifyBookingConfirmed(bookingId: number) {
     console.error(`Booking notification for ${bookingId} failed:`, error);
   }
 }
+// facilityPaymentsRouter: route bayaran tempahan padang, dipasang di /api.
 export const facilityPaymentsRouter = Router();
 
 /** Record a booking payment from a Stripe session already checked with sessionPaid(). */
 // Rekod bayaran tempahan selepas disahkan oleh Stripe.
+/**
+ * FUNGSI: recordVerifiedBookingPayment
+ * APA: Tandakan tempahan sebagai DIBAYAR dan sahkan slotnya, selepas Stripe mengesahkan bayaran.
+ * INPUT: booking (id dan padang) dan session (sudah disahkan oleh sessionPaid()).
+ * LANGKAH (dalam transaksi):
+ *   1. Kunci padang DAN tempahan, dalam susunan yang sama seperti semasa tempahan dibuat (mengelak "deadlock").
+ *   2. Sudah dibayar atau direfund -> tiada apa dibuat (selamat dipanggil dua kali).
+ *   3. Sah jika masih PENDING, masa tahanan 15 minit belum tamat, dan perlawanan belum bermula.
+ *   4. KES KHAS: pelanggan membayar SEJURUS selepas tahanan tamat. Jika jam itu belum diambil orang lain,
+ *      slot dicipta semula dan tempahan tetap disahkan.
+ *   5. Jika tidak sah (slot sudah diambil orang lain), wang tetap direkod tetapi slot dilepaskan,
+ *      supaya Office boleh membuat refund.
+ *   6. Kemas kini: paymentStatus PAID dan status CONFIRMED (atau kekal batal/tamat).
+ * SELEPAS: notifikasi "tempahan disahkan".
+ */
 export async function recordVerifiedBookingPayment(booking: { id: number; facilityId: number }, session: CheckoutSession) {
       let recorded = false;
       await prisma.$transaction(async tx => {
@@ -90,6 +113,15 @@ export async function recordVerifiedBookingPayment(booking: { id: number; facili
  * close their Stripe payment pages, so nobody pays for a time they no longer hold.
  */
 // Batalkan tempahan yang tidak dibayar dalam masa (dijalankan setiap minit dari server.ts).
+/**
+ * FUNGSI: expireUnpaidBookings
+ * APA: Lepaskan tempahan yang ditahan tetapi TIDAK DIBAYAR dalam 15 minit. Dijalankan setiap minit dari server.ts.
+ * LANGKAH:
+ *   1. Cari sehingga 200 tempahan PENDING + UNPAID yang masa tahanannya sudah tamat.
+ *   2. Dalam satu transaksi: tandakan EXPIRED (hanya jika masih belum dibayar, kerana bayaran mungkin baru tiba),
+ *      kemudian padam slotnya supaya jam itu kosong semula untuk orang lain.
+ *   3. Tutup halaman bayaran Stripe tempahan itu, supaya tiada sesiapa membayar untuk jam yang sudah dilepaskan.
+ */
 export async function expireUnpaidBookings() {
   const now = new Date();
   const expired = await prisma.facilityBooking.findMany({
@@ -108,11 +140,21 @@ export async function expireUnpaidBookings() {
   expireCheckoutSessions(expired.flatMap((booking) => (booking.stripeSessionId ? [booking.stripeSessionId] : [])));
 }
 
+// AWAITING: mesej apabila tempahan tidak lagi menunggu bayaran (sudah dibayar, dibatalkan atau tamat).
 const AWAITING = "This booking is no longer awaiting payment. Please check My Bookings.";
 
 // Customer: open (or reuse) the Stripe payment page for a held booking.
 // Body { method: "card" | "grabpay" | … } limits the page to that one method.
 // POST: cipta halaman bayaran Stripe untuk satu tempahan.
+/**
+ * ROUTE: POST /api/facility-bookings/:id/payments/stripe  (MULA BAYAR TEMPAHAN)
+ * SIAPA: pemilik tempahan.
+ * SYARAT: tempahan PENDING, UNPAID, masa tahanan belum tamat, dan perlawanan belum bermula.
+ * CARA: sama seperti bayaran pesanan. Guna semula halaman Stripe yang masih terbuka dengan kaedah yang sama;
+ *   jika tidak, cipta halaman baru. Halaman Stripe paling pendek 30 minit, tetapi ia ditutup lebih awal
+ *   oleh expireUnpaidBookings bila tahanan 15 minit tamat.
+ * OUTPUT: { paymentUrl }.
+ */
 facilityPaymentsRouter.post("/facility-bookings/:id/payments/stripe", authenticate, async (req: AuthRequest, res) => {
   const id = idSchema.safeParse(req.params.id);
   if (!id.success) return res.status(400).json({ success: false, message: "Invalid booking ID" });
@@ -170,6 +212,11 @@ facilityPaymentsRouter.post("/facility-bookings/:id/payments/stripe", authentica
 
 // Customer: check with Stripe after coming back. Never trusts paid flags from the browser.
 // POST /verify: semak dengan Stripe sama ada tempahan sudah dibayar.
+/**
+ * ROUTE: POST /api/facility-bookings/:id/payments/stripe/verify  (SEMAK SELEPAS KEMBALI)
+ * Tanya Stripe terus tentang sesi tempahan; jika sessionPaid() benar, rekod bayaran. Tidak pernah mempercayai
+ * tanda "dibayar" dari pelayar. OUTPUT: tempahan terkini.
+ */
 facilityPaymentsRouter.post("/facility-bookings/:id/payments/stripe/verify", authenticate, async (req: AuthRequest, res) => {
   const id = idSchema.safeParse(req.params.id);
   if (!id.success) return res.status(400).json({ success: false, message: "Invalid request" });

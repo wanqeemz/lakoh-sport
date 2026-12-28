@@ -31,14 +31,21 @@ import {
   AuthRequest,
 } from "../middleware/auth";
 
+// router: semua route akaun pelanggan, dipasang di /api/customers dalam server.ts.
 const router = Router();
 
+// PROFILE_SELECT: medan profil yang selamat dihantar ke pelayar. Hash kata laluan TIDAK PERNAH termasuk.
 const PROFILE_SELECT = { id: true, name: true, email: true, phone: true, avatarUrl: true, createdAt: true } as const;
 
 // Profile pictures: re-encoded to a 256 × 256 WebP square, so only clean image data is stored.
 const AVATAR_DIR = path.join(process.cwd(), "uploads", "avatars");
 const AVATAR_MAX_BYTES = 3 * 1024 * 1024;
 const AVATAR_SIZE = 256;
+/**
+ * avatarUpload: penerima fail gambar profil (multer).
+ * memoryStorage: fail disimpan dalam memori dahulu, disemak dan diproses oleh sharp, barulah ditulis ke cakera.
+ * limits: had saiz fail dan hanya satu fail setiap permintaan.
+ */
 const avatarUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: AVATAR_MAX_BYTES, files: 1 },
@@ -49,6 +56,12 @@ const avatarUpload = multer({
 }).single("file");
 
 /** Delete a previous avatar file (only ever inside the avatars folder). */
+/**
+ * FUNGSI: removeAvatarFile
+ * APA: Padam fail gambar profil lama apabila pelanggan menukar atau membuangnya.
+ * KESELAMATAN: hanya fail di dalam folder /uploads/avatars/ boleh dipadam, jadi nilai pelik dalam pangkalan data
+ *   tidak boleh digunakan untuk memadam fail lain di server.
+ */
 async function removeAvatarFile(fileUrl: string | null) {
   if (!fileUrl?.startsWith("/uploads/avatars/")) return;
   const file = path.join(AVATAR_DIR, path.basename(fileUrl));
@@ -102,9 +115,15 @@ router.get(
 // Email + password (with an emailed code to confirm the address at sign-up, and
 // optionally at every sign-in), Google and Facebook.
 
+// SignedInCustomer: maklumat pelanggan yang diperlukan untuk membina jawapan log masuk.
 type SignedInCustomer = { id: number; name: string; email: string; phone: string | null; avatarUrl: string | null; themePreference: Parameters<typeof toTheme>[0] };
 
 // Bina respons log masuk (token JWT + maklumat pelanggan).
+/**
+ * FUNGSI: signedIn
+ * APA: Bina jawapan "log masuk berjaya": maklumat profil asas + token JWT baru (generateToken).
+ * Digunakan oleh SEMUA cara log masuk (email/kata laluan, kod email, Google, Facebook), supaya jawapannya seragam.
+ */
 function signedIn(customer: SignedInCustomer) {
   return {
     customer: {
@@ -119,14 +138,30 @@ function signedIn(customer: SignedInCustomer) {
   };
 }
 
+// otpLimit: had cubaan kod 6 digit, maksimum 10 setiap 15 minit (bersama had 5 cubaan setiap kod).
 const otpLimit = rateLimit({ name: "otp", max: 10, windowMs: 15 * 60 * 1000, message: "Too many code attempts. Please wait 15 minutes and try again." });
+// ticketSchema: tiket pengesahan mesti 64 aksara heksadesimal (32 bait rawak).
 const ticketSchema = z.string().regex(/^[a-f0-9]{64}$/, "This verification has ended. Please start again.");
+// codeSchema: badan permintaan semakan kod: tiket + kod tepat 6 digit.
 const codeSchema = z.object({ ticket: ticketSchema, code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code") }).strict();
 
 // GET /api/customers/auth-config — which sign-in buttons the store can show.
+// ROUTE: GET /api/customers/auth-config - butang log masuk sosial mana yang boleh dipaparkan (Google/Facebook, ikut tetapan server).
 router.get("/auth-config", (_req, res) => res.json({ success: true, data: socialConfig() }));
 
 // POST /login: log masuk dengan email dan kata laluan.
+/**
+ * ROUTE: POST /api/customers/login  (LOG MASUK EMAIL + KATA LALUAN)
+ * PERLINDUNGAN: loginLimit (10 cubaan / 15 minit) dan semakan Zod.
+ * LANGKAH:
+ *   1. Cari pelanggan ikut email (huruf kecil).
+ *   2. bcrypt.compare(): bandingkan kata laluan yang ditaip dengan hash yang disimpan.
+ *   3. Mesej yang SAMA untuk "tiada akaun" dan "kata laluan salah", supaya orang tidak boleh mengetahui
+ *      email mana yang berdaftar.
+ *   4. Akaun tanpa kata laluan (daftar melalui Google) diberitahu untuk guna butang Google.
+ *   5. Jika log masuk dua langkah dihidupkan: hantar kod ke email, dan pelanggan perlu sahkan di /login/verify.
+ *   6. Jika tidak: terus pulangkan token (signedIn).
+ */
 router.post("/login", loginLimit, validate(loginCustomerSchema), async (req, res) => {
   try {
     const { email, password } = req.body as { email: string; password: string };
@@ -155,6 +190,7 @@ router.post("/login", loginLimit, validate(loginCustomerSchema), async (req, res
 });
 
 // POST /api/customers/login/verify { ticket, code } — second step when two-step sign-in is on.
+// ROUTE: POST /api/customers/login/verify - langkah kedua log masuk dua langkah: semak kod 6 digit, kemudian beri token.
 router.post("/login/verify", otpLimit, validate(codeSchema), async (req, res) => {
   try {
     const result = await verifyEmailCode(req.body.ticket, req.body.code, "LOGIN");
@@ -169,6 +205,15 @@ router.post("/login/verify", otpLimit, validate(codeSchema), async (req, res) =>
 });
 
 // POST /api/customers/register — check the details and email a code; the account is made once the code matches.
+/**
+ * ROUTE: POST /api/customers/register  (DAFTAR AKAUN)
+ * LANGKAH:
+ *   1. Email sudah berdaftar -> 409.
+ *   2. Kata laluan terus di-hash dengan bcrypt (kos 12). Kata laluan asal tidak disimpan di mana-mana.
+ *   3. Butiran (nama, telefon, hash) disimpan SEMENTARA bersama kod email; AKAUN BELUM DICIPTA.
+ *   4. Kod 6 digit dihantar ke email. Jawapan 202 = "diterima, tunggu pengesahan".
+ * KENAPA: akaun hanya wujud selepas pemilik email membuktikan email itu miliknya.
+ */
 router.post("/register", accountLimit, validate(registerCustomerSchema), async (req, res) => {
   try {
     const { name, password, phone } = req.body as { name: string; password: string; phone?: string };
@@ -187,6 +232,7 @@ router.post("/register", accountLimit, validate(registerCustomerSchema), async (
 });
 
 // POST /api/customers/register/verify { ticket, code } — create the account and sign in.
+// ROUTE: POST /api/customers/register/verify - kod betul -> akaun dicipta dengan emailVerifiedAt, dan pelanggan terus log masuk (201).
 router.post("/register/verify", otpLimit, validate(codeSchema), async (req, res) => {
   try {
     const result = await verifyEmailCode(req.body.ticket, req.body.code, "SIGNUP");
@@ -206,6 +252,7 @@ router.post("/register/verify", otpLimit, validate(codeSchema), async (req, res)
 });
 
 // POST /api/customers/email-code/resend { ticket } — a fresh code (sign-up or sign-in).
+// ROUTE: POST /api/customers/email-code/resend - hantar kod baru (selepas tunggu 60 saat), untuk daftar atau log masuk.
 router.post("/email-code/resend", otpLimit, validate(z.object({ ticket: ticketSchema }).strict()), async (req, res) => {
   try {
     const result = await resendEmailCode(req.body.ticket);
@@ -219,6 +266,16 @@ router.post("/email-code/resend", otpLimit, validate(z.object({ ticket: ticketSc
 
 /** Find the customer for a Google / Facebook profile: by provider id, then by email (linking it), else a new account. */
 // Cari atau cipta akaun pelanggan dari profil Google/Facebook.
+/**
+ * FUNGSI: socialCustomer
+ * APA: Cari atau cipta akaun pelanggan untuk log masuk Google/Facebook.
+ * URUTAN:
+ *   1. Akaun yang sudah dipautkan dengan id Google/Facebook ini -> guna terus.
+ *   2. Akaun dengan email yang sama -> pautkan id sosial kepadanya.
+ *      KESELAMATAN: jika email akaun itu BELUM PERNAH disahkan, mungkin orang lain mendaftar dengan email ini.
+ *      Kata laluannya dibuang supaya hanya pemilik sebenar (yang disahkan oleh Google) boleh masuk.
+ *   3. Tiada akaun -> cipta akaun baru tanpa kata laluan, email dianggap sudah disahkan oleh Google.
+ */
 async function socialCustomer(provider: "google" | "facebook", profile: SocialProfile) {
   const idField = provider === "google" ? "googleId" : "facebookId";
   const linked = await prisma.customer.findUnique({ where: provider === "google" ? { googleId: profile.id } : { facebookId: profile.id } });
@@ -238,6 +295,13 @@ async function socialCustomer(provider: "google" | "facebook", profile: SocialPr
   return prisma.customer.create({ data: { name: profile.name.slice(0, 100), email: profile.email, passwordHash: null, emailVerifiedAt: new Date(), [idField]: profile.id } });
 }
 
+/**
+ * FUNGSI: socialRoute
+ * APA: Bina route log masuk sosial yang seragam untuk Google dan Facebook.
+ * LANGKAH: semak token yang dihantar pelayar -> sahkan token itu terus dengan Google/Facebook (verify) ->
+ *   socialCustomer() -> pulangkan token Lakoh Sport kita.
+ * KENAPA DISAHKAN DI SERVER: pelayar boleh menghantar apa sahaja. Hanya profil yang disahkan oleh Google sendiri dipercayai.
+ */
 function socialRoute(provider: "google" | "facebook", field: "credential" | "accessToken", verify: (token: string) => Promise<SocialProfile>) {
   const schema = z.object({ [field]: z.string().min(10).max(5000) }).strict();
   return async (req: Request, res: Response) => {
@@ -259,10 +323,12 @@ function socialRoute(provider: "google" | "facebook", field: "credential" | "acc
 }
 
 // POST /api/customers/auth/google { credential } and /auth/facebook { accessToken }.
+// ROUTE: POST /api/customers/auth/google { credential } dan /auth/facebook { accessToken } - log masuk sosial.
 router.post("/auth/google", loginLimit, socialRoute("google", "credential", verifyGoogleCredential));
 router.post("/auth/facebook", loginLimit, socialRoute("facebook", "accessToken", verifyFacebookToken));
 
 // GET /api/customers/me/security — password, two-step sign-in and linked accounts.
+// ROUTE: GET /api/customers/me/security - status keselamatan akaun: ada kata laluan, dua langkah hidup, Google/Facebook dipautkan.
 router.get("/me/security", authenticate, async (req: AuthRequest, res) => {
   if (typeof req.customerId !== "number") return res.status(401).json({ success: false, message: "Authentication required" });
   try {
@@ -278,6 +344,7 @@ router.get("/me/security", authenticate, async (req: AuthRequest, res) => {
 });
 
 // PUT /api/customers/me/two-factor { enabled, currentPassword } — email code at every password sign-in.
+// ROUTE: PUT /api/customers/me/two-factor - hidup/matikan log masuk dua langkah. Perlu kata laluan semasa untuk pengesahan.
 router.put("/me/two-factor", authenticate, loginLimit, validate(z.object({ enabled: z.boolean(), currentPassword: z.string().min(1, "Enter your current password").max(1000) }).strict()), async (req: AuthRequest, res) => {
   if (typeof req.customerId !== "number") return res.status(401).json({ success: false, message: "Authentication required" });
   try {
@@ -292,6 +359,7 @@ router.put("/me/two-factor", authenticate, loginLimit, validate(z.object({ enabl
   }
 });
 
+// customerNameSchema dan customerPasswordSchema: peraturan untuk tukar nama dan tukar kata laluan.
 const customerNameSchema = z.object({ name: z.string().trim().min(2, "Name must contain at least 2 characters").max(100) }).strict();
 const customerPasswordSchema = z.object({
   currentPassword: z.string().max(1000).optional(),
@@ -299,6 +367,7 @@ const customerPasswordSchema = z.object({
 }).strict();
 
 // PATCH /me: kemas kini profil pelanggan (nama, telefon, alamat).
+// ROUTE: PATCH /api/customers/me - tukar nama pelanggan.
 router.patch("/me", authenticate, async (req: AuthRequest, res) => {
   if (typeof req.customerId !== "number") return res.status(401).json({ success: false, message: "Authentication required" });
   const body = customerNameSchema.safeParse(req.body);
@@ -312,6 +381,7 @@ router.patch("/me", authenticate, async (req: AuthRequest, res) => {
   }
 });
 // GET / PUT /api/customers/me/theme — this customer's own light / dark theme.
+// ROUTE: GET dan PUT /api/customers/me/theme - simpan pilihan light/dark mode pada akaun, supaya ia sama di semua peranti.
 router.get("/me/theme", authenticate, async (req: AuthRequest, res) => {
   if (typeof req.customerId !== "number") return res.status(401).json({ success: false, message: "Authentication required" });
   try {
@@ -338,6 +408,13 @@ router.put("/me/theme", authenticate, validate(themeBodySchema), async (req: Aut
 });
 
 // POST /api/customers/me/avatar  (multipart: file) — set or replace the profile picture.
+/**
+ * ROUTE: POST /api/customers/me/avatar  (MUAT NAIK GAMBAR PROFIL)
+ * LANGKAH: multer terima fail -> sharp buka fail untuk sahkan ia benar-benar gambar PNG/JPG/WebP (bukan sekadar
+ *   nama fail) -> dipotong menjadi segi empat dan dikecilkan -> disimpan dengan nama rawak di uploads/avatars
+ *   -> gambar lama dipadam.
+ * KENAPA DIPROSES SEMULA: membuang data tersembunyi dalam fail dan mengelak fail yang menyamar sebagai gambar.
+ */
 router.post("/me/avatar", authenticate, (req: AuthRequest, res) => {
   avatarUpload(req, res, async (uploadError: unknown) => {
     if (uploadError) {
@@ -393,6 +470,7 @@ router.post("/me/avatar", authenticate, (req: AuthRequest, res) => {
 });
 
 // DELETE /api/customers/me/avatar — back to initials.
+// ROUTE: DELETE /api/customers/me/avatar - buang gambar profil (kembali kepada huruf awal nama).
 router.delete("/me/avatar", authenticate, async (req: AuthRequest, res) => {
   if (typeof req.customerId !== "number") return res.status(401).json({ success: false, message: "Authentication required" });
   try {
@@ -407,7 +485,9 @@ router.delete("/me/avatar", authenticate, async (req: AuthRequest, res) => {
 });
 
 // --- Forgot password ---------------------------------------------------------
+// RESET_MINUTES: pautan reset kata laluan sah selama 30 minit.
 const RESET_MINUTES = 30;
+// hashToken: SHA-256 bagi token reset. Pangkalan data hanya menyimpan hash, jadi pautan tidak boleh dibina semula daripada pangkalan data.
 const hashToken = (token: string) => crypto.createHash("sha256").update(token).digest("hex");
 const forgotSchema = z.object({ email: z.string().trim().toLowerCase().email("Enter a valid email address").max(191) }).strict();
 const resetSchema = z.object({
@@ -416,6 +496,14 @@ const resetSchema = z.object({
 }).strict();
 
 // POST /api/customers/forgot-password — always the same answer, so it can't be used to find accounts.
+/**
+ * ROUTE: POST /api/customers/forgot-password  (LUPA KATA LALUAN)
+ * LANGKAH:
+ *   1. Jawapan SENTIASA sama ("jika akaun wujud, kami telah hantar pautan"), sama ada email berdaftar atau tidak,
+ *      supaya route ini tidak boleh digunakan untuk mencari akaun.
+ *   2. Jana token rawak 32 bait; pautan lama dibatalkan (hanya satu pautan aktif).
+ *   3. Simpan hash token dengan masa tamat 30 minit, dan email pautan /reset-password?token=...
+ */
 router.post("/forgot-password", accountLimit, async (req, res) => {
   const body = forgotSchema.safeParse(req.body);
   if (!body.success) return res.status(400).json({ success: false, message: body.error.issues[0]?.message });
@@ -462,6 +550,12 @@ router.post("/forgot-password", accountLimit, async (req, res) => {
 });
 
 // POST /api/customers/reset-password — set a new password with the emailed link.
+/**
+ * ROUTE: POST /api/customers/reset-password  (TETAPKAN KATA LALUAN BARU)
+ * LANGKAH (dalam transaksi): cari token melalui hash -> mesti belum dipakai dan belum tamat -> "tuntut" pautan
+ *   dahulu (usedAt) supaya pautan yang sama tidak boleh dipakai dua kali -> simpan hash kata laluan baru ->
+ *   padam pautan lain.
+ */
 router.post("/reset-password", accountLimit, async (req, res) => {
   const body = resetSchema.safeParse(req.body);
   if (!body.success) return res.status(400).json({ success: false, message: body.error.issues[0]?.message });
@@ -486,6 +580,11 @@ router.post("/reset-password", accountLimit, async (req, res) => {
 });
 
 // POST /me/password: tukar kata laluan (perlu kata laluan semasa).
+/**
+ * ROUTE: POST /api/customers/me/password  (TUKAR KATA LALUAN SEMASA LOG MASUK)
+ * Mesti betulkan kata laluan semasa, dan kata laluan baru mesti berbeza.
+ * updateMany dengan syarat hash lama: jika kata laluan berubah di tempat lain pada masa yang sama, permintaan ini ditolak (409).
+ */
 router.post("/me/password", authenticate, loginLimit, async (req: AuthRequest, res) => {
   if (typeof req.customerId !== "number") return res.status(401).json({ success: false, message: "Authentication required" });
   const body = customerPasswordSchema.safeParse(req.body);

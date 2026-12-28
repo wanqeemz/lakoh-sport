@@ -10,22 +10,33 @@ import { authorizeAdmin } from "../middleware/authorizeAdmin";
 import { paymentMethods } from "../utils/stripe";
 import { getCompanySettings } from "../services/invoice";
 
+// adminSettingsRouter: route Office > Settings, dipasang di /api/admin/settings.
 export const adminSettingsRouter = Router();
 // Every Office account can see and change its own profile and password; the rest is for Admins only.
 adminSettingsRouter.use(authenticateAdmin);
+// adminOnly: penjaga peranan ADMIN, dipasang pada setiap route di bawah KECUALI profil dan kata laluan sendiri (untuk semua staf).
 const adminOnly = authorizeAdmin("ADMIN");
+// select: medan akaun staf yang selamat dihantar (tiada hash kata laluan).
 const select = { id: true, name: true, email: true, role: true, createdAt: true } as const;
+// profileSchema: nama (2 hingga 100 aksara), email (huruf kecil), dan kata laluan semasa (wajib hanya jika email ditukar).
 const profileSchema = z.object({
   name: z.string().trim().min(2).max(100),
   email: z.string().trim().max(191).pipe(z.email()).transform(value => value.toLowerCase()),
   currentPassword: z.string().max(1000).optional(),
 }).strict();
+// passwordSchema: kata laluan semasa + kata laluan baru yang mengikut peraturan kekuatan.
 const passwordSchema = z.object({
   currentPassword: z.string().min(1).max(1000),
   newPassword: newPasswordSchema,
 }).strict();
 
 // Status sambungan perkhidmatan luar (email, Stripe, push) untuk dipaparkan di Office.
+/**
+ * FUNGSI: connectionStatus
+ * APA: Status sambungan perkhidmatan luar untuk tab Connections: kunci Stripe ada atau tidak, mod ujian atau sebenar,
+ *   rahsia webhook, kaedah bayaran, dan tetapan email (SMTP).
+ * HANYA true/false dipulangkan, tidak pernah nilai kunci itu sendiri.
+ */
 export function connectionStatus() {
   const configured = (key: string) => Boolean(process.env[key]?.trim());
   const key = process.env.STRIPE_SECRET_KEY?.trim() ?? "";
@@ -40,6 +51,7 @@ export function connectionStatus() {
   };
 }
 // GET: tetapan semasa admin.
+// ROUTE: GET /api/admin/settings - profil staf yang log masuk. connections hanya untuk Admin (Sales Admin mendapat null).
 adminSettingsRouter.get("/", async (req: AdminAuthRequest, res) => {
   try {
     const admin = await prisma.admin.findUnique({ where: { id: req.adminId! }, select });
@@ -49,6 +61,7 @@ adminSettingsRouter.get("/", async (req: AdminAuthRequest, res) => {
   } catch { return res.status(500).json({ success: false, message: "Unable to load settings" }); }
 });
 // PATCH: kemas kini profil admin (nama, email).
+// ROUTE: PATCH /api/admin/settings/profile - tukar nama/email sendiri. Tukar email perlu kata laluan semasa, kerana email digunakan untuk log masuk.
 adminSettingsRouter.patch("/profile", async (req: AdminAuthRequest, res) => {
   const parsed = profileSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0]?.message || "Invalid profile" });
@@ -65,6 +78,10 @@ adminSettingsRouter.patch("/profile", async (req: AdminAuthRequest, res) => {
   }
 });
 // POST: tukar kata laluan admin (perlu kata laluan semasa).
+/**
+ * ROUTE: POST /api/admin/settings/password - tukar kata laluan sendiri (Admin dan Sales Admin).
+ * Kata laluan semasa mesti betul, yang baru mesti berbeza. updateMany dengan hash lama mengelak dua perubahan serentak.
+ */
 adminSettingsRouter.post("/password", async (req: AdminAuthRequest, res) => {
   const parsed = passwordSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0]?.message || "Invalid password" });
@@ -81,6 +98,7 @@ adminSettingsRouter.post("/password", async (req: AdminAuthRequest, res) => {
 });
 
 // --- Staff accounts: who can sign in to the Office ---------------------------
+// staffSchema: data akaun Sales Admin baru: nama, email, kata laluan untuknya, dan kata laluan Admin sendiri sebagai pengesahan.
 const staffSchema = z.object({
   name: z.string().trim().min(2, "Name must be at least 2 characters").max(100),
   email: z.string().trim().max(191).pipe(z.email("Enter a valid email address")).transform(value => value.toLowerCase()),
@@ -88,6 +106,7 @@ const staffSchema = z.object({
   currentPassword: z.string().min(1, "Enter your current password").max(1000),
 }).strict();
 // GET: semua akaun Office (admin dan sales admin).
+// ROUTE: GET /api/admin/settings/staff (ADMIN) - senarai semua akaun Office, Admin dahulu.
 adminSettingsRouter.get("/staff", adminOnly, async (_req, res) => {
   try {
     const staff = await prisma.admin.findMany({ select, orderBy: [{ role: "asc" }, { createdAt: "asc" }] });
@@ -95,6 +114,11 @@ adminSettingsRouter.get("/staff", adminOnly, async (_req, res) => {
   } catch { return res.status(500).json({ success: false, message: "Unable to load staff accounts" }); }
 });
 // POST: tambah akaun Sales Admin (admin perlu sahkan dengan kata laluan sendiri).
+/**
+ * ROUTE: POST /api/admin/settings/staff (ADMIN) - tambah akaun Sales Admin.
+ * Admin mesti masukkan kata laluannya sendiri. Akaun baru SENTIASA berperanan SALES_ADMIN (tidak boleh mencipta Admin dari sini).
+ * Email yang sudah digunakan -> 409.
+ */
 adminSettingsRouter.post("/staff", adminOnly, async (req: AdminAuthRequest, res) => {
   const parsed = staffSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0]?.message || "Invalid staff account" });
@@ -113,6 +137,10 @@ adminSettingsRouter.post("/staff", adminOnly, async (req: AdminAuthRequest, res)
 });
 
 // DELETE: buang akaun Sales Admin. Akaun Admin (termasuk diri sendiri) tidak boleh dibuang di sini.
+/**
+ * ROUTE: DELETE /api/admin/settings/staff/:id (ADMIN) - buang akaun Sales Admin.
+ * Tidak boleh buang akaun sendiri atau mana-mana Admin. Selepas dibuang, token akaun itu terus ditolak oleh authenticateAdmin.
+ */
 adminSettingsRouter.delete("/staff/:id", adminOnly, async (req: AdminAuthRequest, res) => {
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ success: false, message: "Invalid staff account" });
@@ -131,8 +159,10 @@ adminSettingsRouter.delete("/staff/:id", adminOnly, async (req: AdminAuthRequest
 });
 
 // --- Company details printed on invoices ------------------------------------
+// optionalText: medan teks pilihan; kosong disimpan sebagai null.
 const optionalText = (max: number) =>
   z.string().trim().max(max, `Keep it under ${max} characters`).transform((value) => value || null).nullable().optional();
+// companySchema: maklumat syarikat yang dicetak pada invois (nama, no. SSM, alamat, telefon, email, laman web, nota).
 const companySchema = z
   .object({
     name: z.string().trim().min(2, "Enter the company name").max(120),
@@ -146,6 +176,7 @@ const companySchema = z
   .strict();
 
 // GET: maklumat syarikat (untuk invois dan laman web).
+// ROUTE: GET /api/admin/settings/company (ADMIN) - maklumat syarikat semasa.
 adminSettingsRouter.get("/company", adminOnly, async (_req, res) => {
   try {
     return res.json({ success: true, data: await getCompanySettings() });
@@ -155,6 +186,7 @@ adminSettingsRouter.get("/company", adminOnly, async (_req, res) => {
 });
 
 // PUT: simpan maklumat syarikat.
+// ROUTE: PUT /api/admin/settings/company (ADMIN) - simpan maklumat syarikat. Invois yang sudah dikeluarkan mengekalkan maklumat lama.
 adminSettingsRouter.put("/company", adminOnly, async (req, res) => {
   const parsed = companySchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0]?.message || "Invalid company details" });

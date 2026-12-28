@@ -13,6 +13,7 @@
  *
  * Bump VERSION to drop old caches after a change here.
  */
+// VERSION: tukar nombor ini bila fail ini berubah; cache lama dengan versi lain akan dibuang semasa 'activate'.
 const VERSION = "v4";
 const PAGES = `lakoh-pages-${VERSION}`;
 const STATIC = `lakoh-static-${VERSION}`;
@@ -22,8 +23,11 @@ const START_URL = "/";
 const PRECACHE = [OFFLINE_URL, "/icons/icon-192.png", "/icons/icon-512.png", "/brand/logo-white.png"];
 const KEEP = new Set([...PRECACHE, START_URL]);
 
+// NO_CACHE_PAGES: halaman yang TIDAK PERNAH disimpan (Office, admin, cetak, bayaran, API), supaya data sensitif dan bayaran sentiasa terkini.
 const NO_CACHE_PAGES = /^\/(office|admin|print|payment|api)(\/|$)/;
+// ASSET_PATHS: folder fail statik (gambar, ikon, model 3D, tekstur, cahaya) yang boleh disimpan untuk dibuka lebih pantas.
 const ASSET_PATHS = /^\/(images|brand|icons|models|textures|hdri)\//;
+// MAX_ASSETS dan MAX_PAGES: had bilangan fail yang disimpan, supaya cache tidak membesar tanpa had di telefon pengguna.
 const MAX_ASSETS = 120;
 const MAX_PAGES = 40;
 
@@ -33,6 +37,11 @@ const MAX_PAGES = 40;
  * on the very first time the app is opened offline.
  */
 // Simpan fail penting semasa service worker dipasang.
+/**
+ * FUNGSI: precache
+ * APA: Semasa service worker dipasang, simpan halaman luar talian, laman utama dan fail yang diperlukan,
+ *   supaya aplikasi masih boleh dibuka tanpa internet.
+ */
 async function precache() {
   const pages = await caches.open(PAGES);
   await pages.addAll(PRECACHE);
@@ -47,10 +56,12 @@ async function precache() {
   await Promise.all([...files].map((file) => assets.add(file).catch(() => undefined)));
 }
 
+// ACARA install: service worker baru dipasang -> simpan fail penting (precache), kemudian terus aktif.
 self.addEventListener("install", (event) => {
   event.waitUntil(precache().then(() => self.skipWaiting()));
 });
 
+// ACARA activate: buang cache versi lama, dan ambil alih semua tab yang terbuka.
 self.addEventListener("activate", (event) => {
   const keep = new Set([PAGES, STATIC, ASSETS]);
   event.waitUntil(
@@ -62,6 +73,7 @@ self.addEventListener("activate", (event) => {
 });
 
 /** Keep a cache from growing without end: drop the oldest entries. */
+// FUNGSI: trim - buang fail tersimpan yang paling lama bila melebihi had (kecuali halaman luar talian, laman utama dan ikon).
 async function trim(name, max) {
   const cache = await caches.open(name);
   // The offline page, home page and icons saved on install always stay.
@@ -70,6 +82,11 @@ async function trim(name, max) {
 }
 
 // Halaman: cuba rangkaian dahulu; jika tiada internet, guna salinan tersimpan atau /offline.
+/**
+ * FUNGSI: pageRequest (strategi "network first" untuk halaman)
+ * APA: Cuba ambil halaman dari internet dahulu (supaya sentiasa terkini) dan simpan salinannya.
+ *   Tiada internet -> guna salinan tersimpan; tiada salinan -> bawa ke halaman /offline.
+ */
 async function pageRequest(request, url) {
   const cache = await caches.open(PAGES);
   try {
@@ -88,6 +105,11 @@ async function pageRequest(request, url) {
   }
 }
 
+/**
+ * FUNGSI: cacheFirst (untuk fail build /_next/static)
+ * APA: Guna salinan tersimpan jika ada, jika tidak ambil dari internet. Selamat kerana nama fail build mengandungi
+ *   hash; fail yang berubah sentiasa mendapat nama baru.
+ */
 async function cacheFirst(request) {
   const cache = await caches.open(STATIC);
   const cached = await caches.match(request);
@@ -97,6 +119,11 @@ async function cacheFirst(request) {
   return response;
 }
 
+/**
+ * FUNGSI: staleWhileRevalidate (untuk gambar, model 3D dan fon)
+ * APA: Pulangkan salinan tersimpan SERTA-MERTA (pantas), dan pada masa yang sama ambil versi baru dari internet
+ *   untuk lawatan seterusnya.
+ */
 async function staleWhileRevalidate(request) {
   const cache = await caches.open(ASSETS);
   // Any of our caches: the offline page logo and icons are saved on install.
@@ -111,6 +138,11 @@ async function staleWhileRevalidate(request) {
 }
 
 // Pilih strategi cache bagi setiap permintaan.
+/**
+ * ACARA fetch: setiap permintaan dari laman melalui sini. Hanya GET dari laman kita sendiri yang dikendalikan;
+ * API, Stripe, Google dan permintaan tulis (POST dll.) terus ke internet tanpa disimpan.
+ *   - Halaman -> pageRequest; fail build -> cacheFirst; gambar/model/fon -> staleWhileRevalidate.
+ */
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
@@ -136,6 +168,7 @@ self.addEventListener("fetch", (event) => {
 // message as the bell. Tapping it opens that page in the app.
 
 // Terima notifikasi push dan paparkannya.
+// ACARA push: notifikasi dari server (web-push.ts) tiba -> paparkan dengan tajuk, teks dan ikon Lakoh Sport.
 self.addEventListener("push", (event) => {
   let data = {};
   try {
@@ -158,6 +191,7 @@ self.addEventListener("push", (event) => {
 });
 
 // Buka halaman berkaitan apabila notifikasi diklik.
+// ACARA notificationclick: pengguna menekan notifikasi -> buka atau fokus tab laman pada pautan notifikasi itu.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   let target = new URL(event.notification.data?.url || "/", self.location.origin);

@@ -17,10 +17,17 @@ import { CUSTOM_JERSEY_PRICE_TIERS } from "../utils/custom-jersey";
  */
 export const customJerseyRouter = Router();
 
+// MAX_FILE_BYTES: had saiz fail 5 MB.
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
+// MAX_UPLOADS_PER_HOUR: paling banyak 60 muat naik sejam bagi setiap pelanggan.
 const MAX_UPLOADS_PER_HOUR = 60;
+// UPLOAD_DIR: folder di server tempat gambar jersi disimpan (uploads/custom-jerseys).
 const UPLOAD_DIR = path.join(process.cwd(), "uploads", "custom-jerseys");
 
+/**
+ * upload: penerima fail. Simpan dalam memori dahulu (untuk disemak), satu fail sahaja, 5 MB, dan jenis yang
+ * DIAKU oleh pelayar mesti PNG/JPG. Jenis sebenar disemak semula oleh sharp di bawah.
+ */
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_FILE_BYTES, files: 1 },
@@ -34,11 +41,24 @@ const upload = multer({
 }).single("file");
 
 // GET /pricing: jadual harga ikut kuantiti.
+// ROUTE: GET /api/custom-jersey/pricing (AWAM) - jadual harga pukal jersi custom (harga seunit ikut bilangan jersi).
 customJerseyRouter.get("/pricing", (_req, res) => {
   res.json({ success: true, data: { tiers: CUSTOM_JERSEY_PRICE_TIERS } });
 });
 
 // POST /uploads: pelanggan muat naik gambar/logo untuk diletak pada jersi.
+/**
+ * ROUTE: POST /api/custom-jersey/uploads  (MUAT NAIK LOGO / DESIGN PENUH / PRATONTON)
+ * INPUT: fail + kind (ARTWORK untuk logo/design, PREVIEW untuk gambar pratonton 3D yang dijana oleh designer).
+ * LANGKAH:
+ *   1. Had 60 muat naik sejam.
+ *   2. sharp membuka fail dan mengesahkan formatnya BENAR-BENAR PNG atau JPEG, sekurang-kurangnya 32 x 32 piksel.
+ *      Fail rosak atau menyamar ditolak.
+ *   3. Gambar diputar mengikut maklumat kamera (EXIF) dan ditulis semula (data tersembunyi dibuang).
+ *   4. Simpan dengan nama rawak (UUID), supaya nama fail tidak boleh diteka atau bertembung.
+ *   5. Rekod CustomJerseyUpload dicipta, MILIK pelanggan ini; pesanan dan reka bentuk hanya boleh guna fail miliknya.
+ * OUTPUT: { id, kind, fileUrl, originalName, width, height }.
+ */
 customJerseyRouter.post("/uploads", authenticate, (req: AuthRequest, res) => {
   upload(req, res, async (uploadError: unknown) => {
     if (uploadError) {

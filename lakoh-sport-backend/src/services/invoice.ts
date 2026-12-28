@@ -25,16 +25,28 @@ export type CompanyDetails = {
 };
 
 // Baca maklumat syarikat (nama, alamat, logo) dari tetapan Office.
+// FUNGSI: getCompanySettings - maklumat syarikat semasa (dari Office > Settings) untuk dicetak pada invois.
 export async function getCompanySettings(): Promise<CompanyDetails> {
   const row = await prisma.companySettings.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} });
   const { id: _id, updatedAt: _updatedAt, ...company } = row;
   return company;
 }
 
+// invoiceNumber: nombor invois "INV-<tahun>-<id 5 digit>", contoh INV-2026-00002.
 const invoiceNumber = (id: number, issuedAt: Date) => `INV-${issuedAt.getFullYear()}-${String(id).padStart(5, "0")}`;
 
 // Keluarkan invois sekali sahaja selepas pesanan dibayar.
 /** Issue the invoice of a paid order (once). Returns it, or null when the order isn't paid. */
+/**
+ * FUNGSI: ensureInvoice
+ * APA: Pastikan pesanan yang DIBAYAR ada invois; cipta sekali sahaja.
+ * LANGKAH:
+ *   1. Sudah ada invois -> pulangkan yang sedia ada (invois tidak pernah dicipta dua kali).
+ *   2. Pesanan belum dibayar -> null (tiada invois).
+ *   3. Cipta invois dengan SALINAN maklumat syarikat semasa, supaya invois lama tidak berubah walaupun
+ *      maklumat syarikat ditukar kemudian. Nombor sementara TMP-..., kemudian nombor sebenar dari id invois.
+ *   4. Jika dua permintaan mencipta serentak, kekangan unik (P2002) menolak yang kedua dan invois pertama dipulangkan.
+ */
 export async function ensureInvoice(orderId: number) {
   const existing = await prisma.invoice.findUnique({ where: { orderId } });
   if (existing) return existing;
@@ -70,6 +82,7 @@ const LOGO = path.join(process.cwd(), "assets", "invoice-logo.png");
 const SERIF = "Times-Roman";
 const SERIF_BOLD = "Times-Bold";
 
+// money, day, dayTime, safe: format wang dan tarikh waktu Malaysia, dan teks yang selamat untuk fon PDF.
 const money = (value: Prisma.Decimal | number | string) => Number(value).toFixed(2);
 const day = (date: Date) => new Intl.DateTimeFormat("en-MY", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Asia/Kuala_Lumpur" }).format(date);
 const dayTime = (date: Date) =>
@@ -79,6 +92,7 @@ const safe = (text: string | null | undefined) => (text ?? "").replace(/[‘’]
 
 const METHOD: Record<string, string> = { card: "Card", grabpay: "GrabPay", alipay: "Alipay", fpx: "FPX online banking", wechat_pay: "WeChat Pay", link: "Link" };
 
+// FUNGSI: paymentLabel - kaedah bayaran untuk dicetak pada invois.
 function paymentLabel(payment: { provider: string; method: string | null } | null) {
   if (!payment) return "-";
   if (payment.provider === "STRIPE") return `Stripe${payment.method ? ` - ${METHOD[payment.method] ?? payment.method}` : ""}`;
@@ -87,6 +101,7 @@ function paymentLabel(payment: { provider: string; method: string | null } | nul
   return payment.provider;
 }
 
+// FUNGSI: sizeSummary - ringkasan saiz jersi custom untuk invois, contoh "M×3, L×2".
 function sizeSummary(players: { size: string }[]) {
   const counts = new Map<string, number>();
   for (const player of players) counts.set(player.size, (counts.get(player.size) ?? 0) + 1);
@@ -95,6 +110,11 @@ function sizeSummary(players: { size: string }[]) {
 
 // Jana PDF invois untuk dimuat turun oleh pelanggan atau admin.
 /** The invoice of a paid order as a PDF, or null when the order isn't paid (or doesn't exist). */
+/**
+ * FUNGSI: invoicePdf
+ * APA: Hasilkan PDF invois untuk satu pesanan yang dibayar (logo, maklumat syarikat, bil kepada, hantar ke,
+ *   jadual barang, subtotal, diskaun, penghantaran, jumlah). OUTPUT: { number, pdf } atau null jika belum dibayar.
+ */
 export async function invoicePdf(orderId: number): Promise<{ number: string; pdf: Buffer } | null> {
   const invoice = await ensureInvoice(orderId);
   if (!invoice) return null;

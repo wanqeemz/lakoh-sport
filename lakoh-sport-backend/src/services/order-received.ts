@@ -5,6 +5,7 @@ import { notifyAdmins, notifyCustomer } from "./notifications";
 import { orderStep } from "../utils/order-progress";
 
 /** Shipped orders the customer hasn't confirmed are marked received after this many days. */
+// AUTO_RECEIVE_DAYS: selepas 7 hari dihantar, pesanan dianggap diterima jika pelanggan tidak mengesahkannya.
 export const AUTO_RECEIVE_DAYS = 7;
 
 export type ReceivedOutcome =
@@ -15,6 +16,13 @@ export type ReceivedOutcome =
  * Shipped → Delivered (order completed), then the customer is invited to review.
  * `by: "customer"` is the "Order received" button (only the order's customer);
  * `by: "auto"` is the scheduler, AUTO_RECEIVE_DAYS after shipping.
+ */
+/**
+ * FUNGSI: markOrderReceived
+ * APA: Tandakan pesanan sebagai DITERIMA: status penghantaran DELIVERED dan status pesanan COMPLETED, serta rekod sejarah.
+ * INPUT: orderId, dan by = { customerId } (pelanggan menekan butang) atau "auto" (penjadual selepas 7 hari).
+ * SYARAT: pesanan mesti sudah DIHANTAR (SHIPPED). Baris pesanan dikunci supaya tiada perubahan serentak.
+ * SELEPAS: pelanggan boleh menulis ulasan untuk barang dalam pesanan ini.
  */
 export async function markOrderReceived(orderId: number, by: { customerId: number } | "auto"): Promise<ReceivedOutcome> {
   const outcome = await prisma.$transaction(async (tx) => {

@@ -22,6 +22,7 @@ import type { Order } from "@/lib/types/order";
  * /jersey-designer?design=<id>         → open a saved design (profile › My Designs)
  */
 
+// KOMPONEN: Message - mesej penuh halaman (contoh "Unable to open this design").
 function Message({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
     <main className="mx-auto max-w-xl px-4 py-20 text-center">
@@ -31,6 +32,7 @@ function Message({ title, children }: { title: string; children?: React.ReactNod
   );
 }
 
+// KOMPONEN: Loading - ikon berpusing semasa data dimuat.
 function Loading() {
   return (
     <main className="flex min-h-[60vh] items-center justify-center">
@@ -40,6 +42,7 @@ function Loading() {
 }
 
 // Komponen utama: pilih mod designer berdasarkan parameter URL.
+// HALAMAN /jersey-designer. Suspense diperlukan oleh Next.js kerana useSearchParams hanya diketahui di pelayar.
 export default function JerseyDesignerPage() {
   // The query string is only known in the browser: show the loader until then.
   return (
@@ -51,6 +54,16 @@ export default function JerseyDesignerPage() {
 
 // Re-reads the URL on every change, so opening another saved design (or "New design") from the
 // designer's own panel swaps the jersey instead of keeping the one already open.
+/**
+ * KOMPONEN: DesignerForUrl
+ * APA: Pilih mod designer daripada alamat (query string):
+ *   ?edit=<id troli>           -> ubah jersi custom dalam troli
+ *   ?order=<id>&item=<id>      -> ubah jersi dalam pesanan (sebelum pengeluaran)
+ *   ?design=<id>               -> buka reka bentuk tersimpan (My Designs)
+ *   tiada                      -> reka bentuk baru
+ * useSearchParams membaca semula alamat bila ia berubah, jadi memilih reka bentuk lain dari panel terus memaparkannya.
+ * key={...}: reka bentuk berbeza = designer baru yang bersih, tiada sisa reka bentuk sebelumnya.
+ */
 function DesignerForUrl() {
   const params = useSearchParams();
   const cartItemId = params.get("edit");
@@ -71,6 +84,7 @@ type SavedState =
   | { status: "ready"; design: SavedDesign };
 
 // Buka reka bentuk yang disimpan dalam profil.
+// KOMPONEN: OpenSavedDesign - muat reka bentuk tersimpan dari server (perlu log masuk) dan buka dalam designer.
 function OpenSavedDesign({ id }: { id: number }) {
   const [state, setState] = useState<SavedState>({ status: "loading" });
   const router = useRouter();
@@ -128,6 +142,7 @@ function OpenSavedDesign({ id }: { id: number }) {
 }
 
 // Ubah jersi yang sudah ada dalam troli.
+// KOMPONEN: EditCartJersey - buka jersi custom yang ada dalam troli (dari localStorage) untuk diubah.
 function EditCartJersey({ cartItemId }: { cartItemId: string }) {
   const item = useCartStore((state) =>
     state.items.find((cartItem) => cartItem.type === "CUSTOM_JERSEY" && cartItem.cartItemId === cartItemId)
@@ -154,6 +169,10 @@ type OrderEditState =
   | { status: "ready"; mode: DesignerMode; initial: DesignerInitial };
 
 // Ubah reka bentuk jersi dalam pesanan yang sudah dibuat.
+/**
+ * KOMPONEN: EditOrderJersey - buka jersi dalam pesanan untuk diubah.
+ * Hanya jika pesanan PENDING/CONFIRMED dan belum direfund; selepas masuk pengeluaran, ia dikunci dengan penerangan.
+ */
 function EditOrderJersey({ orderId, itemId }: { orderId: number; itemId: number }) {
   const [state, setState] = useState<OrderEditState>({ status: "loading" });
   const router = useRouter();

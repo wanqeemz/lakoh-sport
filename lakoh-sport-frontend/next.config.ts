@@ -71,6 +71,7 @@ const nextConfig: NextConfig = {
   },
 };
 
+// FUNGSI: apiUploads - alamat server API yang dibenarkan untuk gambar next/image (folder /uploads), daripada NEXT_PUBLIC_API_URL.
 function apiUploads() {
   try {
     const api = new URL(process.env.NEXT_PUBLIC_API_URL ?? "");

@@ -17,6 +17,11 @@ const EMPTY = { name: "", email: "", password: "", confirm: "", currentPassword:
 const ROLE_LABEL: Record<AdminProfile["role"], string> = { ADMIN: "Admin", SALES_ADMIN: "Sales Admin" };
 
 /** Office › Settings: who can sign in to the Office, and adding a Sales Admin. */
+/**
+ * KOMPONEN: StaffCard (tab Staff, Admin sahaja)
+ * Senarai semua akaun Office, butang buang bagi setiap Sales Admin, dan borang tambah Sales Admin.
+ * Kata laluan untuk staf baru ditaip oleh Admin sendiri (tidak dihantar melalui chat atau email).
+ */
 export function StaffCard() {
   const [staff, setStaff] = useState<AdminProfile[] | null>(null);
   const [form, setForm] = useState(EMPTY);
@@ -41,6 +46,7 @@ export function StaffCard() {
   });
 
   // Buang akaun Sales Admin (dia tidak boleh log masuk lagi).
+  // FUNGSI: remove - minta pengesahan, kemudian buang akaun Sales Admin; ia terus tidak boleh log masuk.
   async function remove(person: AdminProfile) {
     if (removing || !window.confirm(`Remove ${person.name}? They will be signed out and can no longer sign in to the Office.`)) return;
     setRemoving(person.id);
@@ -57,6 +63,7 @@ export function StaffCard() {
   }
 
   // Tambah akaun Sales Admin.
+  // FUNGSI: add - semak kata laluan sama dan cukup kuat, kemudian cipta akaun Sales Admin dengan pengesahan kata laluan Admin.
   async function add(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;

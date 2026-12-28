@@ -7,6 +7,12 @@ const smtpPort = Number(process.env.SMTP_PORT ?? 587);
 const smtpUser = process.env.SMTP_USER;
 const smtpPassword = process.env.SMTP_PASSWORD;
 
+/**
+ * transporter: sambungan ke pelayan email (SMTP) melalui nodemailer, dibina daripada tetapan .env.
+ * Jika tetapan tiada, ia null dan email dilangkau (berguna semasa pembangunan tempatan).
+ * Port 465 menggunakan sambungan selamat terus (secure); port lain (587) menaik taraf ke TLS.
+ * Had masa pendek supaya pelanggan tidak menunggu lama jika pelayan email bermasalah.
+ */
 const transporter =
   smtpHost && smtpUser && smtpPassword
     ? nodemailer.createTransport({
@@ -25,6 +31,12 @@ const transporter =
     : null;
 
 // Hantar satu email (penerima, tajuk, kandungan HTML).
+/**
+ * FUNGSI: sendEmail
+ * APA: Hantar satu email (penerima, tajuk, teks biasa, dan HTML pilihan).
+ * OUTPUT: true jika berjaya, false jika SMTP tidak ditetapkan atau penghantaran gagal. Tidak membaling ralat,
+ *   jadi pemanggil boleh memutuskan apa perlu dibuat (contoh tunjuk mesej "cuba lagi").
+ */
 export async function sendEmail(params: {
   to: string;
   subject: string;

@@ -35,7 +35,9 @@ const brandLink =
   "inline-flex min-h-12 items-center justify-center gap-2.5 rounded-lg bg-brand px-6 text-sm font-semibold text-brand-foreground shadow-[0_0_40px_-8px_var(--brand)] transition-colors hover:bg-brand/85 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand";
 const ghostLink =
   "inline-flex min-h-12 items-center justify-center gap-2.5 rounded-lg border border-white/25 px-6 text-sm font-medium text-ink-foreground transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand";
+// imageUrl: tukar laluan fail (contoh /uploads/products/a.png) kepada alamat penuh di server API.
 const imageUrl = (path: string) => (/^https?:\/\//.test(path) ? path : `${API_URL?.replace(/\/$/, "")}/${path.replace(/^\//, "")}`);
+// money: format harga produk dalam RM.
 const money = (price: string) => new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(Number(price));
 
 type Kit = { body: [string, string]; trim: string; ink: string; number: string };
@@ -43,6 +45,7 @@ const BRAND_KIT: Kit = { body: ["#24375f", "#0b1220"], trim: "#c6f432", ink: "#f
 
 /** Flat jersey drawing in any colours (placeholder when there's no product photo, and the promo fan). */
 // Lukisan jersi (SVG) untuk hiasan banner.
+// KOMPONEN: JerseyArtwork - lukisan SVG jersi untuk bahagian hero laman utama (tanpa fail gambar).
 function JerseyArtwork({ kit = BRAND_KIT, shadow = true }: { kit?: Kit; shadow?: boolean }) {
   const gradient = `kit-${useId().replace(/:/g, "")}`;
   return (
@@ -116,6 +119,12 @@ const HERO_ITEM = {
 };
 
 // Komponen utama laman utama.
+/**
+ * HALAMAN / (LAMAN UTAMA)
+ * Bahagian: hero, pautan pantas, produk terkini, perlawanan akan datang (dari tempahan yang dibayar),
+ *   designer 3D, tempahan padang, galeri reka bentuk yang diluluskan, dan ulasan terbaik.
+ * Data diambil daripada endpoint awam (tanpa log masuk), jadi laman ini boleh dilihat oleh semua orang.
+ */
 export default function HomePage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);

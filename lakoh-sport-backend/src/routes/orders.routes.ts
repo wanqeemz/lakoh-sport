@@ -48,9 +48,16 @@ import {
   PRODUCTION_LOCKED,
 } from "../services/order-notifications";
 
+// router: kumpulan route untuk /api/orders. Didaftarkan dalam server.ts dengan app.use("/api/orders", ordersRouter).
 const router = Router();
 
 
+/**
+ * Tiga jenis barang yang boleh ada dalam satu pesanan:
+ *   1. ProductRequestItem  : produk kedai biasa (jersi siap, seluar, stokin), dengan saiz dan warna.
+ *   2. CustomJerseyRequestItem: jersi yang direka dalam designer 3D (reka bentuk + senarai pemain).
+ *   3. TeamOrderRequestItem : pesanan pasukan bagi jersi kedai, dengan nama/nombor/saiz setiap pemain dan logo pasukan.
+ */
 type ProductRequestItem = {
   type?: "PRODUCT";
   productId: number;
@@ -73,12 +80,29 @@ type TeamOrderRequestItem = {
   notes?: string;
 };
 
+// OrderRequestItem: satu barang dalam pesanan, salah satu daripada tiga jenis di atas.
 type OrderRequestItem = ProductRequestItem | CustomJerseyRequestItem | TeamOrderRequestItem;
 
 // Create an order
 // POST /: BUAT PESANAN BARU.
 // Semua langkah dalam satu transaksi: jika satu langkah gagal (contoh: stok habis),
 // semuanya dibatalkan dan tiada data separuh jadi.
+/**
+ * ROUTE: POST /api/orders  (BUAT PESANAN BARU)
+ * SIAPA: pelanggan yang log masuk (authenticate), data disemak dahulu oleh Zod (createOrderSchema).
+ * INPUT (req.body): items (barang dalam troli), shipping (nama, telefon, alamat, poskod, bandar, negeri), promoCode (pilihan).
+ * OUTPUT: 201 bersama pesanan yang baru dicipta (status PENDING, belum dibayar).
+ * PRINSIP UTAMA: harga TIDAK diambil dari pelayar. Semua harga dikira semula dari pangkalan data di sini.
+ * SEMUA dalam satu transaksi (prisma.$transaction): jika satu langkah gagal, tiada apa yang disimpan.
+ *   LANGKAH 1: semak produk wujud dan masih dijual; semak warna sah.
+ *   LANGKAH 2: kira harga setiap barang (produk biasa, pesanan pasukan, jersi custom ikut harga pukal + caj fabrik).
+ *   LANGKAH 3: tolak stok (reserveStock) - gagal jika stok tidak cukup.
+ *   LANGKAH 4: semak dan kunci kod promo (redeemPromo).
+ *   LANGKAH 5: kira kos penghantaran ikut zon dan berat (shippingQuote).
+ *   LANGKAH 6: simpan pesanan + sejarah status, kemudian jana nombor pesanan LS-tarikh-id.
+ * SELEPAS: hantar notifikasi "pesanan dibuat" tanpa menunggu (void notifyOrderPlaced).
+ * RALAT: setiap jenis ralat ditukar kepada mesej yang jelas (lihat blok catch di bawah).
+ */
 router.post(
   "/",
   authenticate,
@@ -92,6 +116,7 @@ router.post(
         });
       }
 
+      // customerId diambil dari TOKEN (diisi oleh authenticate), bukan dari data borang, jadi pelanggan tidak boleh membuat pesanan atas nama orang lain.
       const customerId = req.customerId;
 
       // Request has already been validated by Zod.
@@ -106,9 +131,12 @@ router.post(
         city: string;
         state: string;
       };
+      // promoCode: kod promo jika diisi, atau null. Ruang kosong sahaja dianggap tiada kod.
       const promoCode = typeof req.body.promoCode === "string" && req.body.promoCode.trim() ? (req.body.promoCode as string) : null;
 
+      // Mula transaksi. timeout 15000 (di hujung) memberi masa 15 saat untuk semua langkah.
       const order = await prisma.$transaction(async (tx) => {
+        // Asingkan barang mengikut jenis, kerana setiap jenis dikira dengan cara berbeza.
         const productItems = items.filter(
           (item): item is ProductRequestItem => item.type !== "CUSTOM_JERSEY" && item.type !== "TEAM_ORDER"
         );
@@ -127,6 +155,7 @@ router.post(
           },
         });
 
+        // Ada id produk yang tidak wujud (contoh produk dipadam selepas dimasukkan ke troli) -> pesanan ditolak.
         if (products.length !== productIds.length) {
           throw new Error("INVALID_PRODUCTS");
         }
@@ -141,6 +170,11 @@ router.post(
         );
 
         // Products with colours need one of their colours; others none. Stored with the list's spelling.
+        /**
+         * colorOf: pastikan warna yang dipilih wujud untuk produk itu.
+         *   - Produk tanpa warna: tidak boleh ada warna.
+         *   - Produk dengan warna: mesti pilih salah satu (tidak kira huruf besar/kecil), dan ejaan rasmi produk yang disimpan.
+         */
         const colorOf = (item: { productId: number; color?: string }) => {
           const names = productColorNames(productMap.get(item.productId)?.colors);
           const wanted = (item.color ?? "").toLowerCase();
@@ -154,10 +188,12 @@ router.post(
         };
 
         // Team orders are for jerseys, and a team logo must be the customer's own upload.
+        // Pesanan pasukan hanya untuk produk kategori JERSEY.
         if (teamItems.some((item) => productMap.get(item.productId)?.category !== "JERSEY")) {
           throw new Error("INVALID_TEAM_PRODUCT");
         }
         // Team artwork (logo, sponsors, sleeves …): each file must be this customer's own upload.
+        // artworkOf: kumpul semua gambar pasukan (logo + penaja + lengan). Setiap fail mesti dimuat naik oleh PELANGGAN INI SENDIRI (diperiksa di bawah).
         const artworkOf = (item: TeamOrderRequestItem) => [
           ...(item.logoUploadId ? [{ placement: "LOGO" as const, uploadId: item.logoUploadId, note: undefined }] : []),
           ...(item.artwork ?? []),
@@ -174,9 +210,11 @@ router.post(
         if (logos.size !== logoIds.length) throw new Error("INVALID_UPLOADS");
 
         // Every image on a custom jersey must be one this customer uploaded.
+        // Gambar pada jersi custom juga mesti milik pelanggan ini; pelanggan tidak boleh guna fail orang lain.
         const uploadMap = await loadCustomerUploads(tx, customerId, customItems);
 
         // Bulk price: based on the total number of custom jerseys in this order.
+        // Harga jersi custom ialah harga PUKAL: lebih banyak jersi dalam satu pesanan, lebih murah setiap satu.
         const totalCustomQuantity = customItems.reduce(
           (sum, item) => sum + item.players.length,
           0
@@ -186,13 +224,17 @@ router.post(
           throw new Error("TOO_MANY_PLAYERS");
         }
 
+        // customUnitPrice: harga seunit ikut tier kuantiti (contoh 1-9 helai, 10-19 helai ...).
         const customUnitPrice = customJerseyUnitPrice(totalCustomQuantity);
         // Each design's fabric (its surcharge is added to the bulk price).
+        // Semak fabrik setiap reka bentuk masih ditawarkan, dan ambil caj tambahannya.
         const fabrics = await Promise.all(customItems.map((item) => resolveFabric(tx, item.design.fabric)));
 
         // LANGKAH 2: Kira harga setiap item (produk biasa, pesanan pasukan, jersi custom).
+        // total: jumlah harga barang. Decimal digunakan untuk wang supaya pengiraan tepat ke sen.
         let total = new Prisma.Decimal(0);
 
+        // Produk biasa: harga = harga produk dalam pangkalan data x kuantiti.
         const productOrderItems = productItems.map((item) => {
           const product = productMap.get(item.productId);
 
@@ -220,6 +262,10 @@ router.post(
         });
 
         // One order line per size (stock is kept per size), each with its players.
+        /**
+         * Pesanan pasukan: dipecah menjadi satu baris bagi setiap SAIZ (contoh 5 x M, 3 x L), kerana stok disimpan ikut saiz.
+         * Setiap baris menyimpan senarai pemainnya, logo dan nota pasukan.
+         */
         const teamOrderItems = teamItems.flatMap((item) => {
           const product = productMap.get(item.productId)!;
           const artwork: TeamArtwork[] = artworkOf(item).map((art) => {
@@ -253,6 +299,7 @@ router.post(
           });
         });
 
+        // Jersi custom: harga seunit = harga pukal + caj fabrik; reka bentuk, gambar pratonton dan pemain disimpan bersama baris pesanan.
         const customOrderItems = customItems.map((item, index) => {
           const fabric = fabrics[index];
           const { players, ...fields } = customJerseyItemFields(
@@ -280,15 +327,18 @@ router.post(
 
         // LANGKAH 3: Tolak stok.
         // Take stock for ready-made products; rolls back with the transaction.
+        // Tolak stok untuk produk biasa dan pesanan pasukan (jersi custom tiada stok, dibuat ikut tempahan).
         await reserveStock(tx, [...productOrderItems, ...teamOrderItems]);
 
         // LANGKAH 4: Gunakan kod promo (jika ada).
         // Promo code: money off the items (not delivery), checked and locked here.
+        // Diskaun hanya ke atas harga BARANG, bukan penghantaran. lock: true mengunci kod promo semasa pesanan dibuat.
         const redeemed = promoCode ? await redeemPromo(tx, { code: promoCode, customerId, subtotal: total, lock: true }) : null;
         const discount = redeemed?.discount ?? new Prisma.Decimal(0);
 
         // LANGKAH 5: Kira kos penghantaran.
         // Delivery charge by zone and parcel weight (added to the total).
+        // Berat bungkusan dikira daripada berat setiap kategori barang x kuantiti, kemudian kos ikut zon negeri.
         const shippingSettings = await getShippingSettings(tx);
         const itemGrams =
           productItems.reduce((sum, item) => sum + categoryGrams(shippingSettings, productMap.get(item.productId)!.category) * item.quantity, 0) +
@@ -301,6 +351,11 @@ router.post(
         });
 
         // LANGKAH 6: Simpan pesanan, sejarah status dan nombor pesanan.
+        /**
+         * Simpan pesanan: jumlah akhir = harga barang - diskaun + kos penghantaran.
+         * orderNumber sementara "" kerana id pesanan belum diketahui; ia diisi selepas pesanan dicipta.
+         * Alamat disalin ke dalam pesanan supaya kekal walaupun pelanggan menukar alamat profil kemudian.
+         */
         const createdOrder = await tx.order.create({
           data: {
             orderNumber: "",
@@ -328,6 +383,7 @@ router.post(
           },
         });
 
+        // Rekod status pertama (PENDING) dalam sejarah, untuk garis masa pada halaman pesanan.
         await tx.orderStatusHistory.create({
           data: {
             orderId: createdOrder.id,
@@ -335,6 +391,7 @@ router.post(
           },
         });
 
+        // Sekarang id sudah ada, jana nombor pesanan LS-YYYYMMDD-000123 dan simpan.
         const orderNumber = generateOrderNumber(
           createdOrder.id
         );
@@ -363,6 +420,7 @@ router.post(
         });
       }, { timeout: 15000 });
 
+      // void: hantar notifikasi tanpa menunggu, supaya pelanggan tidak perlu tunggu email dihantar.
       void notifyOrderPlaced(order.id);
 
       return res.status(201).json({
@@ -371,6 +429,12 @@ router.post(
         data: order,
       });
     } catch (error) {
+      /**
+       * BLOK RALAT: setiap ralat yang dibaling dalam transaksi ditukar kepada jawapan HTTP yang jelas:
+       *   PromoError -> 400 dengan sebab promo; HIDDEN_PRODUCTS -> 409 produk tidak lagi dijual;
+       *   INVALID_PRODUCTS / COLOR / UPLOADS / FABRIC / TOO_MANY_PLAYERS -> 400; OUT_OF_STOCK -> 409 stok tidak cukup.
+       * Ralat lain dicatat dalam log dan pelanggan menerima 500 tanpa butiran dalaman.
+       */
       if (error instanceof PromoError) {
         return res.status(400).json({ success: false, message: error.message, code: "PROMO_INVALID" });
       }
@@ -445,6 +509,13 @@ router.post(
 
 // Get the authenticated customer's orders
 // GET /: senarai pesanan milik pelanggan.
+/**
+ * ROUTE: GET /api/orders  (SENARAI PESANAN SAYA)
+ * SIAPA: pelanggan yang log masuk. Hanya pesanan miliknya sendiri (where customerId).
+ * INPUT (query): page (halaman, lalai 1) dan pageSize (bilangan setiap halaman, 1 hingga 100, lalai 10).
+ * OUTPUT: senarai pesanan terbaru dahulu, bersama barang dan sejarah status, serta maklumat halaman (pagination).
+ * KENAPA pagination: pelanggan lama mungkin ada banyak pesanan; kita hanya hantar satu halaman pada satu masa.
+ */
 router.get(
   "/",
   authenticate,
@@ -478,6 +549,7 @@ router.get(
         });
       }
 
+      // skip: berapa pesanan dilangkau. Halaman 2 dengan 10 setiap halaman = langkau 10 yang pertama.
       const skip = (page - 1) * pageSize;
 
       const orders = await prisma.order.findMany({
@@ -533,6 +605,12 @@ router.get(
 // Get one order belonging to the authenticated customer
 // Customer: download the invoice of their own paid order (PDF).
 // GET /:id/invoice: muat turun invois PDF.
+/**
+ * ROUTE: GET /api/orders/:id/invoice  (MUAT TURUN INVOIS PDF)
+ * SIAPA: pemilik pesanan sahaja (semakan customerId).
+ * OUTPUT: fail PDF invois. Invois hanya wujud selepas pesanan DIBAYAR; jika belum, 404 dengan mesej yang jelas.
+ * Content-Disposition: attachment memberitahu pelayar untuk memuat turun fail dengan nama contoh INV-2026-00002.pdf.
+ */
 router.get("/:id/invoice", authenticate, async (req: AuthRequest, res) => {
   const orderId = Number(req.params.id);
   if (!Number.isSafeInteger(orderId) || orderId <= 0) return res.status(400).json({ success: false, message: "Invalid order ID" });
@@ -552,6 +630,11 @@ router.get("/:id/invoice", authenticate, async (req: AuthRequest, res) => {
 });
 
 // GET /:id: butiran satu pesanan (status, item, bayaran, penghantaran).
+/**
+ * ROUTE: GET /api/orders/:id  (BUTIRAN SATU PESANAN)
+ * SIAPA: pemilik pesanan. Carian guna id DAN customerId, jadi pelanggan lain mendapat 404 walaupun meneka id.
+ * OUTPUT: pesanan bersama barang, pemain jersi, sejarah status, sejarah peringkat pengeluaran dan nombor invois.
+ */
 router.get(
   "/:id",
   authenticate,
@@ -620,6 +703,14 @@ router.get(
 
 // Admin updates an order status
 // PATCH /:id/status: kemas kini status oleh pelanggan.
+/**
+ * ROUTE: PATCH /api/orders/:id/status  (TUKAR STATUS PESANAN)
+ * SIAPA: ADMIN SAHAJA (authenticateAdmin + authorizeAdmin("ADMIN")). Komen lama di atas yang menyebut
+ *   "oleh pelanggan" adalah silap; pelanggan menggunakan /:id/cancel di bawah.
+ * INPUT: { status } baru, disemak oleh Zod.
+ * CARA: changeOrderStatus() dalam transaksi (semak peralihan dibenarkan, simpan sejarah, pulangkan stok jika batal).
+ * SELEPAS: tutup pautan bayaran lama jika dibatalkan, dan beritahu pelanggan tentang status baru.
+ */
 router.patch(
   "/:id/status",
   authenticateAdmin,
@@ -684,6 +775,16 @@ router.patch(
 
 // Customer cancels their own order
 // PATCH /:id/cancel: pelanggan batalkan pesanan (stok dipulangkan).
+/**
+ * ROUTE: PATCH /api/orders/:id/cancel  (PELANGGAN BATALKAN PESANAN SENDIRI)
+ * PERATURAN: hanya pesanan yang BELUM DIBAYAR dan BELUM DIHANTAR. Pesanan yang sudah dibayar perlu melalui
+ *   kedai (refund), supaya wang dipulangkan dengan betul.
+ * CARA:
+ *   1. Kunci baris pesanan (FOR UPDATE) supaya bayaran atau penghantaran yang berlaku serentak menunggu.
+ *   2. Jika sudah dibayar atau dihantar -> LOCKED.
+ *   3. changeOrderStatus(..., "CANCELLED", customerId): stok dipulangkan dan bayaran tertunggak ditutup.
+ *   4. Tutup halaman bayaran Stripe yang masih terbuka, dan hantar notifikasi.
+ */
 router.patch(
   "/:id/cancel",
   authenticate,
@@ -774,6 +875,17 @@ router.patch(
  */
 // PATCH: pelanggan ubah reka bentuk jersi custom selepas membuat pesanan
 // (hanya sebelum jersi masuk pengeluaran).
+/**
+ * ROUTE: PATCH /api/orders/:id/items/:itemId/custom-design  (UBAH REKA BENTUK JERSI SELEPAS MEMESAN)
+ * BILA DIBENARKAN: pesanan PENDING atau CONFIRMED, tidak direfund, dan jersi belum masuk pengeluaran.
+ * DUA KEADAAN:
+ *   - BELUM DIBAYAR: semua boleh diubah termasuk bilangan pemain dan fabrik. Harga pukal, kos penghantaran
+ *     dan diskaun dikira semula; bil lama dibatalkan kerana jumlahnya sudah berbeza.
+ *   - SUDAH DIBAYAR: reka bentuk, nama, nombor dan saiz boleh diubah, tetapi BUKAN bilangan jersi atau fabrik,
+ *     supaya jumlah yang sudah dibayar kekal betul.
+ * SELEPAS UBAH: versi reka bentuk bertambah (designVersion), dan jika Office sudah mula menyemak,
+ *   peringkat dikembalikan ke "Design submitted" supaya versi baru disemak semula.
+ */
 router.patch(
   "/:id/items/:itemId/custom-design",
   authenticate,
@@ -806,6 +918,7 @@ router.patch(
         const item = order.items.find((orderItem) => orderItem.id === itemId && orderItem.previewImageUrl !== null);
         if (!item) throw new Error("NOT_FOUND");
 
+        // editable: syarat pesanan masih boleh diubah (lihat penerangan route di atas).
         const editable =
           (order.status === "PENDING" || order.status === "CONFIRMED") &&
           order.paymentStatus !== "REFUNDED" &&
@@ -813,6 +926,7 @@ router.patch(
         if (!editable) throw new Error("LOCKED");
 
         const paid = order.paymentStatus === "PAID";
+        // Selepas bayar, bilangan jersi mesti sama. Jika tidak, jumlah bayaran tidak lagi tepat.
         if (paid && design.players.length !== item.quantity) throw new Error("QUANTITY_LOCKED");
 
         // Fabric: after payment it stays as ordered (it sets the price paid).
@@ -861,6 +975,7 @@ router.patch(
 
         let cancelledBills: string[] = [];
 
+        // Hanya untuk pesanan BELUM DIBAYAR: kira semula harga semua jersi custom, berat, kos penghantaran dan diskaun.
         if (!paid) {
           // Bulk price depends on all custom jerseys in the order.
           const items = await tx.orderItem.findMany({ where: { orderId }, include: { product: { select: { category: true } } } });
@@ -912,6 +1027,7 @@ router.patch(
           const discount = await reapplyPromo(tx, order, itemsTotal);
           const total = itemsTotal.minus(discount).plus(shippingFee);
 
+          // Jika jumlah berubah, simpan jumlah baru dan batalkan bil lama, supaya bayaran dengan jumlah lama tidak boleh menandakan pesanan sebagai dibayar.
           if (!total.equals(order.total)) {
             await tx.order.update({ where: { id: orderId }, data: { total, shippingFee, shippingWeight, discount } });
 
@@ -969,6 +1085,19 @@ router.patch(
  * PATCH /api/orders/:id/shipping
  */
 // PATCH /:id/shipping: kemas kini alamat penghantaran.
+/**
+ * ROUTE: PATCH /api/orders/:id/shipping  (KEMAS KINI PENGHANTARAN OLEH ADMIN)
+ * NOTA: komen lama di atas menyebut "alamat", tetapi sebenarnya route ini mengemas kini STATUS PENGHANTARAN,
+ *   nama kurier dan nombor tracking.
+ * SIAPA: ADMIN sahaja.
+ * PERATURAN (dalam transaksi, dengan pesanan dikunci):
+ *   - Pesanan yang dibatalkan tidak boleh dihantar.
+ *   - Hanya pesanan yang SUDAH DIBAYAR boleh dihantar.
+ *   - Pesanan mesti di status PROCESSING dahulu (bukan PENDING/CONFIRMED).
+ *   - DELIVERED tidak boleh ditetapkan oleh Office; pelanggan mengesahkannya sendiri dengan "Order received"
+ *     (atau automatik selepas 7 hari oleh scheduler).
+ * SELEPAS: bila status menjadi SHIPPED, pelanggan menerima notifikasi dan email bersama nombor tracking.
+ */
 router.patch(
   "/:id/shipping",
   authenticateAdmin,
@@ -1088,4 +1217,5 @@ router.patch(
 );
 
 
+// Eksport router supaya server.ts boleh memasangnya di /api/orders.
 export default router;

@@ -90,6 +90,13 @@ const menuItems = [
 type AdminRole = "ADMIN" | "SALES_ADMIN";
 
 // Komponen menu sisi.
+/**
+ * KOMPONEN: AppSidebar (MENU OFFICE)
+ * Setiap item menu ada senarai roles. Menu ditapis ikut peranan staf yang log masuk:
+ *   Admin nampak semua; Sales Admin hanya Dashboard, Products, Messages, Reviews, Customer Designs dan Settings.
+ * Lencana nombor (contoh mesej belum dibaca) dikemas kini secara berkala.
+ * NOTA: menyembunyikan menu hanya untuk kemudahan; server tetap menolak peranan yang salah (403).
+ */
 export function AppSidebar() {
     
   const pathname = usePathname();
@@ -122,6 +129,7 @@ useEffect(() => {
   const controller = new AbortController();
 
   // Muat profil admin untuk paparan nama dan peranan.
+  // FUNGSI: loadAdminProfile - ambil profil staf (termasuk peranan) untuk menapis menu; tiada token -> ke log masuk.
   async function loadAdminProfile() {
     const token = localStorage.getItem("adminToken");
 

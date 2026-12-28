@@ -27,9 +27,15 @@ import {
  * The webhook (stripe-webhook.routes.ts) records payments too, whichever comes first.
  */
 
+// orderPaymentsRouter: route bayaran pesanan, dipasang di /api dalam server.ts.
 export const orderPaymentsRouter = Router();
 
 // GET: tetapan Stripe yang boleh dilihat oleh frontend (tiada rahsia).
+/**
+ * ROUTE: GET /api/payments/stripe/config  (AWAM)
+ * APA: Beritahu laman web sama ada Stripe sudah sedia, sama ada mod ujian, dan kaedah bayaran yang ada.
+ * Tiada rahsia dihantar (lihat stripePublicStatus dalam utils/stripe.ts).
+ */
 orderPaymentsRouter.get("/payments/stripe/config", (_req, res) => {
   res.json({ success: true, data: stripePublicStatus() });
 });
@@ -41,6 +47,20 @@ orderPaymentsRouter.get("/payments/stripe/config", (_req, res) => {
  * outdated amount. Returns true when this call recorded the payment.
  */
 // Rekod bayaran pesanan selepas Stripe mengesahkan bayaran.
+/**
+ * FUNGSI: recordOrderPayment
+ * APA: Tandakan pesanan sebagai DIBAYAR, selepas Stripe mengesahkan bayaran (dipanggil oleh webhook ATAU semakan /verify,
+ *   yang mana dahulu).
+ * INPUT: paymentId (rekod bayaran kita), orderId, session (sesi Stripe yang SUDAH disahkan oleh sessionPaid()).
+ * OUTPUT: true jika panggilan INI yang merekod bayaran; false jika sudah direkod sebelum ini.
+ * LANGKAH (dalam transaksi, pesanan dikunci):
+ *   1. Hanya rekod yang masih UNPAID boleh diterima. Jika FAILED (bil lama yang dibatalkan kerana jumlah berubah),
+ *      bayaran itu dicatat untuk semakan refund, tetapi tidak menandakan pesanan dibayar.
+ *   2. Rekod bayaran -> PAID, simpan masa dan kaedah (kad/GrabPay).
+ *   3. Pesanan -> paymentStatus PAID (kecuali jika sudah direfund).
+ * KENAPA SELAMAT DIPANGGIL DUA KALI: webhook dan /verify mungkin tiba serentak. Kunci dan semakan UNPAID memastikan
+ *   hanya satu yang merekod, dan email/invois (afterOrderPaid) hanya dihantar sekali.
+ */
 export async function recordOrderPayment(paymentId: number, orderId: number, session: CheckoutSession) {
   const recorded = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`;
@@ -58,12 +78,27 @@ export async function recordOrderPayment(paymentId: number, orderId: number, ses
   return recorded;
 }
 
+// orderId: tukar parameter URL kepada id nombor yang sah (integer positif), atau null jika tidak sah.
 const orderId = (value: unknown) => {
   const id = Number(value);
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 };
 
 // POST: cipta halaman bayaran Stripe untuk satu pesanan dan pulangkan URLnya.
+/**
+ * ROUTE: POST /api/orders/:id/payments/stripe  (MULA BAYAR)
+ * SIAPA: pemilik pesanan.
+ * INPUT: { method } pilihan pelanggan, contoh "card" atau "grabpay".
+ * OUTPUT: { paymentUrl } iaitu alamat halaman Stripe. Pelayar terus membawa pelanggan ke sana.
+ * LANGKAH (dalam transaksi, pesanan dikunci supaya beberapa tab tidak mencipta beberapa halaman bayaran):
+ *   1. Pesanan mesti wujud, tidak dibatalkan atau direfund, dan belum dibayar.
+ *   2. Jika sudah ada halaman bayaran lama:
+ *      - sebenarnya sudah dibayar -> rekod bayaran dan beritahu "sudah dibayar";
+ *      - masih terbuka, jumlah dan kaedah sama -> guna semula halaman itu;
+ *      - selain itu -> tutup halaman lama dan tandakan rekodnya FAILED.
+ *   3. Cipta halaman Stripe baru (sah 23 jam) dan simpan rekod Payment (UNPAID) bersama id sesi.
+ * RALAT: tiada tetapan Stripe -> 503; pesanan tiada -> 404; sudah dibayar -> 409.
+ */
 orderPaymentsRouter.post("/orders/:id/payments/stripe", authenticate, async (req: AuthRequest, res) => {
   const id = orderId(req.params.id);
   if (!id) return res.status(400).json({ success: false, message: "Invalid order ID" });
@@ -130,6 +165,15 @@ orderPaymentsRouter.post("/orders/:id/payments/stripe", authenticate, async (req
 });
 
 // POST /verify: semak status bayaran dengan Stripe selepas pelanggan kembali ke laman web.
+/**
+ * ROUTE: POST /api/orders/:id/payments/stripe/verify  (SEMAK SELEPAS KEMBALI DARI STRIPE)
+ * SIAPA: pemilik pesanan. Dipanggil oleh halaman /payment/:id selepas Stripe menghantar pelanggan kembali.
+ * INPUT: { sessionId } dari alamat pulangan (jika ada).
+ * CARA: tanya Stripe terus tentang sesi itu (BUKAN percaya pelayar). Jika sessionPaid() benar, rekod bayaran.
+ * OUTPUT: state = "paid" (dibayar), "processing" (kaedah tertangguh masih disahkan), "open" (belum dibayar),
+ *   "expired" (halaman tamat) atau "none".
+ * KENAPA PERLU walaupun ada webhook: pelanggan nampak status "dibayar" serta-merta, tanpa menunggu webhook.
+ */
 orderPaymentsRouter.post("/orders/:id/payments/stripe/verify", authenticate, async (req: AuthRequest, res) => {
   const id = orderId(req.params.id);
   if (!id) return res.status(400).json({ success: false, message: "Invalid order ID" });

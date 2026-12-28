@@ -46,11 +46,21 @@ const app = express();
 app.disable("x-powered-by");
 
 // Stripe signs the raw body: this must come before the JSON parser.
+/**
+ * WEBHOOK STRIPE DIPASANG PERTAMA: Stripe menandatangani badan mesej yang ASAL.
+ * express.json() (di bawah) menukar badan kepada objek, dan selepas itu tandatangan tidak boleh disemak lagi.
+ */
 app.use("/api/payments/stripe/webhook", stripeWebhookRouter);
+// Baca data borang (application/x-www-form-urlencoded) ke dalam req.body.
 app.use(express.urlencoded({ extended: true }));
+// Baca badan JSON ke dalam req.body untuk semua route di bawah.
 app.use(express.json());
 
 // Invoice downloads read their file name from Content-Disposition.
+/**
+ * CORS: benarkan pelayar memanggil API ini dari laman web kita.
+ * exposedHeaders: pelayar dibenarkan membaca Content-Disposition, supaya invois yang dimuat turun ada nama fail yang betul.
+ */
 app.use(cors({ exposedHeaders: ["Content-Disposition"] }));
 
 // Hidangkan fail yang dimuat naik (gambar produk, logo, lampiran chat) dari folder uploads.
@@ -78,6 +88,10 @@ app.get("/api/health", (req, res) => {
 // === Pendaftaran semua route API ===
 // Setiap baris app.use menyambungkan satu URL kepada satu fail dalam folder routes/.
 // Before the products and orders routers: /api/products/:id/reviews, /api/orders/:id/received …
+/**
+ * SUSUNAN PENTING: Express memeriksa route dari atas ke bawah. Route yang lebih khusus didaftarkan dahulu
+ * supaya tidak "ditelan" oleh route yang lebih umum.
+ */
 app.use("/api", orderReviewsRouter);
 app.use("/api/products", productsRoutes);
 app.use("/api/customers", customersRouter);
@@ -107,6 +121,10 @@ app.use("/api/stock-alerts", stockAlertsRouter);
 app.use("/api/company", companyRouter);
 app.use("/api/admin/jersey-designs", adminJerseyDesignsRouter);
 app.use("/api/admin/product-reviews", adminProductReviewsRouter);
+/**
+ * Facilities dan Facility Bookings untuk Office dipasang dengan corak (regex) khas, sebelum adminRouter umum,
+ * supaya hanya alamat /api/admin/facilities... dan /api/admin/facility-bookings... masuk ke router ini.
+ */
 app.use(/^\/api\/admin(?=\/(?:facilities|facility-bookings)(?:\/|$))/, adminFacilitiesRouter);
 app.use("/api/admin", adminRouter);
 app.use("/api/payments", paymentRoutes);
@@ -119,6 +137,7 @@ app.use("/api", orderPaymentsRouter);
 
 // A background task that fails (an email, a notification) must not stop the whole API.
 // Ralat tugas latar belakang direkodkan sahaja; API terus berjalan.
+// Jika tugas latar belakang gagal (contoh email tidak terhantar), ralat hanya dicatat. Server tidak berhenti.
 process.on("unhandledRejection", (reason) => console.error("Unhandled rejection:", reason));
 
 // Mulakan pelayan pada port 5000.
@@ -131,10 +150,15 @@ app.listen(PORT, () => {
 
 // === Tugas berjadual ===
 // Release expired pitch holds (and their payment links) every minute.
+/**
+ * sweepBookings: setiap 1 minit, lepaskan slot padang yang ditahan tetapi tidak dibayar dalam 15 minit,
+ * dan tutup pautan bayarannya, supaya slot itu boleh ditempah orang lain semula.
+ */
 const sweepBookings = () =>
   expireUnpaidBookings().catch((error) => console.error("Expiring pitch holds failed:", error instanceof Error ? error.message : error));
 void sweepBookings();
 setInterval(sweepBookings, 60_000).unref();
 
 // Match reminders, automatic "order received", low-stock and back-in-stock alerts (every 5 minutes).
+// Mulakan kerja berjadual (lihat services/scheduler.ts): peringatan perlawanan, pesanan diterima automatik, amaran stok.
 startScheduler();

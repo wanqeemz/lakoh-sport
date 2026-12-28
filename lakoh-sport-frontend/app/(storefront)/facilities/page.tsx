@@ -56,11 +56,13 @@ const DATE_STRIP_DAYS = 14;
 const MAX_DAYS_AHEAD = BOOKING_DAYS_AHEAD - 1;
 
 /** "8 PM", "12 AM". */
+// shortHour dan clockHour: format jam untuk butang slot, contoh 20 -> "8 PM" dan "8:00 PM".
 const shortHour = (hour: number) => `${hour % 12 || 12} ${hour % 24 < 12 ? "AM" : "PM"}`;
 /** "8:00 PM". */
 const clockHour = (hour: number) => `${hour % 12 || 12}:00 ${hour % 24 < 12 ? "AM" : "PM"}`;
 
 /** A YYYY-MM-DD date in Malaysia, formatted for people. */
+// FUNGSI: dayParts - pecahkan tarikh kepada hari, nombor tarikh dan bulan untuk kalendar pilihan tarikh.
 function dayParts(date: string) {
   const value = new Date(`${date}T12:00:00+08:00`);
   const format = (options: Intl.DateTimeFormatOptions) => value.toLocaleDateString("en-MY", { timeZone: "Asia/Kuala_Lumpur", ...options });
@@ -74,6 +76,7 @@ const PERIODS = [
 ];
 
 /** Top view of a football pitch, used as the artwork for each facility. */
+// KOMPONEN: PitchArt - lukisan SVG padang bola pada kad padang.
 function PitchArt({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 320 180" aria-hidden className={className} preserveAspectRatio="xMidYMid slice">
@@ -102,6 +105,13 @@ function PitchArt({ className }: { className?: string }) {
 }
 
 // Panel tempahan untuk satu padang (kalendar dan slot masa).
+/**
+ * KOMPONEN: BookingPanel (TEMPAH PADANG)
+ * LANGKAH PADA SKRIN: 1 pilih tarikh (hingga 30 hari) -> 2 tempoh (1 hingga 4 jam) -> 3 jam mula ->
+ *   nama pasukan (pilihan) -> Reserve & pay.
+ * Slot yang sudah diambil, sudah lepas, atau hari tutup dipaparkan tetapi tidak boleh dipilih.
+ * Kekosongan diambil daripada server (GET /api/facilities/:id/availability) setiap kali tarikh berubah.
+ */
 function BookingPanel({ facility, closures }: { facility: Facility; closures: Closure[] }) {
   const [date, setDate] = useState(malaysiaDate());
   const [hours, setHours] = useState(1);
@@ -145,6 +155,7 @@ function BookingPanel({ facility, closures }: { facility: Facility; closures: Cl
   const freeCount = slots.filter((slot) => slot.available).length;
   const total = Number(facility.hourlyRate) * hours;
 
+  // FUNGSI: pickDate - tukar tarikh yang dipilih dan kosongkan jam mula (kekosongan dimuat semula).
   function pickDate(next: string) {
     if (next === date) return;
     setDate(next);
@@ -154,6 +165,12 @@ function BookingPanel({ facility, closures }: { facility: Facility; closures: Cl
   }
 
   // Hantar tempahan ke backend, kemudian buka halaman bayaran Stripe.
+  /**
+   * FUNGSI: book
+   * APA: Hantar tempahan ke server (POST /api/facility-bookings). Server menahan slot selama 15 minit.
+   * Berjaya -> tunjuk ringkasan tempahan dengan butang bayar. Gagal (contoh slot baru diambil orang lain) ->
+   *   tunjuk mesej, kosongkan pilihan jam dan muat semula kekosongan.
+   */
   async function book(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving || start === null) return;
@@ -483,6 +500,7 @@ function BookingPanel({ facility, closures }: { facility: Facility; closures: Cl
  * grouped), with directions, and a Google map of the chosen place.
  */
 // Peta lokasi padang.
+// KOMPONEN: LocationMap - peta Google bagi lokasi padang.
 function LocationMap({ facilities }: { facilities: Facility[] }) {
   const places = useMemo(() => {
     const byAddress = new Map<string, string[]>();
@@ -555,6 +573,7 @@ const STEPS = [
 ];
 
 // Komponen utama halaman padang.
+// HALAMAN /facilities - senarai padang, panel tempahan bagi padang yang dipilih, dan peta lokasi.
 export default function FacilitiesPage() {
   const [facilities, setFacilities] = useState<PublicFacility[]>([]);
   const [closures, setClosures] = useState<Closure[]>([]);
@@ -592,6 +611,7 @@ export default function FacilitiesPage() {
   const selected = facilities.find((facility) => facility.id === selectedId) ?? null;
   const cheapest = facilities.length ? Math.min(...facilities.map((facility) => Number(facility.hourlyRate))) : null;
 
+  // FUNGSI: choose - pilih padang dan skrol ke panel tempahan.
   function choose(id: number) {
     setPicked(id);
     requestAnimationFrame(() => document.getElementById("book")?.scrollIntoView({ behavior: "smooth", block: "start" }));

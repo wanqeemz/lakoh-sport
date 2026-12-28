@@ -13,10 +13,13 @@ import type { JerseyTemplate, Point, TemplatePiece } from "./jersey-template";
  */
 
 /** [a, b, c, d, e, f] as in CanvasRenderingContext2D.setTransform. */
+// Transform: matriks 2D [a, b, c, d, e, f] untuk tukar unit templat kepada piksel kanvas (skala dan anjakan).
 export type Transform = [number, number, number, number, number, number];
 
+// Player: nama dan nombor pemain yang sedang dipratonton.
 export type Player = { name: string; number: string };
 
+// RenderOptions: apa yang perlu dilukis: templat, reka bentuk, gambar yang sudah dimuat, pemain, transform, dan mod (editor, tekstur 3D atau cetakan).
 export type RenderOptions = {
   template: JerseyTemplate;
   design: JerseyDesign;
@@ -50,6 +53,7 @@ export type RenderOptions = {
 
 const EDGE_BLEED_PX = 4;
 
+// FUNGSI: piecePath - tukar garis bentuk bahagian kepada Path2D (laluan kanvas) untuk mengisi warna dan memotong gambar.
 function piecePath(piece: TemplatePiece) {
   const path = new Path2D();
   for (const island of piece.islands) {
@@ -60,6 +64,7 @@ function piecePath(piece: TemplatePiece) {
 }
 
 const pathCache = new WeakMap<TemplatePiece, Path2D>();
+// FUNGSI: cachedPiecePath - sama seperti piecePath, tetapi disimpan supaya tidak dikira semula setiap kali dilukis.
 function cachedPiecePath(piece: TemplatePiece) {
   let path = pathCache.get(piece);
   if (!path) {
@@ -74,6 +79,7 @@ function cachedPiecePath(piece: TemplatePiece) {
  * cut lines and mockup outlines. The fill keeps the exact outline.
  */
 const smoothCache = new WeakMap<TemplatePiece, Path2D>();
+// FUNGSI: smoothPiecePath - versi garis bentuk yang dilicinkan, untuk garis potong yang kemas pada fail cetakan.
 export function smoothPiecePath(piece: TemplatePiece) {
   let path = smoothCache.get(piece);
   if (path) return path;
@@ -104,12 +110,14 @@ export function smoothPiecePath(piece: TemplatePiece) {
 }
 
 /** Scale of the transform (pixels per template unit). */
+// FUNGSI: transformScale - berapa piksel bagi satu unit templat dalam transform ini.
 function transformScale([a, b]: Transform) {
   return Math.hypot(a, b);
 }
 
 /** Text shown for a lettering layer, or "" when there is nothing to print. */
 // Teks sebenar bagi lapisan tulisan (nama/nombor pemain).
+// FUNGSI: letteringText - teks sebenar untuk lapisan nama/nombor bagi pemain itu (atau contoh "NAME"/"10" jika kosong dalam editor).
 export function letteringText(layer: LetteringLayer, player: Player, placeholders = false) {
   const value = layer.kind === "name" ? player.name.trim().toUpperCase() : player.number.trim();
   if (value) return value;
@@ -119,6 +127,7 @@ export function letteringText(layer: LetteringLayer, player: Player, placeholder
 let measureContext: CanvasRenderingContext2D | null = null;
 
 /** Size of a lettering layer in template units (for hit-testing and handles). */
+// FUNGSI: letteringBox - kotak sempadan tulisan nama/nombor, untuk memilih dan menyeret di editor.
 export function letteringBox(layer: LetteringLayer, design: JerseyDesign, player: Player) {
   if (typeof document === "undefined") return { w: layer.size * 3, h: layer.size };
   measureContext ??= document.createElement("canvas").getContext("2d");
@@ -130,6 +139,12 @@ export function letteringBox(layer: LetteringLayer, design: JerseyDesign, player
 }
 
 // Lukis satu lapisan (gambar atau tulisan).
+/**
+ * FUNGSI: drawLayer
+ * APA: Lukis satu lapisan reka bentuk: gambar (logo atau design penuh) atau tulisan (nama/nombor dengan fon,
+ *   warna dan garis luar yang dipilih), dengan kedudukan, saiz dan putaran lapisan itu.
+ * Lapisan dipotong (clip) kepada bentuk bahagiannya, supaya tidak terkeluar dari kain.
+ */
 function drawLayer(
   ctx: CanvasRenderingContext2D,
   layer: DesignLayer,
@@ -177,6 +192,17 @@ let scratch: HTMLCanvasElement | null = null;
 let maskCanvas: HTMLCanvasElement | null = null;
 
 // Lukis keseluruhan templat jersi.
+/**
+ * FUNGSI: renderTemplate (PELUKIS UTAMA)
+ * APA: Lukis seluruh reka bentuk jersi pada kanvas.
+ * SATU PELUKIS UNTUK TIGA TUJUAN:
+ *   - editor 2D (corak rata yang pelanggan lihat dan sunting),
+ *   - tekstur 3D (kanvas ini dibalut pada model 3D oleh custom-jersey-3d.tsx),
+ *   - fail cetakan untuk kilang.
+ *   Kerana kod yang sama digunakan, apa yang pelanggan lihat ialah apa yang dicetak.
+ * URUTAN: warna setiap bahagian -> lapisan gambar (design penuh dahulu, kemudian logo) -> nama dan nombor (sentiasa di atas)
+ *   -> dalam mod editor sahaja: grid, garis zon selamat dan garis potong.
+ */
 export function renderTemplate(ctx: CanvasRenderingContext2D, options: RenderOptions) {
   const { template, design, transform, mode } = options;
   const pixelsPerUnit = transformScale(transform);
@@ -329,9 +355,11 @@ export function renderTemplate(ctx: CanvasRenderingContext2D, options: RenderOpt
 // --- Print safe zone ---------------------------------------------------------------
 
 /** Keep logos and text this far from each piece's edge: it is cut and sewn there. */
+// SAFE_MARGIN_CM: zon selamat 2 cm dari tepi kain. Logo dan tulisan di luar zon ini mungkin terpotong atau masuk ke jahitan.
 export const SAFE_MARGIN_CM = 2;
 
 /** Safe margin of a piece in template units (smaller on narrow parts like the collar). */
+// FUNGSI: safeMargin - tukar 2 cm kepada unit templat bagi bahagian itu.
 export function safeMargin(template: JerseyTemplate, piece: TemplatePiece) {
   const shortest = Math.min(piece.bbox.x1 - piece.bbox.x0, piece.bbox.y1 - piece.bbox.y0);
   return Math.min(SAFE_MARGIN_CM / template.cmPerUnit, shortest * 0.12);
@@ -340,6 +368,7 @@ export function safeMargin(template: JerseyTemplate, piece: TemplatePiece) {
 let safeCanvas: HTMLCanvasElement | null = null;
 
 /** Yellow line on the inner edge of each piece's safe margin (drawn off-screen, then copied). */
+// FUNGSI: drawSafeLines - lukis garis putus-putus zon selamat dalam editor.
 function drawSafeLines(ctx: CanvasRenderingContext2D, template: JerseyTemplate, keys: JerseyPiece[], transform: Transform, pixelsPerUnit: number) {
   safeCanvas ??= document.createElement("canvas");
   safeCanvas.width = ctx.canvas.width;
@@ -370,6 +399,7 @@ function drawSafeLines(ctx: CanvasRenderingContext2D, template: JerseyTemplate, 
   ctx.restore();
 }
 
+// FUNGSI: insideIsland - adakah titik berada di dalam satu pulau garis bentuk.
 function insideIsland(island: Point[], x: number, y: number) {
   let inside = false;
   for (let i = 0, j = island.length - 1; i < island.length; j = i++) {
@@ -380,6 +410,7 @@ function insideIsland(island: Point[], x: number, y: number) {
   return inside;
 }
 
+// FUNGSI: distanceToEdge - jarak terdekat dari titik ke tepi bahagian.
 function distanceToEdge(island: Point[], x: number, y: number) {
   let best = Infinity;
   for (let i = 0, j = island.length - 1; i < island.length; j = i++) {
@@ -398,6 +429,7 @@ function distanceToEdge(island: Point[], x: number, y: number) {
  * edge (pass an item's corners and edge middles to check the whole item).
  */
 // Semak sama ada lapisan berada dalam zon selamat cetakan.
+// FUNGSI: insideSafeZone - adakah semua bucu lapisan berada dalam zon selamat; jika tidak, designer menunjukkan amaran.
 export function insideSafeZone(template: JerseyTemplate, key: JerseyPiece, points: { x: number; y: number }[]) {
   const piece = template.pieces[key];
   if (!piece?.islands.length) return true;
@@ -406,6 +438,7 @@ export function insideSafeZone(template: JerseyTemplate, key: JerseyPiece, point
 }
 
 /** Thin outline where the piece is cut (light and dark so it shows on any colour). */
+// FUNGSI: drawCutLine - lukis garis potong di sekeliling setiap bahagian.
 function drawCutLine(ctx: CanvasRenderingContext2D, path: Path2D, pixelsPerUnit: number) {
   ctx.save();
   ctx.lineJoin = "round";
@@ -423,6 +456,7 @@ function drawCutLine(ctx: CanvasRenderingContext2D, path: Path2D, pixelsPerUnit:
  * 10 cm) and a ruler with the 10 cm marks along the left and bottom edges.
  * Each line is drawn light-on-dark so it shows on any colour.
  */
+// FUNGSI: drawGrid - grid ukuran (setiap 5 cm) untuk membantu meletakkan logo dalam editor.
 function drawGrid(ctx: CanvasRenderingContext2D, template: JerseyTemplate, pixelsPerUnit: number) {
   const step = 5 / template.cmPerUnit; // 5 cm in template units
   const px = 1 / pixelsPerUnit;
@@ -476,6 +510,7 @@ function drawGrid(ctx: CanvasRenderingContext2D, template: JerseyTemplate, pixel
 
 /** Transform that maps template units onto a UV texture of the given size (v flipped). */
 // Penukaran koordinat templat kepada tekstur.
+// FUNGSI: textureTransform - transform yang memetakan seluruh kertas corak ke kanvas tekstur segi empat bagi model 3D (sama dengan UV model).
 export function textureTransform(template: JerseyTemplate, size: number): Transform {
   return [size / template.unitsPerU, 0, 0, -size / template.unitsPerV, 0, size];
 }

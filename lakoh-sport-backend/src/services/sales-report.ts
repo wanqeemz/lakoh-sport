@@ -19,14 +19,17 @@ import { LOW_STOCK_LIMIT } from "./scheduler";
 
 export type ReportPeriod = { kind: "month"; year: number; month: number } | { kind: "year"; year: number };
 
+// MYT_OFFSET: waktu Malaysia ialah UTC + 8 jam. Laporan dikira ikut hari/bulan Malaysia, bukan UTC.
 const MYT_OFFSET = 8 * 60 * 60 * 1000;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 /** Start of a Malaysia-time calendar day/month/year as a UTC instant. */
+// mytStart: saat bermula satu hari/bulan/tahun dalam waktu Malaysia, sebagai masa UTC untuk carian pangkalan data.
 const mytStart = (year: number, month = 0, day = 1) => new Date(Date.UTC(year, month, day) - MYT_OFFSET);
 
 // Julat masa (mula dan tamat) bagi bulan/tahun yang dipilih.
+// FUNGSI: range - tarikh mula dan tamat bagi tempoh laporan (satu bulan atau satu tahun).
 function range(period: ReportPeriod) {
   if (period.kind === "month") {
     return { start: mytStart(period.year, period.month - 1), end: mytStart(period.year, period.month) };
@@ -35,14 +38,17 @@ function range(period: ReportPeriod) {
 }
 
 // Tempoh sebelumnya untuk perbandingan (bulan lepas / tahun lepas).
+// FUNGSI: previousPeriod - tempoh sebelumnya untuk perbandingan (bulan lepas, atau tahun lepas).
 export function previousPeriod(period: ReportPeriod): ReportPeriod {
   if (period.kind === "year") return { kind: "year", year: period.year - 1 };
   return period.month === 1 ? { kind: "month", year: period.year - 1, month: 12 } : { kind: "month", year: period.year, month: period.month - 1 };
 }
 
+// periodLabel: nama tempoh untuk paparan, contoh "December 2026" atau "2026".
 export const periodLabel = (period: ReportPeriod) => (period.kind === "month" ? `${MONTHS_LONG[period.month - 1]} ${period.year}` : String(period.year));
 
 /** Malaysia-time parts of an instant. */
+// FUNGSI: myt - tukar masa UTC kepada tarikh Malaysia (tahun, bulan, hari) untuk mengumpul jualan ikut hari/bulan.
 function myt(date: Date) {
   const local = new Date(date.getTime() + MYT_OFFSET);
   return { year: local.getUTCFullYear(), month: local.getUTCMonth(), day: local.getUTCDate() };
@@ -51,6 +57,12 @@ function myt(date: Date) {
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
 // Kira jumlah jualan, bilangan pesanan dan tempahan dalam tempoh itu.
+/**
+ * FUNGSI: totals
+ * APA: Jumlah utama bagi satu tempoh: hasil jualan (pesanan dan tempahan padang DIBAYAR), bilangan pesanan
+ *   dibayar, tempahan, pelanggan baru, pesanan dibuat dan dibatalkan, serta jumlah diskaun.
+ *   Semua dikira ikut tarikh dibuat (waktu Malaysia).
+ */
 async function totals(period: ReportPeriod) {
   const { start, end } = range(period);
   const placed = { gte: start, lt: end };
@@ -93,6 +105,15 @@ async function totals(period: ReportPeriod) {
 export type SalesReport = Awaited<ReturnType<typeof buildSalesReport>>;
 
 // Bina laporan penuh: angka utama, trend jualan, produk terlaris, kaedah bayaran, status pesanan.
+/**
+ * FUNGSI: buildSalesReport
+ * APA: Bina laporan jualan lengkap untuk satu tempoh:
+ *   - metrics dan previousMetrics: jumlah utama tempoh ini berbanding tempoh sebelumnya;
+ *   - trend: jualan ikut hari/bulan (untuk graf);
+ *   - topProducts: produk terlaris; paymentMethods: jualan ikut kaedah bayaran;
+ *   - statusCounts: bilangan pesanan ikut status; reviews: ringkasan ulasan; lowStock: stok rendah.
+ * OUTPUT: data laporan, dipaparkan di dashboard dan digunakan untuk PDF.
+ */
 export async function buildSalesReport(period: ReportPeriod) {
   const previous = previousPeriod(period);
   const { start, end } = range(period);
@@ -186,6 +207,7 @@ export async function buildSalesReport(period: ReportPeriod) {
 }
 
 const METHOD: Record<string, string> = { card: "Card", grabpay: "GrabPay", alipay: "Alipay", fpx: "FPX", wechat_pay: "WeChat Pay", link: "Link" };
+// FUNGSI: paymentLabel - nama kaedah bayaran yang mudah dibaca, contoh "Stripe · Card".
 function paymentLabel(provider: string, method: string | null) {
   if (provider === "STRIPE") return method ? (METHOD[method] ?? method) : "Stripe";
   if (provider === "BILLPLZ") return "Billplz";
@@ -194,6 +216,7 @@ function paymentLabel(provider: string, method: string | null) {
 }
 
 /** The earliest year with any order or booking (for the year picker). */
+// FUNGSI: firstReportYear - tahun pesanan/tempahan pertama, supaya pilihan tahun laporan bermula dari situ.
 export async function firstReportYear() {
   const [order, booking] = await Promise.all([
     prisma.order.findFirst({ orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
@@ -219,11 +242,13 @@ const UP = "#008a17";
 const DOWN = "#c0392b";
 const LOGO = path.join(process.cwd(), "assets", "invoice-logo.png");
 
+// rm, count, safe: format wang (RM 1,234.50), nombor, dan teks yang selamat dicetak dalam PDF.
 const rm = (value: number) => `RM ${value.toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const count = (value: number) => value.toLocaleString("en-MY");
 const safe = (text: string | null | undefined) =>
   (text ?? "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—−]/g, "-").replace(/[^\x20-\x7e\xa0-\xff\n]/g, "?");
 
+// FUNGSI: change - peratus perubahan berbanding tempoh sebelumnya, contoh +12%.
 function change(now: number, before: number) {
   if (!before) return now ? { text: "new", tone: UP } : { text: "no change", tone: MUTED };
   const pct = ((now - before) / before) * 100;
@@ -232,6 +257,7 @@ function change(now: number, before: number) {
 }
 
 /** A tidy axis maximum (1, 2, 2.5, 5 × 10^n) and its step. */
+// FUNGSI: niceScale - pilih nilai paksi graf yang 'bulat' (contoh 0, 500, 1000, 1500) supaya graf mudah dibaca.
 function niceScale(max: number, ticks = 4) {
   if (max <= 0) return { top: ticks * 100, step: 100 };
   const raw = max / ticks;
@@ -241,6 +267,11 @@ function niceScale(max: number, ticks = 4) {
 }
 
 // Jana PDF laporan jualan.
+/**
+ * FUNGSI: salesReportPdf
+ * APA: Lukis laporan jualan sebagai PDF dengan PDFKit (tajuk, kotak angka utama, graf bar, jadual produk terlaris
+ *   dan kaedah bayaran). OUTPUT: fail PDF dalam memori (Buffer) untuk dimuat turun oleh Admin.
+ */
 export async function salesReportPdf(report: SalesReport): Promise<Buffer> {
   const company = await getCompanySettings();
   const doc = new PDFDocument({

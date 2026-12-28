@@ -26,6 +26,7 @@ export type PushMessage = {
 };
 
 /** Each person keeps up to this many devices; the oldest goes when a new one is added. */
+// MAX_DEVICES: paling banyak 10 peranti (telefon/komputer) boleh menerima notifikasi bagi setiap akaun.
 export const MAX_DEVICES = 10;
 
 // Push services browsers use. Subscriptions must point at one of them, so the
@@ -33,6 +34,7 @@ export const MAX_DEVICES = 10;
 const PUSH_HOSTS = [".googleapis.com", ".push.apple.com", ".mozilla.com", ".mozaws.net", ".notify.windows.com"];
 
 // Keselamatan: hanya hantar ke pelayan push yang sah (Google, Mozilla, Apple, Microsoft).
+// FUNGSI: isPushServiceUrl - alamat langganan mesti HTTPS dan milik perkhidmatan push yang dikenali (Google, Mozilla, Apple, Microsoft); alamat lain ditolak.
 export function isPushServiceUrl(endpoint: string) {
   try {
     const url = new URL(endpoint);
@@ -45,10 +47,16 @@ export function isPushServiceUrl(endpoint: string) {
 let configured: boolean | null = null;
 
 /** Public key for the browser (null when push isn't set up). */
+// FUNGSI: pushPublicKey - kunci awam VAPID yang pelayar perlukan untuk melanggan notifikasi; null jika push belum ditetapkan.
 export function pushPublicKey(): string | null {
   return pushReady() ? process.env.VAPID_PUBLIC_KEY!.trim() : null;
 }
 
+/**
+ * FUNGSI: pushReady
+ * APA: Sediakan web-push dengan kunci VAPID dari .env (sekali sahaja). VAPID membuktikan kepada perkhidmatan push
+ *   bahawa notifikasi datang daripada server kita. Jika kunci tiada atau salah, push dimatikan tanpa menjejaskan sistem lain.
+ */
 function pushReady() {
   if (configured !== null) return configured;
   const publicKey = process.env.VAPID_PUBLIC_KEY?.trim();
@@ -68,6 +76,12 @@ function pushReady() {
 type Subscription = { id: number; endpoint: string; p256dh: string; auth: string };
 
 // Hantar satu mesej ke satu peranti; padam langganan yang sudah tidak sah.
+/**
+ * FUNGSI: deliver
+ * APA: Hantar satu notifikasi ke satu peranti. Notifikasi disimpan oleh perkhidmatan push sehingga 24 jam (TTL)
+ *   jika peranti sedang mati. Jika jawapan 404/410 (pengguna mematikan notifikasi atau membuang app),
+ *   langganan itu dipadam supaya tidak dicuba lagi.
+ */
 async function deliver(subscription: Subscription, payload: string) {
   try {
     await webpush.sendNotification(
@@ -88,6 +102,7 @@ async function deliver(subscription: Subscription, payload: string) {
 
 /** Send a notification to every device of one customer or office user. */
 // Hantar notifikasi ke semua peranti seorang pelanggan atau admin.
+// FUNGSI: sendPush - hantar notifikasi ke SEMUA peranti seorang pelanggan atau staf (atau satu peranti sahaja, untuk notifikasi ujian).
 export async function sendPush(owner: PushOwner, message: PushMessage, only?: { endpoint: string }): Promise<void> {
   if (!pushReady()) return;
   try {

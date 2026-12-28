@@ -10,6 +10,7 @@ export class OrderApiError extends Error {
   }
 }
 
+// FUNGSI: readOrderResponse - baca jawapan API pesanan; jika gagal, baling OrderApiError bersama mesej server dan kod status.
 async function readOrderResponse(response: Response) {
   const data = await response.json().catch(() => null);
   if (!response.ok) {
@@ -52,6 +53,7 @@ export type CreateOrderItem =
 
 
 // Senarai pesanan milik pelanggan.
+// FUNGSI: getMyOrders - GET /api/orders: satu halaman pesanan pelanggan.
 export async function getMyOrders(
   token: string,
   page = 1,
@@ -70,6 +72,7 @@ export async function getMyOrders(
 }
 
 /** Every order of the signed-in customer, newest first (reads all pages). */
+// FUNGSI: getAllMyOrders - ambil SEMUA halaman pesanan pelanggan (untuk My Orders dengan tab status).
 export async function getAllMyOrders(token: string): Promise<Order[]> {
   const pageSize = 100;
   const orders: Order[] = [];
@@ -93,6 +96,10 @@ export type CreateOrderShipping = {
 };
 
 // Hantar pesanan baru ke backend.
+/**
+ * FUNGSI: createOrder - POST /api/orders: hantar barang troli, alamat dan kod promo untuk mencipta pesanan.
+ * Harga dikira semula oleh server; frontend hanya menghantar apa yang dipilih pelanggan.
+ */
 export async function createOrder(
   token: string,
   items: CreateOrderItem[],
@@ -116,6 +123,7 @@ export async function createOrder(
 }
 
 // Butiran satu pesanan.
+// FUNGSI: getMyOrder - GET /api/orders/:id: butiran satu pesanan.
 export async function getMyOrder(
   token: string,
   orderId: number
@@ -142,6 +150,7 @@ export async function getMyOrder(
 
 
 // Batalkan pesanan.
+// FUNGSI: cancelMyOrder - PATCH /api/orders/:id/cancel: pelanggan batalkan pesanan yang belum dibayar.
 export async function cancelMyOrder(
   token: string,
   orderId: number
@@ -172,6 +181,7 @@ export type CustomJerseyDesignUpdate = Omit<Extract<CreateOrderItem, { type: "CU
 
 /** Customer edits a custom jersey after ordering (allowed until the order is PROCESSING). */
 // Ubah reka bentuk jersi custom selepas membuat pesanan.
+// FUNGSI: updateCustomJerseyDesign - PATCH reka bentuk jersi custom dalam pesanan (sebelum pengeluaran).
 export async function updateCustomJerseyDesign(
   token: string,
   orderId: number,

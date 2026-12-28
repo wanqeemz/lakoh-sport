@@ -14,11 +14,13 @@ if (!JWT_SECRET) {
 }
 
 // Jenis request yang membawa id dan peranan admin selepas disahkan.
+// AdminAuthRequest: permintaan Express + adminId dan adminRole (ADMIN atau SALES_ADMIN), diisi oleh authenticateAdmin().
 export type AdminAuthRequest = Request & {
   adminId?: number;
   adminRole?: AdminRole;
 };
 
+// AdminTokenPayload: isi token staf (adminId dan tanda role: "admin").
 type AdminTokenPayload = JwtPayload & {
   adminId: number;
   role: "admin";
@@ -30,7 +32,15 @@ type AdminTokenPayload = JwtPayload & {
  * sidebar checks messages every 20 s while it is open and visible.
  */
 // Rekod bila admin kali terakhir ditanda 'online' (untuk chat kedai).
+// lastWrite: ingatan sementara bila kali terakhir setiap admin ditanda 'online', supaya pangkalan data tidak ditulis pada setiap permintaan.
 const lastWrite = new Map<number, number>();
+/**
+ * FUNGSI: markSeen
+ * APA: Kemas kini masa terakhir admin aktif (lastSeenAt). Kotak chat kedai menggunakannya untuk
+ *   menunjukkan "Lakoh Sport online" kepada pelanggan.
+ * CARA: paling kerap sekali setiap 30 saat untuk setiap admin; jika gagal, hanya dicatat dalam log
+ *   (tidak menghalang permintaan admin).
+ */
 function markSeen(adminId: number) {
   const now = Date.now();
   if (now - (lastWrite.get(adminId) ?? 0) < 30_000) return;
@@ -42,6 +52,20 @@ function markSeen(adminId: number) {
 
 // Semak token admin: wujud, sah, belum tamat tempoh, dan akaun admin masih aktif.
 // Jika lulus, simpan adminId dan adminRole dalam req lalu teruskan ke route.
+/**
+ * FUNGSI: authenticateAdmin (middleware staf Office)
+ * APA: Penjaga pintu untuk SEMUA route Office.
+ * LANGKAH:
+ *   1. Mesti ada "Authorization: Bearer <token>". Tiada -> 401.
+ *   2. jwt.verify() semak tandatangan dan tarikh tamat.
+ *   3. Token mesti ada adminId dan role "admin". Token pelanggan ditolak.
+ *   4. PENTING: akaun dicari semula dalam pangkalan data. Jika akaun sudah dibuang (contoh Sales Admin
+ *      yang dibuang dari tab Staff), token lamanya terus ditolak walaupun belum tamat.
+ *   5. Peranan dibaca dari pangkalan data (bukan dari token), simpan dalam req.adminRole,
+ *      tandakan admin 'online', dan teruskan.
+ * RALAT: token rosak/tamat -> 401; masalah pangkalan data -> 500.
+ * NOTA: fungsi ini hanya sahkan SIAPA. Semakan BOLEH ATAU TIDAK (peranan) dibuat oleh authorizeAdmin.ts.
+ */
 export async function authenticateAdmin(
   req: AdminAuthRequest,
   res: Response,

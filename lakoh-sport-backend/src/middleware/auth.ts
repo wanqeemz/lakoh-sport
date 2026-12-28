@@ -12,16 +12,30 @@ if (!JWT_SECRET) {
 }
 
 // Jenis request yang membawa customerId selepas token disahkan.
+// AuthRequest: permintaan Express biasa + customerId. Selepas authenticate() lulus, route boleh baca req.customerId untuk tahu siapa pelanggan itu.
 export type AuthRequest = Request & {
   customerId?: number;
 };
 
+// CustomerTokenPayload: isi token pelanggan selepas dibuka (mesti ada customerId).
 type CustomerTokenPayload = JwtPayload & {
   customerId: number;
 };
 
 // Semak token pelanggan. Jika tiada atau tidak sah, balas 401.
 // Jika sah, simpan customerId dalam req supaya route tahu siapa pelanggan itu.
+/**
+ * FUNGSI: authenticate (middleware pelanggan)
+ * APA: Penjaga pintu untuk route yang perlukan log masuk pelanggan (contoh pesanan, wishlist, profil).
+ * BILA DIJALANKAN: sebelum kod route, contohnya router.get("/", authenticate, async (req, res) => ...).
+ * LANGKAH:
+ *   1. Header mesti "Authorization: Bearer <token>". Tiada -> 401 "Authentication required".
+ *   2. jwt.verify() semak tandatangan dan tarikh tamat token dengan JWT_SECRET.
+ *      Token palsu, diubah atau tamat -> 401.
+ *   3. Isi token mesti ada customerId nombor (token admin ditolak di sini).
+ *   4. Simpan req.customerId dan panggil next() untuk teruskan ke route.
+ * KENAPA 401: kod piawai HTTP untuk "anda belum log masuk". Pelayar akan bawa pengguna ke halaman log masuk.
+ */
 export function authenticate(
   req: AuthRequest,
   res: Response,

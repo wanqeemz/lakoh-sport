@@ -14,17 +14,25 @@ import { AUTO_RECEIVE_DAYS, markOrderReceived } from "./order-received";
  */
 
 // Stok dianggap rendah apabila tinggal 5 unit atau kurang.
+// LOW_STOCK_LIMIT: varian dengan 5 unit atau kurang dianggap stok rendah.
 export const LOW_STOCK_LIMIT = 5;
 const MINUTE = 60_000;
 const REMINDER_BEFORE = 60 * MINUTE;
 
+// klTime: format masa Kuala Lumpur untuk mesej, contoh "8:00 pm".
 const klTime = (date: Date) =>
   new Intl.DateTimeFormat("en-MY", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kuala_Lumpur" }).format(date);
 
+// variantLabel: nama varian untuk mesej, contoh "RD06 · size M".
 const variantLabel = (color: string, size: string) => (color ? `${color} · size ${size}` : `size ${size}`);
 
 /** Paid bookings starting within the next hour (booked at least an hour ahead) get one reminder. */
 // Peringatan 1 jam sebelum perlawanan bagi tempahan yang sudah dibayar.
+/**
+ * FUNGSI: sendMatchReminders
+ * APA: Hantar peringatan kepada pelanggan kira-kira 1 JAM sebelum perlawanan bagi tempahan yang DIBAYAR.
+ * dedupeKey memastikan setiap tempahan hanya mendapat satu peringatan walaupun penjadual berjalan berkali-kali.
+ */
 export async function sendMatchReminders(now = new Date()) {
   const bookings = await prisma.facilityBooking.findMany({
     where: {
@@ -57,6 +65,11 @@ export async function sendMatchReminders(now = new Date()) {
 
 /** Shipped long enough ago and still not confirmed by the customer. */
 // Tandakan pesanan sebagai diterima jika pelanggan tidak sahkan selepas 7 hari.
+/**
+ * FUNGSI: autoReceiveOrders
+ * APA: Pesanan yang sudah DIHANTAR tetapi pelanggan tidak menekan "Order received" selepas 7 hari (AUTO_RECEIVE_DAYS)
+ *   ditanda diterima secara automatik (markOrderReceived(..., "auto")), supaya pesanan tidak tergantung selamanya.
+ */
 export async function autoReceiveOrders(now = new Date()) {
   const cutoff = new Date(now.getTime() - AUTO_RECEIVE_DAYS * 24 * 60 * MINUTE);
   const orders = await prisma.order.findMany({
@@ -72,6 +85,11 @@ export async function autoReceiveOrders(now = new Date()) {
 
 /** Tell the office (once per drop) which sizes are running low; reset when restocked. */
 // Maklumkan Office saiz/warna yang stoknya rendah.
+/**
+ * FUNGSI: lowStockAlerts
+ * APA: Maklumkan Office tentang varian yang stoknya jatuh ke 5 atau kurang. Setiap varian hanya diberitahu sekali
+ *   (lowStockNotifiedAt), dan tanda itu dibuang bila stok ditambah semula.
+ */
 export async function lowStockAlerts() {
   await prisma.productVariant.updateMany({
     where: { lowStockNotifiedAt: { not: null }, stock: { gt: LOW_STOCK_LIMIT } },
@@ -116,6 +134,11 @@ export async function lowStockAlerts() {
 
 /** Customers waiting for a sold-out size hear (once) when it can be bought again. */
 // Maklumkan pelanggan yang menekan 'Notify me' apabila stok ada semula.
+/**
+ * FUNGSI: backInStockAlerts
+ * APA: Pelanggan yang menekan "Notify me" untuk saiz/warna yang habis diberitahu (loceng, telefon, email)
+ *   bila stok ada semula. Setiap permintaan hanya diberitahu sekali (notifiedAt).
+ */
 export async function backInStockAlerts() {
   const alerts = await prisma.stockAlert.findMany({
     where: { notifiedAt: null, product: { isActive: true } },
@@ -158,6 +181,7 @@ let running = false;
 
 /** One pass over every job (one at a time; a failing job doesn't stop the others). */
 // Jalankan semua tugas satu demi satu.
+// FUNGSI: runScheduledJobs - jalankan semua tugas di atas SATU DEMI SATU; jika satu gagal, yang lain tetap dijalankan.
 export async function runScheduledJobs() {
   if (running) return;
   running = true;
@@ -176,6 +200,11 @@ export async function runScheduledJobs() {
 
 /** Start the timer (every 5 minutes; first pass shortly after start-up). */
 // Mulakan pemasa setiap 5 minit.
+/**
+ * FUNGSI: startScheduler
+ * APA: Mulakan penjadual: jalankan semua tugas sekarang, kemudian setiap 5 minit selagi server berjalan.
+ * .unref() bermaksud pemasa ini tidak menghalang server daripada berhenti bila perlu.
+ */
 export function startScheduler(intervalMs = 5 * MINUTE) {
   setTimeout(() => void runScheduledJobs(), 15_000).unref();
   setInterval(() => void runScheduledJobs(), intervalMs).unref();

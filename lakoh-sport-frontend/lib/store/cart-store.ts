@@ -44,9 +44,18 @@ type CartStore = {
 
 // Lines with their own cart id (custom jerseys, team orders) are never merged.
 /** Same shop product line: product, size and colour. */
+/**
+ * sameLine: semak sama ada satu baris troli ialah produk, saiz DAN warna yang sama.
+ * Contoh: Jersey RD06 saiz M dan Jersey RD06 saiz L ialah dua baris berbeza.
+ */
 const sameLine = (item: ProductCartItem, productId: number, size: JerseySize, color?: string) =>
   item.productId === productId && item.size === size && (item.color ?? "") === (color ?? "");
 
+/**
+ * FUNGSI: isCustomJersey
+ * APA: true untuk jersi custom dan pesanan pasukan. Barang jenis ini ada cartItemId sendiri dan TIDAK PERNAH
+ *   digabung dengan baris lain, kerana setiap satu ada reka bentuk/senarai pemain sendiri.
+ */
 function isCustomJersey(
   item: CartItem
 ): item is Exclude<CartItem, ProductCartItem> {
@@ -54,6 +63,19 @@ function isCustomJersey(
 }
 
 // Stor troli: senarai item dan fungsi untuk mengubahnya.
+/**
+ * useCartStore: TROLI pelanggan, dibina dengan Zustand (pustaka simpanan keadaan yang ringan).
+ * persist(): troli disimpan dalam localStorage pelayar, jadi tidak hilang bila halaman di-refresh atau ditutup.
+ * PENTING untuk panel: troli hanya di PELAYAR. Harga dan stok dalam troli hanya untuk paparan;
+ *   bila pesanan dibuat, server mengira semula harga dan menyemak stok sebenar.
+ * Fungsi dalam troli:
+ *   addItem          : tambah barang. Produk yang sama (produk + saiz + warna) dijumlahkan kuantitinya,
+ *                      tetapi tidak melebihi stok yang diketahui.
+ *   removeItem       : buang satu baris produk.
+ *   updateQuantity   : tukar kuantiti (sekurang-kurangnya 1, tidak melebihi stok).
+ *   removeCustomJersey / replaceCustomJersey / replaceTeamOrder: buang atau ganti jersi custom / pesanan pasukan.
+ *   clearCart        : kosongkan troli (contohnya selepas pesanan berjaya dibuat).
+ */
 export const useCartStore = create<CartStore>()(
   persist(
     (set) => ({

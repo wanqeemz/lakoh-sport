@@ -40,6 +40,7 @@ import {
 } from "@/components/ui/card";
 
 
+// FUNGSI: formatCurrency dan formatDate - format RM dan tarikh waktu Malaysia untuk paparan Office.
 function formatCurrency(amount: string | number) {
   return new Intl.NumberFormat("en-MY", {
     style: "currency",
@@ -54,12 +55,14 @@ function formatDate(date: string) {
   }).format(new Date(date));
 }
 
+// KOMPONEN: StepBadge - lencana langkah semasa pesanan (Pending, Confirmed, Processing, Shipped ...).
 function StepBadge({ order }: { order: AdminOrder }) {
   const step = orderStep(order);
   if (!step) return <Badge variant="destructive">CANCELLED</Badge>;
   return <Badge variant={step === "DELIVERED" ? "default" : step === "PENDING" ? "secondary" : "outline"}>{STEP_INFO[step].label.toUpperCase()}</Badge>;
 }
 
+// KOMPONEN: PaymentStatusBadge - lencana status bayaran (Unpaid, Paid, Failed, Refunded).
 function PaymentStatusBadge({
   status,
 }: {
@@ -76,6 +79,13 @@ function PaymentStatusBadge({
 }
 
 // Komponen utama halaman butiran pesanan.
+/**
+ * HALAMAN OFFICE /office/orders/:id
+ * Memaparkan semua butiran satu pesanan untuk Admin:
+ *   - ProgressCard: butang langkah seterusnya (Confirmed -> Processing -> Ready -> Shipped), dengan kurier dan tracking;
+ *   - ProductionCard: kelulusan reka bentuk jersi custom dan peringkat pengeluaran, serta fail cetakan (ZIP);
+ *   - barang, pemain, pelanggan, alamat penghantaran, bayaran dan invois.
+ */
 export default function OrderDetailPage() {
   const params = useParams<{ id: string }>();
   const orderId = Number(params.id);
@@ -125,6 +135,7 @@ export default function OrderDetailPage() {
   }, [loadOrder, refreshKey]); // refreshKey berubah = muat semula
 
   // After a production stage change: reload quietly (no full-page spinner).
+  // FUNGSI: handleProductionChanged - selepas peringkat pengeluaran ditukar, muat semula pesanan dan tunjuk mesej.
   async function handleProductionChanged(message: string) {
     try {
       const token = localStorage.getItem("adminToken");
@@ -140,6 +151,7 @@ export default function OrderDetailPage() {
   }
 
   // The process card saved a change: show the order it returned.
+  // FUNGSI: handleProgressChanged - selepas langkah pesanan ditukar, kemas kini paparan dengan pesanan terbaru dari server.
   function handleProgressChanged(updated: AdminOrder, message: string) {
     setOrder((current) => (current ? { ...current, ...updated } : updated));
     setError("");
@@ -147,6 +159,7 @@ export default function OrderDetailPage() {
   }
 
   // Muat turun invois PDF.
+  // FUNGSI: handleInvoice - muat turun invois PDF pesanan ini.
   async function handleInvoice() {
     if (!order || downloading) return;
     setDownloading(true);

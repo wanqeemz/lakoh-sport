@@ -32,6 +32,7 @@ import { PaymentMethodPicker, usePaymentChoice } from "@/components/payments/pay
 import { BlurImage } from "@/components/products/blur-image";
 import { teamArtworkOf, teamArtworkSummary } from "@/lib/team-order";
 
+// money: format RM untuk paparan (Intl.NumberFormat, mata wang MYR).
 const money = (value: number) => new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" }).format(value);
 
 const MALAYSIAN_STATES = [
@@ -57,7 +58,9 @@ type StoredCustomer = { name: string; email: string; phone: string | null; avata
 
 // Cart and login live in this browser's storage: read them on the client only.
 const subscribeNothing = () => () => {};
+// useIsClient: true hanya di pelayar, supaya bahagian yang membaca localStorage tidak dirender di server (elak ralat hydration).
 const useIsClient = () => useSyncExternalStore(subscribeNothing, () => true, () => false);
+// FUNGSI: readStored - status log masuk dan profil pelanggan dari localStorage, untuk mengisi borang secara automatik.
 function readStored(): string {
   try {
     return `${localStorage.getItem("customerToken") ? "1" : "0"}|${localStorage.getItem("customer") ?? ""}`;
@@ -67,6 +70,7 @@ function readStored(): string {
 }
 
 // Satu bahagian borang checkout (bertajuk dan bernombor).
+// KOMPONEN: Section - satu bahagian bernombor dalam checkout (1 Delivery, 2 Payment ...).
 function Section({ step, icon: Icon, title, description, action, children }: { step: number; icon: typeof UserRound; title: string; description: string; action?: ReactNode; children: ReactNode }) {
   return (
     <section className="rounded-2xl border bg-card shadow-sm">
@@ -88,11 +92,23 @@ function Section({ step, icon: Icon, title, description, action, children }: { s
   );
 }
 
+// KOMPONEN: FieldError - mesej ralat di bawah medan borang yang salah.
 function FieldError({ message }: { message?: string }) {
   return message ? <p className="text-sm text-destructive">{message}</p> : null;
 }
 
 // Komponen utama halaman checkout.
+/**
+ * HALAMAN /checkout
+ * ALIRAN:
+ *   1. Mesti log masuk dan troli tidak kosong.
+ *   2. Alamat diisi automatik daripada pesanan terakhir; pelanggan boleh guna alamat lain.
+ *   3. Bila negeri dipilih, kos penghantaran diminta daripada server (quoteShipping) ikut zon dan berat troli.
+ *   4. Kod promo boleh disemak sebelum membuat pesanan.
+ *   5. Place order: borang disemak (React Hook Form + Zod), pesanan dicipta (createOrder), troli dikosongkan,
+ *      dan pelanggan dibawa ke /payment/:id untuk membayar.
+ * Jumlah yang ditunjukkan di sini ialah ANGGARAN; jumlah sebenar dikira oleh server semasa pesanan dibuat.
+ */
 export default function CheckoutPage() {
   const router = useRouter();
   const isClient = useIsClient();
@@ -161,6 +177,7 @@ export default function CheckoutPage() {
   }, [isClient, customer?.name, customer?.phone, getValues, setValue]);
 
   // Kosongkan alamat yang diisi.
+  // FUNGSI: clearAddress - kosongkan alamat yang diisi automatik bila pelanggan memilih "Use a different address".
   function clearAddress() {
     for (const field of ["address", "postcode", "city", "state"] as const) setValue(field, "");
     setPrefilledFrom(null);
@@ -207,6 +224,11 @@ export default function CheckoutPage() {
 
   // Bila 'Place order' ditekan: hantar pesanan ke backend, kosongkan troli,
   // kemudian pergi ke halaman bayaran.
+  /**
+   * onSubmit: dipanggil bila Place order ditekan dan borang sah.
+   * Token tiada -> ke log masuk. Pesanan berjaya -> kosongkan troli -> ke halaman bayaran.
+   * Token tamat (401) -> buang token dan minta log masuk semula.
+   */
   const onSubmit = async (data: CheckoutFormData) => {
     const token = localStorage.getItem("customerToken");
     if (!token) {

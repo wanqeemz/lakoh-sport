@@ -8,6 +8,12 @@ const APP_BACKGROUND = "#0b1220";
  * Web app manifest: lets customers install Lakoh Sport on their phone or
  * computer (own window and home screen icon). Served at /manifest.webmanifest.
  */
+/**
+ * FUNGSI: manifest (PWA)
+ * APA: Fail /manifest.webmanifest yang membolehkan laman "dipasang" seperti aplikasi di telefon atau komputer:
+ *   nama, ikon, warna, halaman mula, dan mod standalone (tanpa bar alamat pelayar).
+ *   shortcuts: pintasan bila ikon aplikasi ditekan lama (Shop, Design a jersey, Book a pitch, My orders).
+ */
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",

@@ -154,6 +154,7 @@ const DESIGN_STEPS = [
 /** 2D template zoom levels: below 100% leaves room around the sheet to work near its edges. */
 const TEMPLATE_ZOOM_STEPS = [0.35, 0.5, 0.75, 1, 1.5, 2, 2.5, 3] as const;
 
+// FUNGSI: stepZoom - tahap zum seterusnya (masuk/keluar) bagi corak rata 2D.
 function stepZoom(current: number, direction: 1 | -1) {
   const index = TEMPLATE_ZOOM_STEPS.findIndex((step) => step >= current - 0.001);
   const next = (index === -1 ? TEMPLATE_ZOOM_STEPS.length - 1 : index) + direction;
@@ -161,6 +162,7 @@ function stepZoom(current: number, direction: 1 | -1) {
 }
 
 /** Numbered heading for each design step. */
+// KOMPONEN: StepTitle - tajuk bernombor bagi setiap langkah designer (1 Style, 2 Fabric, 3 Artwork ...).
 function StepTitle({ step, title, hint, className }: { step: number; title: string; hint?: ReactNode; className?: string }) {
   return (
     <div className={`flex min-w-0 items-start gap-3 ${className ?? ""}`}>
@@ -173,6 +175,7 @@ function StepTitle({ step, title, hint, className }: { step: number; title: stri
   );
 }
 
+// newPlayer: baris pemain baru (id rawak, nama kosong, nombor, saiz lalai M).
 const newPlayer = (size: JerseySizeOption = "M", number = ""): PlayerRow => ({
   id: crypto.randomUUID(),
   name: "",
@@ -180,10 +183,12 @@ const newPlayer = (size: JerseySizeOption = "M", number = ""): PlayerRow => ({
   size,
 });
 
+// money: format harga, contoh RM 20.00.
 const money = (value: number) => `RM ${value.toFixed(2)}`;
 
 // Customer login token from localStorage. undefined = not known yet (server render).
 const TOKEN_EVENT = CUSTOMER_TOKEN_EVENT;
+// FUNGSI: subscribeToken / readToken / clearToken - baca token log masuk pelanggan, dan kemas kini designer bila pelanggan log masuk atau keluar di tab lain.
 function subscribeToken(onChange: () => void) {
   window.addEventListener("storage", onChange);
   window.addEventListener(TOKEN_EVENT, onChange);
@@ -207,6 +212,12 @@ function clearToken() {
 }
 
 /** What the designer is doing: a new jersey, or editing one in the cart / an order. */
+/**
+ * DesignerMode: designer digunakan untuk apa:
+ *   new    -> reka bentuk baru (atau reka bentuk tersimpan yang dibuka);
+ *   cart   -> ubah jersi custom dalam troli;
+ *   order  -> ubah jersi dalam pesanan (dengan had jika sudah dibayar: bilangan jersi dan fabrik dikunci).
+ */
 export type DesignerMode =
   | { kind: "new" }
   | { kind: "cart"; cartItemId: string }
@@ -222,12 +233,14 @@ export type DesignerMode =
     };
 
 /** A saved design to start from when editing. */
+// DesignerInitial: reka bentuk dan senarai pemain untuk dibuka (dari troli, pesanan atau My Designs).
 export type DesignerInitial = {
   design: TemplateDesign;
   players: JerseyPlayer[];
 };
 
 /** A full design (cover-fitted image) runs to the edges on purpose: no safe zone warning. */
+// FUNGSI: coversPiece - adakah lapisan gambar menutup seluruh bahagian (design penuh); design penuh dibenarkan sampai ke tepi tanpa amaran zon selamat.
 function coversPiece(template: JerseyTemplate, layer: DesignLayer) {
   if (layer.kind !== "image") return false;
   const { bbox } = templatePiece(template, layer.piece);
@@ -235,6 +248,7 @@ function coversPiece(template: JerseyTemplate, layer: DesignLayer) {
 }
 
 /** The saved design (profile › My Designs) open in the designer. */
+// SavedDesignRef: reka bentuk tersimpan yang sedang dibuka (id dan nama), untuk butang Save design.
 export type SavedDesignRef = { id: number; name: string };
 
 // ---------------------------------------------------------------------------
@@ -247,6 +261,15 @@ type HistoryAction =
   | { type: "redo" };
 
 // Sejarah perubahan untuk butang Undo / Redo.
+/**
+ * FUNGSI: historyReducer (UNDO / REDO)
+ * APA: Simpan sejarah perubahan reka bentuk untuk butang Undo dan Redo.
+ *   past    = senarai reka bentuk sebelum ini (paling banyak 60);
+ *   present = reka bentuk sekarang;
+ *   future  = reka bentuk yang di-undo (untuk redo).
+ * SERET: semasa menyeret logo, setiap pergerakan memaparkan reka bentuk (commit: false) tetapi hanya KEDUDUKAN AKHIR
+ *   disimpan dalam sejarah (anchor), supaya satu seretan = satu langkah undo.
+ */
 function historyReducer(state: History, action: HistoryAction): History {
   switch (action.type) {
     case "change": {
@@ -274,6 +297,11 @@ function historyReducer(state: History, action: HistoryAction): History {
 // ---------------------------------------------------------------------------
 
 // Komponen luar: muat templat jersi dahulu.
+/**
+ * KOMPONEN: JerseyDesigner (pintu masuk designer)
+ * APA: Muat templat gaya jersi dahulu (useJerseyTemplate). Semasa memuat, tunjuk ikon berpusing;
+ *   jika gagal, tunjuk butang cuba lagi. Bila siap, paparkan DesignerWorkspace.
+ */
 export function JerseyDesigner({
   mode,
   initial: saved,
@@ -318,6 +346,19 @@ export function JerseyDesigner({
 }
 
 // Ruang kerja designer (semua panel dan pratonton).
+/**
+ * KOMPONEN: DesignerWorkspace (seluruh designer 7 langkah)
+ * LANGKAH YANG DIPAPARKAN:
+ *   1 Style    : kolar dan lengan (setiap kolar ada model 3D sendiri);
+ *   2 Fabric   : jenis kain dan caj tambahannya;
+ *   3 Artwork  : muat naik design penuh atau logo/penaja pada mana-mana bahagian;
+ *   4 Colours  : warna badan, kolar, manset, pinggang;
+ *   5 Name & number : gaya tulisan nama dan nombor;
+ *   6 Players  : satu baris setiap pemain (nama, nombor, saiz), atau import dari Excel/CSV;
+ *   7 Notes    : nota untuk pasukan pengeluaran.
+ * Di sebelah: paparan 3D (CustomJersey3D) dan ringkasan harga (harga pukal ikut bilangan jersi + caj fabrik).
+ * Reka bentuk baru disimpan sebagai draf dalam pelayar (designer-draft.ts) supaya tidak hilang.
+ */
 function DesignerWorkspace({
   template: initialTemplate,
   mode,
@@ -350,6 +391,7 @@ function DesignerWorkspace({
   const [switchingStyle, setSwitchingStyle] = useState(false);
 
   // Every change goes through here so linked designs (front & back, left & right) stay in step.
+  // setDesign: tukar reka bentuk melalui historyReducer (commit: true = satu langkah undo baru).
   const setDesign = (next: JerseyDesign, commit = true) => {
     const sameStyle = next.style.collar === design.style.collar && next.style.sleeves === design.style.sleeves;
     dispatch({ type: "change", design: sameStyle ? syncLinks(design, next, template) : next, commit });
@@ -379,6 +421,7 @@ function DesignerWorkspace({
       return "light";
     }
   });
+  // FUNGSI: chooseStudio - tukar studio 3D cerah/gelap dan ingat pilihan dalam pelayar.
   function chooseStudio(mode: StudioMode) {
     setStudio(mode);
     try {
@@ -469,6 +512,7 @@ function DesignerWorkspace({
   const nextTier = nextPriceTier(totalQuantity);
 
   // Turn the 3D view to a part of the jersey.
+  // showPart: pusingkan kamera 3D ke bahagian tertentu (contoh selepas muat naik logo di belakang).
   const showPart = (piece: JerseyPiece) => setView((current) => ({ piece, nonce: current.nonce + 1 }));
   const [cameraZoom, setCameraZoom] = useState({ step: 0, nonce: 0 });
   const zoomBy = (step: number) => setCameraZoom((current) => ({ step, nonce: current.nonce + 1 }));
@@ -488,6 +532,7 @@ function DesignerWorkspace({
   }, [mode.kind, fromSavedDesign, design, players]);
 
   // Mula semula dari reka bentuk lalai.
+  // FUNGSI: startOver - mula semula: buang draf, reka bentuk lalai, seorang pemain (nombor 10, saiz M), pilih bahagian depan.
   function startOver() {
     clearDraft();
     dispatch({ type: "change", design: createDefaultDesign(template), commit: true });
@@ -515,15 +560,18 @@ function DesignerWorkspace({
 
   /** Move the selected item by a distance in cm (the on-screen arrows). */
   // --- Fungsi mengubah lapisan (logo / tulisan) ---
+  // FUNGSI: nudge - gerakkan lapisan sedikit (dalam cm) dengan butang anak panah.
   function nudge(layer: DesignLayer, dxCm: number, dyCm: number) {
     changeLayer(layer.id, { x: layer.x + dxCm / template.cmPerUnit, y: layer.y + dyCm / template.cmPerUnit });
   }
 
+  // FUNGSI: goToLogin - bawa pelanggan ke log masuk dan kembali ke designer selepas itu (kerja disimpan sebagai draf).
   function goToLogin() {
     const here = `${window.location.pathname}${window.location.search}`;
     router.push(`/login?redirect=${encodeURIComponent(here)}`);
   }
 
+  // FUNGSI: handleAuthError - jika server membalas 401 (sesi tamat), buang token dan minta pelanggan log masuk semula.
   function handleAuthError(error: unknown) {
     if (
       (error instanceof CustomJerseyUploadError || error instanceof OrderApiError || error instanceof SavedDesignError) &&
@@ -533,6 +581,7 @@ function DesignerWorkspace({
   }
 
   // --- Layers ---------------------------------------------------------------
+  // FUNGSI: changeLayer - ubah sifat satu lapisan (kedudukan, saiz, putaran ...). Lapisan yang dipautkan depan/belakang diubah bersama.
   function changeLayer(id: string, changes: Partial<DesignLayer>) {
     setDesign({
       ...design,
@@ -540,6 +589,7 @@ function DesignerWorkspace({
     });
   }
 
+  // FUNGSI: removeLayer - padam lapisan (dan salinannya yang dipautkan).
   function removeLayer(id: string) {
     const layer = design.layers.find((item) => item.id === id);
     setDesign({ ...design, layers: design.layers.filter((item) => item.id !== id) });
@@ -551,6 +601,7 @@ function DesignerWorkspace({
    * the same part — swapping with items on other parts would change nothing you
    * can see. Names and numbers always stay on top.
    */
+  // FUNGSI: neighbourIndex - lapisan bersebelahan pada bahagian yang sama, untuk menukar susunan atas/bawah.
   function neighbourIndex(id: string, direction: 1 | -1) {
     const index = design.layers.findIndex((layer) => layer.id === id);
     const layer = design.layers[index];
@@ -562,6 +613,7 @@ function DesignerWorkspace({
     return -1;
   }
 
+  // FUNGSI: moveLayer - naik atau turunkan lapisan (logo boleh di atas atau di bawah logo lain).
   function moveLayer(id: string, direction: 1 | -1) {
     const index = design.layers.findIndex((layer) => layer.id === id);
     const target = neighbourIndex(id, direction);
@@ -573,6 +625,7 @@ function DesignerWorkspace({
   }
 
   /** Link (or unlink) an image with a copy on the matching part. */
+  // FUNGSI: setLinked - pautkan atau leraikan design penuh antara depan dan belakang ("Same design on the back").
   function setLinked(layer: ImageLayer, linked: boolean) {
     if (!linked) {
       const group = layer.linkId;
@@ -597,11 +650,13 @@ function DesignerWorkspace({
     showPart(result.copy.piece);
   }
 
+  // FUNGSI: setLettering - ubah gaya tulisan nama atau nombor (fon, warna, garis luar).
   function setLettering(kind: "name" | "number", changes: Partial<LetteringStyle>) {
     setDesign({ ...design, lettering: { ...design.lettering, [kind]: { ...design.lettering[kind], ...changes } } });
     showPart("BACK");
   }
 
+  // FUNGSI: copyLayerTo - salin logo ke bahagian lain (contoh dari depan ke lengan).
   function copyLayerTo(layer: ImageLayer, piece: JerseyPiece) {
     if (design.layers.length >= MAX_DESIGN_LAYERS) {
       toast.add({ title: `A design can have at most ${MAX_DESIGN_LAYERS} items`, type: "error" });
@@ -618,6 +673,7 @@ function DesignerWorkspace({
 
   // Names and numbers on or off. Turning them off keeps their positions so turning back on restores them.
   const hiddenLettering = useRef<{ template: JerseyTemplate; layers: DesignLayer[] } | null>(null);
+  // FUNGSI: setPrintNames - pilih "With name & number" atau "Without" (jersi kosong, saiz sahaja).
   function setPrintNames(on: boolean) {
     if (on === printsNames(design)) return;
     if (!on) {
@@ -639,10 +695,12 @@ function DesignerWorkspace({
   }
 
   // --- Fungsi warna dan gaya jersi ---
+  // FUNGSI: setPieceColors - tukar warna satu atau beberapa bahagian sekaligus (contoh kedua-dua manset).
   function setPieceColors(pieces: readonly JerseyPiece[], color: string) {
     setDesign({ ...design, colors: { ...design.colors, ...Object.fromEntries(pieces.map((piece) => [piece, color])) } });
   }
 
+  // FUNGSI: changeStyle - tukar kolar atau lengan. Model dan templat baru dimuat, dan lapisan dipindahkan ke bahagian yang sepadan.
   async function changeStyle(changes: Partial<JerseyStyle>) {
     const wanted = { ...style, ...changes };
     // Only the round neck comes sleeveless; other collars are short sleeve.
@@ -674,6 +732,7 @@ function DesignerWorkspace({
     }
   }
 
+  // FUNGSI: toggleFrontNumber - tambah atau buang nombor kecil di bahagian depan.
   function toggleFrontNumber(on: boolean) {
     if (on && !frontNumber) setDesign({ ...design, layers: [...design.layers, defaultNumberLayer(template, "FRONT")] });
     if (!on && frontNumber) setDesign({ ...design, layers: design.layers.filter((layer) => layer !== frontNumber) });
@@ -682,6 +741,7 @@ function DesignerWorkspace({
 
   // --- Uploads --------------------------------------------------------------
   // --- Muat naik gambar/logo ---
+  // FUNGSI: startUpload - buka pemilih fail untuk bahagian tertentu; fill = true untuk design penuh, false untuk logo/penaja.
   function startUpload(piece: JerseyPiece, fill: boolean, replaceId?: string) {
     if (!token) return goToLogin();
     if (!replaceId && design.layers.length >= MAX_DESIGN_LAYERS) {
@@ -694,6 +754,15 @@ function DesignerWorkspace({
 
   /** Upload one or more images (several logos or designs at once). */
   // Semak fail (jenis, saiz), muat naik ke backend dan letak pada jersi.
+  /**
+   * FUNGSI: handleFiles (MUAT NAIK GAMBAR)
+   * APA: Untuk setiap fail yang dipilih: muat naik ke server (uploadCustomJerseyImage, jenis ARTWORK), kemudian letak pada jersi.
+   *   - Design penuh: diregangkan menutup seluruh bahagian, diletak DI BAWAH logo, dan disalin ke bahagian
+   *     sepadan (depan + belakang) jika "Use the full design on ... too" ditanda.
+   *   - Logo: diletak di tengah bahagian; beberapa logo sekaligus disusun sedikit berselerak supaya tidak bertindih tepat.
+   *   - Ganti (replaceId): tukar gambar tetapi kekalkan kedudukan.
+   * Kamera 3D dipusing ke bahagian itu supaya pelanggan terus nampak hasilnya.
+   */
   async function handleFiles(fileList: FileList | null) {
     const target = pendingUpload.current;
     pendingUpload.current = null;
@@ -767,11 +836,13 @@ function DesignerWorkspace({
 
   // --- Players --------------------------------------------------------------
   // --- Senarai pemain (nama, nombor, saiz) ---
+  // FUNGSI: updatePlayer - ubah nama, nombor atau saiz seorang pemain.
   function updatePlayer(id: string, changes: Partial<JerseyPlayer>) {
     setPlayers((current) => current.map((player) => (player.id === id ? { ...player, ...changes } : player)));
   }
 
   /** Set how many jerseys: adds empty rows at the end, or removes rows from the end. */
+  // FUNGSI: setPlayerCount - tetapkan bilangan jersi (butang +/- dan pilihan cepat); baris pemain ditambah atau dibuang.
   function setPlayerCount(wanted: number) {
     if (lockedQuantity !== null || !Number.isFinite(wanted)) return;
     const count = Math.min(CUSTOM_JERSEY_MAX_PLAYERS, Math.max(1, Math.round(wanted)));
@@ -794,6 +865,7 @@ function DesignerWorkspace({
     if (activePlayerId && removed.some((player) => player.id === activePlayerId)) setActivePlayerId(null);
   }
 
+  // FUNGSI: addPlayer - tambah satu baris pemain, dengan nombor seterusnya yang belum digunakan.
   function addPlayer() {
     if (players.length >= CUSTOM_JERSEY_MAX_PLAYERS || lockedQuantity !== null) return;
     const last = players[players.length - 1];
@@ -803,6 +875,7 @@ function DesignerWorkspace({
   }
 
   /** Step 1 of an import: read the pasted list and show it for review. */
+  // FUNGSI: checkImport - baca teks yang ditampal (nama, nombor, saiz) dan tunjuk semakan sebelum diimport.
   function checkImport(text: string) {
     const rows = parsePlayerRows(text);
     if (!rows.length) {
@@ -813,12 +886,14 @@ function DesignerWorkspace({
     setShowProblemsOnly(rows.some((row) => rowProblems(row, withNames).length > 0));
   }
 
+  // FUNGSI: editImportRow - betulkan satu baris dalam semakan import.
   function editImportRow(key: string, changes: Partial<ImportRow>) {
     setImportRows((rows) => rows?.map((row) => (row.key === key ? { ...row, ...changes } : row)) ?? rows);
   }
 
   /** Step 2: add the reviewed rows (rows with problems are only ever left out on purpose). */
   // Import senarai pemain yang ditampal atau dari fail.
+  // FUNGSI: importPlayers - masukkan baris yang diimport, sama ada menggantikan senarai sedia ada atau menambah di hujung.
   function importPlayers(rows: ImportRow[], replace: boolean) {
     const skippedCount = (importRows?.length ?? 0) - rows.length;
     if (!rows.length) return;
@@ -855,6 +930,7 @@ function DesignerWorkspace({
     });
   }
 
+  // FUNGSI: importPlayersFile - baca fail Excel atau CSV senarai pemain (player-import.ts) dan tunjuk semakan.
   async function importPlayersFile(file: File | undefined) {
     if (!file) return;
     if (/\.xlsx?$/i.test(file.name)) {
@@ -874,6 +950,7 @@ function DesignerWorkspace({
     checkImport(text);
   }
 
+  // FUNGSI: removePlayer - buang seorang pemain (sekurang-kurangnya satu jersi mesti kekal).
   function removePlayer(id: string) {
     if (lockedQuantity !== null) return;
     setPlayers((current) => (current.length > 1 ? current.filter((player) => player.id !== id) : current));
@@ -882,6 +959,7 @@ function DesignerWorkspace({
   // --- Save -------------------------------------------------------------------
   /** Names and numbers the server accepts (checked before any save). */
   // Semak senarai pemain sebelum ke troli.
+  // FUNGSI: playersValid - bila jersi bernama, semak setiap nama (huruf, ruang dan . ' - sahaja) dan nombor (maksimum 2 digit); jika salah, tunjuk mesej ralat.
   function playersValid() {
     const invalid =
       withNames && players.find((player) => !NAME_PATTERN.test(player.name) || !/^\d{0,2}$/.test(player.number));
@@ -895,12 +973,14 @@ function DesignerWorkspace({
     return !invalid;
   }
 
+  // cleanPlayerList: senarai pemain yang dibersihkan (ruang kosong dibuang) untuk dihantar ke server.
   const cleanPlayerList = () =>
     players.map(({ name, number, size }) =>
       withNames ? { name: name.trim().toUpperCase(), number, size } : { name: "", number: "", size }
     );
 
   // --- Save to My Designs (profile) ---------------------------------------------
+  // FUNGSI: openSaveDesign - buka dialog nama untuk Save to My Designs (perlu log masuk).
   function openSaveDesign() {
     if (!token) return goToLogin();
     if (!playersValid()) return;
@@ -909,6 +989,11 @@ function DesignerWorkspace({
 
   /** Save the design to the customer's profile: update the open saved design, or keep a new one. */
   // Simpan reka bentuk ke profil pelanggan.
+  /**
+   * FUNGSI: handleSaveDesign (SIMPAN KE MY DESIGNS)
+   * LANGKAH: tangkap gambar pratonton 3D -> muat naik sebagai PREVIEW -> simpan reka bentuk + pemain di server
+   *   (baru, atau tulis ganti reka bentuk yang sedang dibuka). Selepas itu reka bentuk boleh dibuka semula atau dikongsi.
+   */
   async function handleSaveDesign(name: string, asNew: boolean) {
     if (!token) return goToLogin();
     if (!captureRef.current) {
@@ -948,6 +1033,14 @@ function DesignerWorkspace({
 
   // Tambah ke troli (atau simpan perubahan pada troli/pesanan):
   // tangkap gambar pratonton 3D, kemudian simpan item.
+  /**
+   * FUNGSI: handleSave (ADD CUSTOM JERSEY TO CART / SIMPAN PERUBAHAN PESANAN)
+   * SEMAKAN DAHULU: log masuk, senarai pemain sah, maksimum jersi setiap pesanan, bilangan terkunci untuk pesanan dibayar,
+   *   fabrik masih ditawarkan, dan paparan 3D sudah sedia.
+   * LANGKAH: tangkap pratonton 3D -> muat naik PREVIEW ->
+   *   mod order: hantar perubahan ke server (updateCustomJerseyDesign) dan kembali ke halaman pesanan;
+   *   mod new/cart: masukkan (atau ganti) jersi dalam troli dengan reka bentuk, pemain dan pratonton, kemudian buang draf.
+   */
   async function handleSave() {
     if (!token) return goToLogin();
 
@@ -2190,6 +2283,7 @@ function DesignerWorkspace({
 }
 
 // --- Komponen kecil yang digunakan dalam designer ---
+// KOMPONEN: StyleOption - satu kad pilihan gaya (kolar/lengan) dengan ikon dan penerangan.
 function StyleOption({
   selected,
   disabled,
@@ -2225,6 +2319,7 @@ function StyleOption({
 }
 
 /** Small line drawings of each collar, as seen from the front. */
+// KOMPONEN: CollarIcon / SleeveIcon - ikon kecil bagi setiap jenis kolar dan lengan.
 function CollarIcon({ collar }: { collar: JerseyStyle["collar"] }) {
   return (
     <svg viewBox="0 0 48 48" className="h-10 w-10" fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" aria-hidden>
@@ -2263,6 +2358,7 @@ function SleeveIcon({ sleeves }: { sleeves: JerseyStyle["sleeves"] }) {
 }
 
 /** On-screen arrows to move the selected item 0.5 cm (or 2 cm) at a time. */
+// KOMPONEN: NudgePad - empat butang anak panah untuk menggerakkan lapisan sedikit demi sedikit.
 function NudgePad({ onNudge }: { onNudge: (dxCm: number, dyCm: number) => void }) {
   const [step, setStep] = useState(0.5);
   const arrow = (label: string, icon: ReactNode, dx: number, dy: number) => (
@@ -2304,6 +2400,7 @@ function NudgePad({ onNudge }: { onNudge: (dxCm: number, dyCm: number) => void }
   );
 }
 
+// KOMPONEN: RotationField - gelangsar dan input darjah putaran lapisan.
 function RotationField({ value, onChange }: { value: number; onChange: (rotation: number) => void }) {
   return (
     <label className="flex items-center gap-2 text-xs">
@@ -2323,6 +2420,7 @@ function RotationField({ value, onChange }: { value: number; onChange: (rotation
 }
 
 // Panel tetapan satu lapisan gambar (saiz, putaran, kedudukan).
+// KOMPONEN: ImageLayerPanel - tetapan logo yang dipilih: saiz, putaran, isi bahagian, ganti, padam, susunan, pautan depan/belakang, salin ke bahagian lain.
 function ImageLayerPanel({
   layer,
   uploading,
@@ -2481,6 +2579,7 @@ function ImageLayerPanel({
  * reason and can be fixed here. Nothing is left out unless the customer chooses to.
  */
 // Semakan senarai pemain sebelum import.
+// KOMPONEN: ImportReview - jadual semakan pemain yang diimport, dengan baris salah ditanda sebelum disahkan.
 function ImportReview({
   rows,
   withNames,
@@ -2661,6 +2760,7 @@ const FABRIC_TEXTURES: Record<string, string> = {
   MILANO: "repeating-linear-gradient(0deg, rgba(0,0,0,.18) 0 1px, transparent 1px 3px)",
 };
 
+// KOMPONEN: FabricSwatch - gambar kecil tekstur fabrik.
 function FabricSwatch({ code }: { code: string }) {
   return (
     <span
@@ -2672,6 +2772,7 @@ function FabricSwatch({ code }: { code: string }) {
 }
 
 /** Small pulsing dot on a save button: there are changes that aren't in My Designs yet. */
+// KOMPONEN: UnsavedDot - titik kecil menandakan ada perubahan yang belum disimpan.
 function UnsavedDot() {
   return (
     <span aria-hidden className="absolute -right-1 -top-1 flex size-3">
@@ -2682,6 +2783,7 @@ function UnsavedDot() {
 }
 
 /** One line under the save button: saved, or changes waiting. */
+// KOMPONEN: SaveStatus - teks status simpanan ("Not saved yet", "All changes saved", "Unsaved changes").
 function SaveStatus({ savedAs, hasUnsaved }: { savedAs: SavedDesignRef | null; hasUnsaved: boolean }) {
   if (savedAs && !hasUnsaved)
     return (

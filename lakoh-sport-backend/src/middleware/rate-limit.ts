@@ -10,6 +10,20 @@ import { type NextFunction, type Request, type Response } from "express";
  */
 // Cipta middleware had cubaan: maksimum `max` permintaan dalam tempoh `windowMs`
 // untuk setiap gabungan IP + email.
+/**
+ * FUNGSI: rateLimit
+ * APA: Cipta penjaga had cubaan. Contoh rateLimit({ max: 10, windowMs: 15 minit }) = maksimum 10 percubaan
+ *   dalam 15 minit untuk setiap orang.
+ * INPUT: name (nama had, supaya had berlainan tidak bercampur), max, windowMs (tempoh dalam milisaat),
+ *   message (mesej bila had dicapai).
+ * CARA:
+ *   - Simpan kiraan dalam Map di memori server, dengan kunci "nama|IP|email".
+ *     Gabungan IP + email bermakna seorang yang cuba meneka kata laluan tidak mengunci pengguna lain.
+ *   - Bila tempoh tamat, kiraan bermula semula dari 1.
+ *   - Melebihi max -> balas 429 "Too Many Requests" bersama header Retry-After (berapa saat perlu tunggu).
+ *   - setInterval membuang rekod lama dari semasa ke semasa supaya memori tidak membesar.
+ * HAD: kiraan hilang bila server dimulakan semula, dan hanya untuk satu proses server (cukup untuk satu VPS).
+ */
 export function rateLimit({ name, max, windowMs, message }: { name: string; max: number; windowMs: number; message: string }) {
   const hits = new Map<string, { count: number; resetAt: number }>();
 
@@ -38,9 +52,11 @@ export function rateLimit({ name, max, windowMs, message }: { name: string; max:
   };
 }
 
+// 15 minit dalam milisaat (15 x 60 x 1000).
 const FIFTEEN_MINUTES = 15 * 60 * 1000;
 
 // Had untuk log masuk pelanggan.
+// loginLimit: log masuk pelanggan, maksimum 10 cubaan setiap 15 minit.
 export const loginLimit = rateLimit({
   name: "login",
   max: 10,
@@ -49,6 +65,7 @@ export const loginLimit = rateLimit({
 });
 
 // Had untuk log masuk admin.
+// adminLoginLimit: log masuk Office, maksimum 10 cubaan setiap 15 minit.
 export const adminLoginLimit = rateLimit({
   name: "admin-login",
   max: 10,
@@ -57,6 +74,7 @@ export const adminLoginLimit = rateLimit({
 });
 
 // Had untuk daftar akaun, lupa kata laluan dan kod email.
+// accountLimit: daftar akaun, lupa kata laluan dan kod email, maksimum 5 setiap 15 minit (lebih ketat kerana setiap satu menghantar email).
 export const accountLimit = rateLimit({
   name: "account",
   max: 5,

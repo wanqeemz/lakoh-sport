@@ -15,6 +15,15 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 
 // Komponen utama halaman bayaran.
+/**
+ * HALAMAN /payment/:orderId
+ * DUA SITUASI:
+ *   A. Sebelum bayar: tunjuk jumlah dan pilihan kaedah (kad atau QR). Tekan Pay -> handlePayment.
+ *   B. Kembali dari Stripe (?returned=1&session_id=...): tanya server (verifyStripePayment) sama ada sudah dibayar.
+ *      Dibayar -> mesej berjaya dan ke halaman pesanan. "processing" (kaedah tertangguh) -> semak semula setiap 5 saat.
+ *      ?cancelled=1 -> pelanggan membatalkan di Stripe; boleh cuba lagi.
+ * Halaman ini TIDAK menentukan status bayaran sendiri; ia hanya memaparkan apa yang server sahkan dengan Stripe.
+ */
 export default function PaymentPage() {
   const params = useParams<{ orderId: string }>();
   const router = useRouter();
@@ -92,6 +101,11 @@ export default function PaymentPage() {
   }, [check, tick]);
 
   // Butang 'Pay now': minta URL Stripe dari backend dan pergi ke sana.
+  /**
+   * FUNGSI: handlePayment
+   * APA: Minta server mencipta (atau guna semula) halaman Stripe untuk pesanan ini, kemudian bawa pelanggan ke sana
+   *   (window.location.assign). Jika pesanan sudah dibayar, terus ke halaman pesanan.
+   */
   async function handlePayment() {
     if (!order || paying) return;
     const token = localStorage.getItem("customerToken");

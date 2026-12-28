@@ -31,12 +31,14 @@ import {
  *   DELETE /api/jersey-designs/:id/share-link   stop the link working
  *   GET    /api/jersey-designs/shared/:token    public: the shared design (no player names)
  */
+// router: reka bentuk jersi yang disimpan pelanggan (My Designs), dipasang di /api/jersey-designs.
 const router = Router();
 
 export const MAX_SAVED_DESIGNS = 50;
 
 type SavedDesignBody = CustomJerseyDesignInput & { name: string };
 
+// FUNGSI: customerOf - ambil id pelanggan daripada token; jika tiada, balas 401.
 function customerOf(req: AuthRequest, res: Response): number | null {
   if (typeof req.customerId !== "number") {
     res.status(401).json({ success: false, message: "Authentication required" });
@@ -45,6 +47,7 @@ function customerOf(req: AuthRequest, res: Response): number | null {
   return req.customerId;
 }
 
+// FUNGSI: idOf - id reka bentuk dari URL; jika tidak sah, balas 400.
 function idOf(req: AuthRequest, res: Response): number | null {
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id <= 0) {
@@ -56,6 +59,12 @@ function idOf(req: AuthRequest, res: Response): number | null {
 
 /** Design, players and preview as stored: image layers carry their file details. */
 // Sediakan data reka bentuk untuk disimpan (semak gambar milik pelanggan).
+/**
+ * FUNGSI: storedFields
+ * APA: Sediakan data reka bentuk untuk disimpan: nama, reka bentuk (JSON berlapis), senarai pemain dan gambar pratonton.
+ * KESELAMATAN: setiap gambar dalam reka bentuk mesti dimuat naik oleh pelanggan ini sendiri (loadCustomerUploads).
+ * Format yang sama digunakan untuk baris pesanan jersi custom, jadi reka bentuk tersimpan boleh terus dipesan.
+ */
 async function storedFields(customerId: number, body: SavedDesignBody) {
   const input: CustomJerseyDesignInput = {
     design: body.design,
@@ -72,6 +81,7 @@ async function storedFields(customerId: number, body: SavedDesignBody) {
   };
 }
 
+// FUNGSI: summary - bentuk ringkas reka bentuk untuk kad My Designs (nama, pratonton, gaya, fabrik, bilangan pemain, status galeri).
 function summary(design: {
   id: number;
   name: string;
@@ -100,15 +110,18 @@ function summary(design: {
 }
 
 /** First name only: the gallery credits the designer without showing who they are. */
+// FUNGSI: firstName - nama pertama pereka untuk galeri awam (privasi: nama penuh tidak dipaparkan).
 function firstName(name: string) {
   const first = name.trim().split(/\s+/)[0]?.slice(0, 20) ?? "";
   return first.charAt(0).toLocaleUpperCase("en-MY") + first.slice(1);
 }
 
 // Home page gallery: approved designs, newest first. Public, so it comes before /:id.
+// GALLERY_HOME_LIMIT: paling banyak 12 reka bentuk dipaparkan dalam galeri laman utama.
 export const GALLERY_HOME_LIMIT = 12;
 
 // GET /gallery: galeri awam reka bentuk yang diluluskan.
+// ROUTE: GET /api/jersey-designs/gallery (AWAM) - reka bentuk yang DILULUSKAN Office, terbaru dahulu, untuk laman utama.
 router.get("/gallery", async (_req, res) => {
   try {
     const designs = await prisma.jerseyDesign.findMany({
@@ -137,6 +150,10 @@ router.get("/gallery", async (_req, res) => {
 
 // A design shared by link (view only). Public, so it comes before /:id. Player names stay private.
 // GET /shared/:token: buka reka bentuk melalui pautan kongsi.
+/**
+ * ROUTE: GET /api/jersey-designs/shared/:token (AWAM) - halaman lihat sahaja bagi pautan kongsi.
+ * Token rawak yang panjang bermakna hanya orang yang ada pautan boleh melihatnya; tiada maklumat peribadi dipaparkan.
+ */
 router.get("/shared/:token", async (req, res) => {
   const token = String(req.params.token ?? "");
   if (!/^[A-Za-z0-9_-]{16,32}$/.test(token)) return res.status(404).json({ success: false, message: "This link doesn't work any more" });
@@ -174,6 +191,7 @@ router.get("/shared/:token", async (req, res) => {
   }
 });
 
+// FUNGSI: failed - catat ralat dan balas mesej umum.
 function failed(res: Response, error: unknown, message: string) {
   if (error instanceof Error && error.message === "INVALID_UPLOADS") {
     return res.status(400).json({
@@ -186,6 +204,7 @@ function failed(res: Response, error: unknown, message: string) {
 }
 
 // GET: senarai reka bentuk milik pelanggan.
+// ROUTE: GET /api/jersey-designs - semua reka bentuk tersimpan pelanggan ini, terbaru dahulu (seorang pelanggan boleh simpan sehingga 50, MAX_SAVED_DESIGNS).
 router.get("/", authenticate, async (req: AuthRequest, res) => {
   const customerId = customerOf(req, res);
   if (customerId === null) return;
@@ -201,6 +220,7 @@ router.get("/", authenticate, async (req: AuthRequest, res) => {
   }
 });
 
+// ROUTE: GET /api/jersey-designs/:id - satu reka bentuk penuh untuk dibuka semula dalam designer (hanya milik sendiri).
 router.get("/:id", authenticate, async (req: AuthRequest, res) => {
   const customerId = customerOf(req, res);
   const id = idOf(req, res);
@@ -220,6 +240,7 @@ router.get("/:id", authenticate, async (req: AuthRequest, res) => {
 });
 
 // POST: simpan reka bentuk baru.
+// ROUTE: POST /api/jersey-designs - simpan reka bentuk BARU (butang Save to My Designs).
 router.post("/", authenticate, validate(savedDesignSchema), async (req: AuthRequest, res) => {
   const customerId = customerOf(req, res);
   if (customerId === null) return;
@@ -243,6 +264,7 @@ router.post("/", authenticate, validate(savedDesignSchema), async (req: AuthRequ
 });
 
 // PUT: kemas kini reka bentuk.
+// ROUTE: PUT /api/jersey-designs/:id - tulis ganti reka bentuk sedia ada dengan versi terkini.
 router.put("/:id", authenticate, validate(savedDesignSchema), async (req: AuthRequest, res) => {
   const customerId = customerOf(req, res);
   const id = idOf(req, res);
@@ -267,6 +289,7 @@ router.put("/:id", authenticate, validate(savedDesignSchema), async (req: AuthRe
   }
 });
 
+// ROUTE: PATCH /api/jersey-designs/:id - tukar nama reka bentuk.
 router.patch("/:id", authenticate, validate(renameDesignSchema), async (req: AuthRequest, res) => {
   const customerId = customerOf(req, res);
   const id = idOf(req, res);
@@ -286,6 +309,7 @@ router.patch("/:id", authenticate, validate(renameDesignSchema), async (req: Aut
   }
 });
 
+// FUNGSI: notifyGalleryRequest - maklumkan Office bila pelanggan menawarkan reka bentuk untuk galeri laman utama.
 function notifyGalleryRequest(name: string) {
   void notifyAdmins(
     {
@@ -299,9 +323,14 @@ function notifyGalleryRequest(name: string) {
 }
 
 // Share a saved design to the Home page gallery (after approval), or stop sharing it.
+// shareSchema: { share: true/false } - tawar atau tarik balik reka bentuk daripada galeri.
 const shareSchema = z.object({ share: z.boolean() }).strict();
 
 // PATCH /:id/share: minta reka bentuk dipaparkan dalam galeri.
+/**
+ * ROUTE: PATCH /api/jersey-designs/:id/share - tawarkan reka bentuk untuk galeri laman utama.
+ * Status menjadi PENDING dan Office perlu meluluskannya (Customer Designs) sebelum ia dipaparkan secara awam.
+ */
 router.patch("/:id/share", authenticate, validate(shareSchema), async (req: AuthRequest, res) => {
   const customerId = customerOf(req, res);
   const id = idOf(req, res);
@@ -331,6 +360,7 @@ router.patch("/:id/share", authenticate, validate(shareSchema), async (req: Auth
 });
 
 // POST /:id/share-link: cipta pautan kongsi untuk rakan sepasukan.
+// ROUTE: POST /api/jersey-designs/:id/share-link - cipta pautan kongsi (token rawak 12 bait) untuk ditunjukkan kepada rakan sepasukan.
 router.post("/:id/share-link", authenticate, async (req: AuthRequest, res) => {
   const customerId = customerOf(req, res);
   const id = idOf(req, res);
@@ -348,6 +378,7 @@ router.post("/:id/share-link", authenticate, async (req: AuthRequest, res) => {
   }
 });
 
+// ROUTE: DELETE /api/jersey-designs/:id/share-link - matikan pautan kongsi; pautan lama terus tidak berfungsi.
 router.delete("/:id/share-link", authenticate, async (req: AuthRequest, res) => {
   const customerId = customerOf(req, res);
   const id = idOf(req, res);
@@ -364,6 +395,7 @@ router.delete("/:id/share-link", authenticate, async (req: AuthRequest, res) => 
 });
 
 // DELETE: padam reka bentuk.
+// ROUTE: DELETE /api/jersey-designs/:id - padam reka bentuk tersimpan.
 router.delete("/:id", authenticate, async (req: AuthRequest, res) => {
   const customerId = customerOf(req, res);
   const id = idOf(req, res);
@@ -387,15 +419,19 @@ export default router;
 
 // --- Route Office: semak dan lulus reka bentuk untuk galeri ---
 export const adminJerseyDesignsRouter = Router();
+// Route Office untuk galeri reka bentuk: Admin dan Sales Admin.
 adminJerseyDesignsRouter.use(authenticateAdmin, authorizeAdmin("ADMIN", "SALES_ADMIN"));
 
 const ADMIN_PAGE_SIZE = 24;
+// galleryStates: status galeri yang Office lihat: PENDING (menunggu), APPROVED (dipaparkan), REJECTED (ditolak).
 const galleryStates = ["PENDING", "APPROVED", "REJECTED"] as const;
+// adminListQuery: penapis senarai Office (status dan halaman).
 const adminListQuery = z.object({
   status: z.enum(galleryStates).optional(),
   page: z.coerce.number().int().min(1).default(1),
 });
 
+// ROUTE OFFICE: GET /api/admin/jersey-designs - reka bentuk yang ditawarkan untuk galeri, ikut status.
 adminJerseyDesignsRouter.get("/", async (req, res) => {
   const query = adminListQuery.safeParse(req.query);
   if (!query.success) return res.status(400).json({ success: false, message: "Invalid filter" });
@@ -431,8 +467,10 @@ adminJerseyDesignsRouter.get("/", async (req, res) => {
   }
 });
 
+// reviewSchema: keputusan Office, APPROVED atau REJECTED.
 const reviewSchema = z.object({ status: z.enum(["APPROVED", "REJECTED"]) }).strict();
 
+// ROUTE OFFICE: PATCH /api/admin/jersey-designs/:id - luluskan (terus dipaparkan di laman utama) atau tolak reka bentuk; pelanggan dimaklumkan.
 adminJerseyDesignsRouter.patch("/:id", async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ success: false, message: "Invalid design ID" });
