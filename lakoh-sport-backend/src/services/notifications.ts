@@ -127,14 +127,14 @@ export async function notifyCustomer(
 }
 
 // Hantar notifikasi kepada semua admin yang mempunyai peranan tertentu.
-/** Notify every office user with one of these roles (default: full admins). */
+/** Notify every office user with one of these roles (default: Admins and Sales Admins, who both handle orders and bookings). */
 /**
  * FUNGSI: notifyAdmins
- * APA: Hantar notifikasi loceng + telefon kepada semua staf dengan peranan tertentu (lalai: ADMIN sahaja).
- * Contoh: mesej chat dihantar kepada ["ADMIN", "SALES_ADMIN"]; pesanan baru hanya kepada ADMIN.
+ * APA: Hantar notifikasi loceng + telefon kepada semua staf dengan peranan tertentu (lalai: ADMIN dan SALES_ADMIN).
+ * Contoh: pesanan, bayaran dan tempahan baru dihantar kepada kedua-dua peranan.
  * Setiap staf mendapat dedupeKey sendiri supaya tiada notifikasi berganda.
  */
-export async function notifyAdmins(input: NotificationInput, roles: AdminRole[] = ["ADMIN"]): Promise<void> {
+export async function notifyAdmins(input: NotificationInput, roles: AdminRole[] = ["ADMIN", "SALES_ADMIN"]): Promise<void> {
   try {
     const admins = await prisma.admin.findMany({ where: { role: { in: roles } }, select: { id: true } });
     for (const admin of admins) {
@@ -156,7 +156,7 @@ export async function pushCustomer(customerId: number, input: NotificationInput)
 }
 
 // FUNGSI: pushAdmins - notifikasi telefon sahaja (tanpa loceng baru) kepada semua staf dengan peranan tertentu.
-export async function pushAdmins(input: NotificationInput, roles: AdminRole[] = ["ADMIN"]): Promise<void> {
+export async function pushAdmins(input: NotificationInput, roles: AdminRole[] = ["ADMIN", "SALES_ADMIN"]): Promise<void> {
   try {
     const admins = await prisma.admin.findMany({ where: { role: { in: roles } }, select: { id: true } });
     await Promise.all(admins.map((admin) => sendPush({ adminId: admin.id }, pushMessage(input))));

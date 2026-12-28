@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { PackageCheck, ArrowRight, Ban, Loader2, Lock, Save, Truck } from "lucide-react";
 
+import { useAdminRole } from "@/components/auth/admin-guard";
 import { OrderStepper, StepSummary, TrackingPanel } from "@/components/orders/order-progress";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,6 +19,7 @@ import { PRODUCTION_LOCKED } from "@/lib/production";
  * Shipping & tracking unlock at Processing; Ready to Ship onwards needs payment.
  */
 export function OrderProgressCard({ order, onChanged }: { order: AdminOrder; onChanged: (order: AdminOrder, message: string) => void }) {
+  const role = useAdminRole();
   const step = orderStep(order);
   const [target, setTarget] = useState<OrderStep | "">("");
   const [courierName, setCourierName] = useState(order.courierName ?? "");
@@ -89,7 +91,8 @@ export function OrderProgressCard({ order, onChanged }: { order: AdminOrder; onC
     }
   }
 
-  const canCancel = (order.status === "PENDING" || order.status === "CONFIRMED") && order.shippingStatus === "NOT_SHIPPED";
+  // Only Admins cancel orders (the server checks this too).
+  const canCancel = role === "ADMIN" && (order.status === "PENDING" || order.status === "CONFIRMED") && order.shippingStatus === "NOT_SHIPPED";
   const designLocked = order.productionStage ? PRODUCTION_LOCKED.includes(order.productionStage) : false;
 
   return (

@@ -2,7 +2,7 @@
 
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { createContext, useContext, useEffect, useState, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Loader2, ShieldAlert } from "lucide-react";
 
@@ -24,12 +24,21 @@ type AdminProfile = {
 // Same pages as the SALES_ADMIN items in the sidebar (app-sidebar.tsx) and the backend role checks.
 const salesAdminRoutes = [
   "/office/dashboard",
+  "/office/orders",
+  "/office/payments",
+  "/office/facility-bookings",
   "/office/products",
   "/office/chat",
   "/office/reviews",
   "/office/designs",
   "/office/settings",
 ];
+
+const AdminRoleContext = createContext<AdminRole | null>(null);
+
+/** Role of the signed-in office user, as checked by AdminGuard (null outside the office). Display only: the server checks every request. */
+// HOOK: useAdminRole - peranan staf yang log masuk, untuk menyembunyikan butang yang hanya untuk Admin.
+export const useAdminRole = () => useContext(AdminRoleContext);
 
 /** The admin id inside a sign-in token (only to tell accounts apart; the server checks the token). */
 /**
@@ -50,8 +59,8 @@ function tokenAdminId(token: string): number | null {
 /**
  * FUNGSI: canAccessRoute
  * APA: Tentukan sama ada peranan boleh membuka halaman Office tertentu.
- *   ADMIN: semua halaman. SALES_ADMIN: hanya halaman dalam salesAdminRoutes (dashboard, products, chat, reviews,
- *   designs, settings) dan sub-halamannya.
+ *   ADMIN: semua halaman. SALES_ADMIN: hanya halaman dalam salesAdminRoutes (dashboard, orders, payments, facility-bookings,
+ *   products, chat, reviews, designs, settings) dan sub-halamannya.
  * NOTA: ini hanya untuk paparan. Server menyemak peranan sekali lagi pada setiap permintaan (authorizeAdmin).
  */
 function canAccessRoute(
@@ -218,5 +227,5 @@ export function AdminGuard({ children }: AdminGuardProps) {
     );
   }
 
-  return <>{children}</>;
+  return <AdminRoleContext.Provider value={admin.role}>{children}</AdminRoleContext.Provider>;
 }

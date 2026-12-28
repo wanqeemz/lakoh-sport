@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, CheckCircle2, Loader2, Mail, MessagesSquare, Phone, RotateCcw, Search } from "lucide-react";
 
 import { Card } from "@/components/ui/card";
+import { useAdminRole } from "@/components/auth/admin-guard";
 import { CustomerAvatar } from "@/components/account/account-shell";
 import { ChatComposer, DaySeparator, MessageAttachment, dayLabel, useStickToBottom } from "@/components/chat/chat-parts";
 import {
@@ -191,6 +192,8 @@ type Others = Awaited<ReturnType<typeof getChatThread>>["others"];
 
 // Satu perbualan: mesej, hantar balasan dan buka/tutup perbualan.
 function Conversation({ threadId, onChanged }: { threadId: number; onChanged: () => void }) {
+  // Customer accounts are for Admins only.
+  const canOpenCustomer = useAdminRole() === "ADMIN";
   const [thread, setThread] = useState<ChatThreadSummary | null>(null);
   const [others, setOthers] = useState<Others>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -331,7 +334,7 @@ function Conversation({ threadId, onChanged }: { threadId: number; onChanged: ()
             WhatsApp
           </a>
         )}
-        {customer && (
+        {customer && canOpenCustomer && (
           <Link href={`/office/customers/${customer.id}`} className="hidden shrink-0 rounded-md border px-2.5 py-1.5 text-xs font-medium hover:bg-muted sm:inline-flex">
             Customer
           </Link>

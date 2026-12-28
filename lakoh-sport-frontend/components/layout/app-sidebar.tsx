@@ -47,7 +47,7 @@ const menuItems = [
     title: "Payment",
     url: "/office/payments",
     icon: CreditCard,
-    roles: ["ADMIN"],
+    roles: ["ADMIN", "SALES_ADMIN"],
   },
   {
     title: "Products",
@@ -59,7 +59,7 @@ const menuItems = [
     title: "Orders",
     url: "/office/orders",
     icon: ShoppingCart,
-    roles: ["ADMIN"],
+    roles: ["ADMIN", "SALES_ADMIN"],
   },
   {
     title: "Customers",
@@ -69,7 +69,7 @@ const menuItems = [
   },
   { title: "Messages", url: "/office/chat", icon: MessagesSquare, roles: ["ADMIN", "SALES_ADMIN"] },
   { title: "Facilities", url: "/office/facilities", icon: Trophy, roles: ["ADMIN"] },
-  { title: "Facility Bookings", url: "/office/facility-bookings", icon: CalendarDays, roles: ["ADMIN"] },
+  { title: "Facility Bookings", url: "/office/facility-bookings", icon: CalendarDays, roles: ["ADMIN", "SALES_ADMIN"] },
   { title: "Promo Codes", url: "/office/promo-codes", icon: TicketPercent, roles: ["ADMIN"] },
   { title: "Reviews", url: "/office/reviews", icon: MessageSquareQuote, roles: ["ADMIN", "SALES_ADMIN"] },
   { title: "Customer Designs", url: "/office/designs", icon: Palette, roles: ["ADMIN", "SALES_ADMIN"] },

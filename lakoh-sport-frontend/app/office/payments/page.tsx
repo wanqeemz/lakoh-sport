@@ -19,6 +19,7 @@ import {
   type PaymentStatus,
 } from "@/lib/api/payments";
 
+import { useAdminRole } from "@/components/auth/admin-guard";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { methodLabel } from "@/components/payments/payment-methods";
@@ -84,6 +85,8 @@ function StatusBadge({ status }: { status: PaymentStatus }) {
 
 // Komponen utama halaman bayaran.
 export default function PaymentsPage() {
+  // Sales Admins can check payments; only Admins confirm a bank transfer.
+  const canConfirm = useAdminRole() === "ADMIN";
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -359,7 +362,8 @@ export default function PaymentsPage() {
                       </TableCell>
 
                       <TableCell className="text-right">
-                        {payment.status === "UNPAID" && payment.provider === "MANUAL_BANK_TRANSFER" ? (
+                        {canConfirm &&
+                        payment.status === "UNPAID" && payment.provider === "MANUAL_BANK_TRANSFER" ? (
                           <AlertDialog>
                             <AlertDialogTrigger>
                               <Button

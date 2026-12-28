@@ -334,13 +334,13 @@ router.post(
 
 // GET /orders: senarai semua pesanan untuk Office (tapis, cari, halaman).
 /**
- * ROUTE: GET /api/admin/orders (ADMIN) - senarai semua pesanan untuk halaman Orders.
+ * ROUTE: GET /api/admin/orders (ADMIN, SALES_ADMIN) - senarai semua pesanan untuk halaman Orders.
  * Boleh ditapis ikut status/bayaran, dicari ikut nombor pesanan atau pelanggan, dan dibahagikan kepada halaman.
  */
 router.get(
   "/orders",
   authenticateAdmin,
-  authorizeAdmin("ADMIN"),
+  authorizeAdmin("ADMIN", "SALES_ADMIN"),
   async (req: AdminAuthRequest, res) => {
     try {
 
@@ -506,11 +506,11 @@ router.get(
 );
 
 // GET /orders/:id: butiran penuh satu pesanan.
-// ROUTE: GET /api/admin/orders/:id (ADMIN) - butiran penuh satu pesanan: pelanggan, barang, pemain, reka bentuk, bayaran, sejarah status dan pengeluaran.
+// ROUTE: GET /api/admin/orders/:id (ADMIN, SALES_ADMIN) - butiran penuh satu pesanan: pelanggan, barang, pemain, reka bentuk, bayaran, sejarah status dan pengeluaran.
 router.get(
   "/orders/:id",
   authenticateAdmin,
-  authorizeAdmin("ADMIN"),
+  authorizeAdmin("ADMIN", "SALES_ADMIN"),
   async (req: AdminAuthRequest, res) => {
     try {
       const orderId = Number(req.params.id);
@@ -572,11 +572,11 @@ router.get(
 
 
 // PATCH /orders/:id/status: tukar status pesanan (contoh: Confirmed -> Processing).
-// ROUTE: PATCH /api/admin/orders/:id/status (ADMIN) - tukar status pesanan terus (menggunakan changeOrderStatus, dengan semakan peralihan).
+// ROUTE: PATCH /api/admin/orders/:id/status (ADMIN, SALES_ADMIN; CANCELLED: ADMIN sahaja) - tukar status pesanan terus (menggunakan changeOrderStatus, dengan semakan peralihan).
 router.patch(
   "/orders/:id/status",
   authenticateAdmin,
-  authorizeAdmin("ADMIN"),
+  authorizeAdmin("ADMIN", "SALES_ADMIN"),
   async (req: AdminAuthRequest, res) => {
     try {
       const orderId = Number(req.params.id);
@@ -599,6 +599,11 @@ router.patch(
           success: false,
           message: "Invalid order status",
         });
+      }
+
+      // Cancelling returns stock and closes payments: Admins only.
+      if (status === "CANCELLED" && req.adminRole !== "ADMIN") {
+        return res.status(403).json({ success: false, message: "Only an Admin can cancel an order." });
       }
 
       // Shared logic: checks the transition, writes status history,
@@ -660,7 +665,7 @@ router.patch(
  */
 // PATCH /orders/:id/production: kemas kini peringkat pengeluaran jersi custom.
 /**
- * ROUTE: PATCH /api/admin/orders/:id/production (ADMIN)  { stage, note? }
+ * ROUTE: PATCH /api/admin/orders/:id/production (ADMIN, SALES_ADMIN)  { stage, note? }
  * APA: Gerakkan jersi custom melalui peringkat reka bentuk dan pengeluaran:
  *   DESIGN_SUBMITTED -> DESIGN_UNDER_REVIEW -> (REVISION_REQUESTED atau DESIGN_APPROVED)
  *   -> SENT_TO_PRODUCTION -> IN_PRODUCTION -> PRODUCTION_COMPLETED -> READY.
@@ -673,7 +678,7 @@ router.patch(
 router.patch(
   "/orders/:id/production",
   authenticateAdmin,
-  authorizeAdmin("ADMIN"),
+  authorizeAdmin("ADMIN", "SALES_ADMIN"),
   async (req: AdminAuthRequest, res) => {
     const orderId = Number(req.params.id);
     const stage = req.body?.stage as ProductionStage;
@@ -773,13 +778,13 @@ const STATUS_CHAIN: OrderStatus[] = ["PENDING", "CONFIRMED", "PROCESSING", "COMP
  */
 // PATCH /orders/:id/progress: gerakkan pesanan ke langkah seterusnya (termasuk penghantaran).
 /**
- * ROUTE: PATCH /api/admin/orders/:id/progress (ADMIN)  { step, courierName?, trackingNumber? }
+ * ROUTE: PATCH /api/admin/orders/:id/progress (ADMIN, SALES_ADMIN)  { step, courierName?, trackingNumber? }
  * APA: Butang "langkah seterusnya" di Office: Pending -> Confirmed -> Processing -> Ready to Ship -> Shipped -> Delivered.
  * Status pesanan dan status penghantaran dikemas kini BERSAMA, sejarah direkod, dan pelanggan dimaklumkan.
  * Shipped memerlukan nama kurier dan nombor tracking. Hantar langkah yang sama sekali lagi hanya mengemas kini tracking.
  * Jersi custom mesti selesai pengeluaran sebelum boleh dihantar.
  */
-router.patch("/orders/:id/progress", authenticateAdmin, authorizeAdmin("ADMIN"), async (req: AdminAuthRequest, res) => {
+router.patch("/orders/:id/progress", authenticateAdmin, authorizeAdmin("ADMIN", "SALES_ADMIN"), async (req: AdminAuthRequest, res) => {
   const orderId = Number(req.params.id);
   if (!Number.isSafeInteger(orderId) || orderId <= 0) return res.status(400).json({ success: false, message: "Invalid order ID" });
   const body = progressSchema.safeParse(req.body);
@@ -876,8 +881,8 @@ router.patch("/orders/:id/progress", authenticateAdmin, authorizeAdmin("ADMIN"),
 
 // Office: the order's invoice as a PDF (issued automatically once paid).
 // GET /orders/:id/invoice: muat turun invois PDF pesanan.
-// ROUTE: GET /api/admin/orders/:id/invoice (ADMIN) - muat turun invois PDF (dikeluarkan automatik selepas bayaran).
-router.get("/orders/:id/invoice", authenticateAdmin, authorizeAdmin("ADMIN"), async (req: AdminAuthRequest, res) => {
+// ROUTE: GET /api/admin/orders/:id/invoice (ADMIN, SALES_ADMIN) - muat turun invois PDF (dikeluarkan automatik selepas bayaran).
+router.get("/orders/:id/invoice", authenticateAdmin, authorizeAdmin("ADMIN", "SALES_ADMIN"), async (req: AdminAuthRequest, res) => {
   const orderId = Number(req.params.id);
   if (!Number.isSafeInteger(orderId) || orderId <= 0) return res.status(400).json({ success: false, message: "Invalid order ID" });
   try {

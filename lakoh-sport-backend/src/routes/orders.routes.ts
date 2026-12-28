@@ -8,7 +8,7 @@ import {
   authenticate,
   AuthRequest,
 } from "../middleware/auth";
-import { authenticateAdmin } from "../middleware/admin-auth";
+import { authenticateAdmin, type AdminAuthRequest } from "../middleware/admin-auth";
 import { validate } from "../middleware/validate";
 import { Prisma } from "../generated/prisma/client";
 
@@ -705,7 +705,7 @@ router.get(
 // PATCH /:id/status: kemas kini status oleh pelanggan.
 /**
  * ROUTE: PATCH /api/orders/:id/status  (TUKAR STATUS PESANAN)
- * SIAPA: ADMIN SAHAJA (authenticateAdmin + authorizeAdmin("ADMIN")). Komen lama di atas yang menyebut
+ * SIAPA: ADMIN dan SALES_ADMIN; membatalkan pesanan (CANCELLED) untuk ADMIN sahaja. Komen lama di atas yang menyebut
  *   "oleh pelanggan" adalah silap; pelanggan menggunakan /:id/cancel di bawah.
  * INPUT: { status } baru, disemak oleh Zod.
  * CARA: changeOrderStatus() dalam transaksi (semak peralihan dibenarkan, simpan sejarah, pulangkan stok jika batal).
@@ -714,9 +714,9 @@ router.get(
 router.patch(
   "/:id/status",
   authenticateAdmin,
-  authorizeAdmin("ADMIN"),
+  authorizeAdmin("ADMIN", "SALES_ADMIN"),
   validate(updateOrderStatusSchema),
-  async (req, res) => {
+  async (req: AdminAuthRequest, res) => {
     try {
       const orderId = Number(req.params.id);
 
@@ -728,6 +728,11 @@ router.patch(
       }
 
       const { status } = req.body;
+
+      // Cancelling returns stock and closes payments: Admins only.
+      if (status === "CANCELLED" && req.adminRole !== "ADMIN") {
+        return res.status(403).json({ success: false, message: "Only an Admin can cancel an order." });
+      }
 
       const result = await prisma.$transaction((tx) =>
         changeOrderStatus(tx, orderId, status)
@@ -1089,7 +1094,7 @@ router.patch(
  * ROUTE: PATCH /api/orders/:id/shipping  (KEMAS KINI PENGHANTARAN OLEH ADMIN)
  * NOTA: komen lama di atas menyebut "alamat", tetapi sebenarnya route ini mengemas kini STATUS PENGHANTARAN,
  *   nama kurier dan nombor tracking.
- * SIAPA: ADMIN sahaja.
+ * SIAPA: ADMIN dan SALES_ADMIN.
  * PERATURAN (dalam transaksi, dengan pesanan dikunci):
  *   - Pesanan yang dibatalkan tidak boleh dihantar.
  *   - Hanya pesanan yang SUDAH DIBAYAR boleh dihantar.
@@ -1101,7 +1106,7 @@ router.patch(
 router.patch(
   "/:id/shipping",
   authenticateAdmin,
-  authorizeAdmin("ADMIN"),
+  authorizeAdmin("ADMIN", "SALES_ADMIN"),
   validate(updateOrderShippingSchema),
   async (req, res) => {
     try {

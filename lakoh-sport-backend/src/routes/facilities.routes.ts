@@ -16,8 +16,10 @@ import { ClosedDayError, closureJson, closureOn, closuresBetween, dateValue, mal
 export const facilitiesRouter = Router();
 export const facilityBookingsRouter = Router();
 export const adminFacilitiesRouter = Router();
-// Semua route Office di fail ini: mesti staf yang log masuk DAN berperanan ADMIN (Sales Admin ditolak dengan 403).
-adminFacilitiesRouter.use(authenticateAdmin, authorizeAdmin("ADMIN"));
+// Route Office di fail ini: padang dan penutupan untuk ADMIN sahaja; tempahan untuk ADMIN dan SALES_ADMIN.
+adminFacilitiesRouter.use(authenticateAdmin);
+adminFacilitiesRouter.use("/facilities", authorizeAdmin("ADMIN"));
+adminFacilitiesRouter.use("/facility-bookings", authorizeAdmin("ADMIN", "SALES_ADMIN"));
 // Lepaskan slot yang ditahan tetapi tidak dibayar dalam masa yang ditetapkan.
 /**
  * FUNGSI: expireHolds
@@ -360,10 +362,14 @@ adminFacilitiesRouter.get("/facility-bookings", async (req, res) => {
  *   - CANCEL         : hanya tempahan PENDING/CONFIRMED yang BELUM DIBAYAR; slot dilepaskan dan halaman Stripe ditutup.
  *   - COMPLETE       : tempahan yang dibayar dan masanya sudah tamat ditanda COMPLETED.
  * Tindakan yang tidak sesuai dengan status semasa ditolak (INVALID_TRANSITION).
+ * CANCEL dan RECORD_REFUND untuk ADMIN sahaja (melibatkan pembatalan dan wang).
  */
 adminFacilitiesRouter.patch("/facility-bookings/:id", async (req: AdminAuthRequest, res) => {
   const id = idSchema.safeParse(req.params.id), action = z.object({ action: z.enum(["CANCEL", "COMPLETE", "RECORD_REFUND", "HIDE_FROM_HOME"]) }).strict().safeParse(req.body);
   if (!id.success || !action.success) return res.status(400).json({ success: false, message: "Invalid booking action" });
+  if ((action.data.action === "CANCEL" || action.data.action === "RECORD_REFUND") && req.adminRole !== "ADMIN") {
+    return res.status(403).json({ success: false, message: "Only an Admin can cancel a booking or record a refund." });
+  }
   try {
     const result = await prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM facility_bookings WHERE id = ${id.data} FOR UPDATE`;

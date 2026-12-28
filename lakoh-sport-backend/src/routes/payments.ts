@@ -134,8 +134,8 @@ router.post(
 );
 
 // Admin: list payment records (customer contact details only, never the password hash).
-// GET: senarai semua bayaran (Office).
-router.get("/", authenticateAdmin, authorizeAdmin("ADMIN"), async (_req, res) => {
+// GET: senarai semua bayaran (Office). Sales Admin boleh lihat; mengesahkan bayaran untuk Admin sahaja.
+router.get("/", authenticateAdmin, authorizeAdmin("ADMIN", "SALES_ADMIN"), async (_req, res) => {
   try {
     const payments = await prisma.payment.findMany({
       include: {
